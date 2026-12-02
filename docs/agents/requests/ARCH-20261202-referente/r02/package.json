@@ -1,0 +1,36 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261202-referente",
+  "revision": "r02",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task briefs 2026-12-02 (r01 and r02 refresh); PDR v0.1 2026-11-27 https://claude.ai/artifact/P2DHXpZo63obETd3B8MvsF (not opened by the agent)",
+  "source": {
+    "head": "5cb86d18d2f495e5be19b1d496f86fb1d30bbcdb",
+    "branch": "staging",
+    "worktree_state": "docs/arch-referente-r01 with origin/staging 5cb86d1 merged in (no rebase); only documentation changed by this branch; r01 files unchanged."
+  },
+  "supersedes": {
+    "revision": "r01",
+    "manifest_sha256": "b5dec36bb7be507e1a906bea6fac151b874117ca8c5233ee6c51d612a572970e",
+    "reason": "Evidence refresh after #36 merge and 009 staging apply; r01 delivered and unanswered, kept frozen."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 18822,
+      "sha256": "baeefd8fcc49ed85a11325dfbe316e4c8b1a0c19d8476813ba8101a8a6090aaa"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 12241,
+      "sha256": "b2d604ff53b4c89036de248585202aa51e419e68d17017e2c48043337e5273a8"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Product requirements are Simone's (PDR v0.1) and are not an access grant. No code, migration or SQL was written or run. Migration number 011 and SQLSTATE BB022 are stated, not reserved. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
