@@ -7,7 +7,7 @@ vi.mock("@/lib/actions/artist-export", () => ({ exportArtistsCsv: server.exportC
 import ArtistsListClient from "@/app/dashboard/artists/artists-list-client"
 import { ARTIST_EXPORT_ERROR } from "@/lib/artist-csv"
 
-const artist = { id: "a", name: "Mila", surname: null, stage_name: "Aurora", genres: [], location: null, fee: null, currency: null }
+const artist = { id: "a", name: "Mila", surname: null, stage_name: "Aurora", genres: [], location: null, fee: null, currency: null, referente_user_id: null }
 const createObjectURL = vi.fn(() => "blob:artists")
 const revokeObjectURL = vi.fn()
 let clicked: HTMLAnchorElement[] = []

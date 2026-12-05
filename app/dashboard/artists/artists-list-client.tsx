@@ -11,11 +11,19 @@ import { exportArtistsCsv } from "@/lib/actions/artist-export"
 import { ARTIST_EXPORT_ERROR } from "@/lib/artist-csv"
 import { RetryButton } from "@/components/retry-button"
 import { artistDisplayName, artistRealName, filterArtistDirectory, type ArtistDirectoryEntry } from "@/lib/artist-list"
+import { matchesArtistReferenteFilter, referenteLabel, type ReferenteContext, type ReferenteFilter } from "@/lib/referente"
+
+const REFERENTE_FILTER_OPTIONS: { value: ReferenteFilter; label: string }[] = [
+  { value: "all", label: "All artists" },
+  { value: "mine", label: "My artists" },
+  { value: "unassigned", label: "To assign" },
+]
 
 const PAGE_SIZE = 20
 
 // Operate: the existing shell frames one readable, bounded directory panel.
-export default function ArtistsListClient({ artists, loadError = false }: { artists: ArtistDirectoryEntry[]; loadError?: boolean }) {
+export default function ArtistsListClient({ artists, loadError = false, referenteContext = null }: { artists: ArtistDirectoryEntry[]; loadError?: boolean; referenteContext?: ReferenteContext | null }) {
+  const [referenteFilter, setReferenteFilter] = useState<ReferenteFilter>("all")
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -51,7 +59,9 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
   }
 
   const [requestedPage, setPage] = useState(1)
-  const filtered = useMemo(() => filterArtistDirectory(artists, query), [artists, query])
+  const filtered = useMemo(() => filterArtistDirectory(artists, query)
+    .filter((artist) => matchesArtistReferenteFilter(artist, referenteFilter, referenteContext?.currentUserId ?? null)),
+  [artists, query, referenteFilter, referenteContext])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(requestedPage, pageCount)
   // Clamp before paint when refreshed data shrinks.
@@ -62,6 +72,7 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
     realName: artistRealName(artist),
     displayGenres: artist.genres.length > 0 ? artist.genres.join(" / ") : "-",
     displayLocation: artist.location || "-",
+    referente: referenteLabel(artist.referente_user_id, referenteContext),
     displayFee: artist.fee === null ? "Not provided" : artist.currency?.trim()
       ? `${artist.currency} ${artist.fee.toLocaleString("en")}`
       : `${artist.fee.toLocaleString("en")} (currency unavailable)`,
@@ -111,6 +122,22 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
           </p>
         )}
 
+        {referenteContext && !loadError && artists.length > 0 && (
+          <nav aria-label="Filter artists by referente" className="flex flex-wrap gap-2">
+            {REFERENTE_FILTER_OPTIONS.map((option) => (
+              <Button
+                key={option.value}
+                size="sm"
+                variant={option.value === referenteFilter ? "secondary" : "outline"}
+                aria-pressed={option.value === referenteFilter}
+                onClick={() => { setReferenteFilter(option.value); setPage(1) }}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </nav>
+        )}
+
         <p className="text-sm text-muted-foreground">Artists · A–Z</p>
 
         {loadError ? (
@@ -130,19 +157,20 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
           </div>
         ) : filtered.length === 0 ? (
           <div className="space-y-3 rounded-xl bg-background px-4 py-12 text-center text-sm">
-            <p>No artists match your search.</p>
+            <p>{referenteFilter === "all" ? "No artists match your search." : "No artists match this search and filter."}</p>
             <p className="text-muted-foreground">Try another name, genre or location, or clear the search to see all {artists.length} {artists.length === 1 ? "artist" : "artists"}.</p>
-            <Button variant="outline" size="sm" onClick={() => { setQuery(""); setPage(1); searchRef.current?.focus() }}>Show all artists</Button>
+            <Button variant="outline" size="sm" onClick={() => { setQuery(""); setReferenteFilter("all"); setPage(1); searchRef.current?.focus() }}>Show all artists</Button>
           </div>
         ) : (
           <div role="region" aria-label="Artists table" tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl bg-background focus-visible:outline-2 focus-visible:outline-ring [&_[data-slot=table-container]]:overflow-visible">
-            <Table className="min-w-[56rem] table-fixed [&_td]:whitespace-normal [&_td]:break-words [&_td]:py-3 [&_td]:leading-5">
+            <Table className="min-w-[64rem] table-fixed [&_td]:whitespace-normal [&_td]:break-words [&_td]:py-3 [&_td]:leading-5">
               <colgroup>
                 <col className="w-12" />
                 <col className="w-[25%]" />
                 <col className="w-[17%]" />
                 <col className="w-[20%]" />
                 <col className="w-28" />
+                <col className="w-36" />
                 <col />
                 <col className="w-20" />
               </colgroup>
@@ -152,6 +180,7 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
                   <TableHead aria-sort="ascending">Artist</TableHead>
                   <TableHead>Genres</TableHead>
                   <TableHead>Location</TableHead>
+                  <TableHead>Referente</TableHead>
                   <TableHead className="text-center">Fee</TableHead>
                   <TableHead className="text-center">Actions</TableHead>
                 </TableRow>
@@ -174,6 +203,7 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{artist.displayGenres}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{artist.displayLocation}</TableCell>
+                    <TableCell className="text-sm">{artist.referente}</TableCell>
                     <TableCell className="text-center text-sm">{artist.displayFee}</TableCell>
                     <TableCell>
                       <DropdownMenu>

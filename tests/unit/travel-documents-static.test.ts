@@ -181,8 +181,10 @@ it("BOOK-01 no booking, event, promoter, email or export path reads, attaches or
   expect(controls).not.toMatch(/useEffect/)
   expect(controls.match(/travel-documents\/files/g)).toHaveLength(1)
   expect(controls).toContain('onClick={download}')
-  // Only #36's logistics exist: the withdrawn ARCH-20261125 path (migration 011) is not in the tree.
-  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual([])
+  // Only #36's logistics exist: the withdrawn ARCH-20261125 path is not in the tree. 011 is now
+  // F24 referente (ARCH-20261202-referente r02), which touches no travel object.
+  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["011_referente.sql"])
+  expect(read("migrations/011_referente.sql")).not.toMatch(/travel|date_of_birth|scan/i)
 })
 
 it("URL-01 / FILE-01 fixed parameters live in one place and match the database and the bucket", () => {
