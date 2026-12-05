@@ -288,6 +288,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   };
 
   const formatDuration = (mins: number) => {
+    // No duration recorded: leave the field empty instead of showing 00:00.
+    if (!mins) return "";
     const h = Math.floor(mins / 60)
       .toString()
       .padStart(2, "0");
@@ -564,7 +566,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           <div className="grid min-w-0 grid-cols-[minmax(5rem,1fr)_minmax(0,auto)] items-start gap-4 break-words xl:text-right">
             <div>
               <p className="text-sm text-foreground">
-                {artist.location || "Location N/A"}
+                {artist.location || "Not set"}
               </p>
               <p className="text-xs text-muted-foreground">Location</p>
             </div>
@@ -585,10 +587,12 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
             {holdExpired && <Badge variant="destructive">Hold expired</Badge>}
             {holdPriority && <Badge variant="outline">{holdPriority}</Badge>}
           </div>
-          <p id="booking-status-scope" className="text-sm text-muted-foreground">
-            Status changes apply immediately to the saved booking on {savedDateLabel(booking.date)}.
-            Other edits on this page are saved only with Update booking.
-          </p>
+          {statusTargets.length > 0 && (
+            <p id="booking-status-scope" className="text-sm text-muted-foreground">
+              Status changes apply immediately to the saved booking on {savedDateLabel(booking.date)}.
+              Other edits on this page are saved only with Update booking.
+            </p>
+          )}
           {draftDateChanged && (
             <p className="text-sm text-foreground">
               The booking date below is changed but not saved. Status{holdPriority ? ", hold priority" : ""} and

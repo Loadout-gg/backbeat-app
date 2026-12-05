@@ -62,15 +62,17 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
     realName: artistRealName(artist),
     displayGenres: artist.genres.length > 0 ? artist.genres.join(" / ") : "-",
     displayLocation: artist.location || "-",
-    events: "Unavailable",
     displayFee: artist.fee === null ? "Not provided" : artist.currency?.trim()
       ? `${artist.currency} ${artist.fee.toLocaleString("en")}`
       : `${artist.fee.toLocaleString("en")} (currency unavailable)`,
   }))
 
   return (
-    <div className="mx-auto w-full max-w-[100rem] min-w-0 p-4 sm:p-6">
-      <h1 className="sr-only">Artists</h1>
+    <div className="mx-auto w-full max-w-[100rem] min-w-0 space-y-6 p-4 sm:p-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Artists</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Your roster.</p>
+      </div>
       <div className="min-w-0 space-y-4 rounded-xl bg-muted/50 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2">
@@ -150,7 +152,6 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
                   <TableHead aria-sort="ascending">Artist</TableHead>
                   <TableHead>Genres</TableHead>
                   <TableHead>Location</TableHead>
-                  <TableHead className="text-center">Events</TableHead>
                   <TableHead className="text-center">Fee</TableHead>
                   <TableHead className="text-center">Actions</TableHead>
                 </TableRow>
@@ -173,7 +174,6 @@ export default function ArtistsListClient({ artists, loadError = false }: { arti
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{artist.displayGenres}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{artist.displayLocation}</TableCell>
-                    <TableCell className="text-center text-sm">{artist.events}</TableCell>
                     <TableCell className="text-center text-sm">{artist.displayFee}</TableCell>
                     <TableCell>
                       <DropdownMenu>
