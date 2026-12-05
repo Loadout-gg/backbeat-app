@@ -234,3 +234,20 @@ it("a returned (not committed) failure does not make fields uncertain", async ()
   await save(view)
   expect(mocks.updateBooking.mock.calls[1][1]).toEqual({ notes: "New note" })
 })
+
+// Owner E2E 2026-12-05 (F25): no status-change promise where the status cannot change; empty duration; honest header.
+it("omits the status-change scope line when the status cannot change", () => {
+  render(<EventBookingClient booking={{ ...base, status: "completed", date: "2026-11-01" }} today={TODAY} />)
+  expect(statusSection().queryByText(/Status changes apply immediately/)).toBeNull()
+  expect(statusSection().getByText("A completed booking cannot change status.")).toBeTruthy()
+})
+it("leaves the duration empty instead of showing 00:00 when none is recorded", () => {
+  render(<EventBookingClient booking={{ ...base, duration_minutes: null }} today={TODAY} />)
+  expect((screen.getByLabelText("Duration") as HTMLInputElement).value).toBe("")
+})
+it("says Not set and Not provided in the header instead of N/A", () => {
+  render(<EventBookingClient booking={base} today={TODAY} />)
+  expect(screen.getByText("Not set")).toBeTruthy()
+  expect(screen.getByText("Not provided")).toBeTruthy()
+  expect(screen.queryByText(/N\/A/)).toBeNull()
+})

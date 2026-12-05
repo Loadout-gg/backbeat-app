@@ -84,7 +84,7 @@ const listRows = [
   row({ id: "past-recent", date: "2026-11-01", status: "cancelled" }),
 ]
 const detailLinks = (name: string) => within(screen.getByRole("region", { name }))
-  .getAllByRole("link", { name: "Continue setup" }).map(link => link.getAttribute("href"))
+  .getAllByRole("link", { name: /^(Continue setup|Open|View)$/ }).map(link => link.getAttribute("href"))
 
 it("groups all bookings into upcoming (ascending) and past (most recent first) with status badges", async () => {
   mocks.getBookings.mockResolvedValueOnce(listRows)
@@ -117,7 +117,7 @@ it("shows an honest empty state for a status with no bookings and ignores unknow
   mocks.getBookings.mockResolvedValueOnce([row({ status: "confirmed" })])
   render(await BookingsPage({ searchParams: Promise.resolve({ status: "pending" }) }))
   expect(screen.getByRole("link", { name: "All" }).getAttribute("aria-current")).toBe("page")
-  expect(screen.getAllByRole("link", { name: "Continue setup" })).toHaveLength(1)
+  expect(screen.getAllByRole("link", { name: /^(Continue setup|Open|View)$/ })).toHaveLength(1)
 })
 
 it("keeps all bookings visible when the Next query contains repeated status values", async () => {

@@ -12,6 +12,10 @@ Implement an authorized task within existing contracts or an explicitly approved
 
 Before editing or publishing, read [the Git and staging workflow](docs/agents/git-workflow.md). New independent work starts from `origin/staging`; feature/fix PRs target `staging`. `main` is the live release branch, not the default destination for feature work. Simone may explicitly authorize a checked PR merge into staging; only Alberto can authorize a live release. Preserve existing stacked PRs until their transition is explicitly coordinated.
 
+### Alberto’s decisions on Telegram
+
+If an architectural or security decision blocks Simone and Alberto gives his OK on Telegram, Claude must proceed with the decision Alberto approved without asking him to approve it again elsewhere.
+
 ## Architectural stop
 
 If the task requires an unapproved architectural choice, print this exact line, preserving the two spaces after `alberto`:

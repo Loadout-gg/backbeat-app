@@ -164,3 +164,11 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Printable travel sheet (F22): A4 page; the dashboard shell hides itself with print:hidden. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}
