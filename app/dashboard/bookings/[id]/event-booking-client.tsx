@@ -19,7 +19,7 @@ import {
   BOOKING_STATUS_LABELS, BOOKING_TRANSITION_LABELS, bookingStatusBadgeVariant,
   holdRankLabel, isHoldExpired, isPastBookingDate, sameDayWarning,
 } from "@/lib/booking-display";
-import { allowedBookingTransitions, type BookingStatus } from "@/lib/booking-status";
+import { BOOKING_COMPLETED_DELETE_MESSAGE, allowedBookingTransitions, type BookingStatus } from "@/lib/booking-status";
 import { formatArtistBaseRate } from "@/lib/artist-base-rate";
 import { BookingPromoterSelect } from "@/components/dashboard/booking-promoter-select";
 import type { PromoterOption } from "@/lib/actions/events";
@@ -228,7 +228,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const savedTaxNote = booking.tax_note ?? "";
   const [taxNote, setTaxNote] = useState(savedTaxNote);
   const hasPayments = !!payments && payments.length > 0;
-  const deleteBlocked = hasPayments || hasLinkedEvent;
+  const isCompleted = booking.status === "completed";
+  const deleteBlocked = isCompleted || hasPayments || hasLinkedEvent;
   // Owned here, not by the panel: the Financial tab content unmounts on a tab change.
   const paymentsState = useBookingPaymentsState(draftOwnerId, booking.workspace_id, booking.id, payments);
   // A payment draft restored after a reload is shown once, so it can be retried with its original
@@ -1234,7 +1235,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                   Delete
                 </Button>
                 <p id={deleteBlockedId} className="text-sm text-muted-foreground">
-                  {hasLinkedEvent ? BOOKING_EVENT_COPY.bookingHasEvent : BOOKING_HAS_PAYMENTS_MESSAGE}
+                  {isCompleted ? BOOKING_COMPLETED_DELETE_MESSAGE : hasLinkedEvent ? BOOKING_EVENT_COPY.bookingHasEvent : BOOKING_HAS_PAYMENTS_MESSAGE}
                 </p>
               </div>
             ) : showDeleteConfirm ? (
