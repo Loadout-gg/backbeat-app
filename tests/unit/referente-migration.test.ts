@@ -111,3 +111,13 @@ it("STATIC: createBooking never sends a referente, so the database trigger appli
   // updateBooking's allowlist does not carry it either: the referente has its own action.
   expect(read("lib/booking-validation.ts")).not.toContain("referente")
 })
+
+it("STATIC: membership end clears artists and open bookings only; completed/cancelled keep the member (Simone, 2026-12-05)", () => {
+  const fn = migration.slice(migration.indexOf("CREATE FUNCTION public.backbeat_referente_membership_end"))
+  const body = fn.slice(0, fn.indexOf("$function$;", fn.indexOf("AS $function$") + 13))
+  expect(body).toContain("UPDATE public.artists SET referente_user_id = NULL\n    WHERE workspace_id = NEW.workspace_id AND referente_user_id = NEW.user_id;")
+  expect(body).toContain(`AND status NOT IN (${REFERENTE_LOCKED_BOOKING_STATUSES.map((status) => `'${status}'`).join(", ")});`)
+  // Status changes reach the trigger, so reopening a booking held by a former member clears it.
+  expect(migration).toContain("BEFORE INSERT OR UPDATE OF referente_user_id, workspace_id, status ON public.bookings")
+  expect(migration).toContain("AFTER UPDATE OF referente_user_id, status ON public.bookings")
+})

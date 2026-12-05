@@ -176,6 +176,7 @@ DECLARE
   nb4 uuid := 'a0000000-0000-4000-8000-00000000b104';
   bc uuid;
   bx uuid;
+  bz uuid;
 BEGIN
   -- AC1: visibility unchanged; every active member reads and writes every artist and booking.
   PERFORM bb_test.eq('AC1: a member reads all artists and bookings of the workspace',
@@ -283,25 +284,46 @@ BEGIN
   PERFORM bb_test.eq('audit: replica-mode fixture writes are not audited (operator bypass is visible)',
     (SELECT count(*)::text FROM public.referente_audit WHERE subject_id = bc), '0');
 
-  -- AC5: membership end. Status inactive clears every slot of that member, history kept.
-  PERFORM bb_test.eq('AC5 setup: member 1 holds artist 1, bookings b1, nb2, nb4 and completed bc',
+  -- AC5: membership end (Simone, 2026-12-05). Status inactive clears the member's artists and
+  -- open bookings; completed and cancelled bookings keep the member as locked history.
+  bz := bb_test.seed(ws, a2, 'cancelled', '2030-02-01');
+  EXECUTE 'SET LOCAL session_replication_role = replica';
+  EXECUTE format('UPDATE public.bookings SET referente_user_id = %L WHERE id = %L', u1, bz);
+  EXECUTE 'SET LOCAL session_replication_role = origin';
+  PERFORM bb_test.eq('AC5 setup: member 1 holds artist 1, open bookings b1, nb2, nb4, completed bc, cancelled bz',
     (SELECT count(*)::text FROM (SELECT id FROM public.artists WHERE referente_user_id = u1
-      UNION ALL SELECT id FROM public.bookings WHERE referente_user_id = u1) s), '5');
+      UNION ALL SELECT id FROM public.bookings WHERE referente_user_id = u1) s), '6');
   UPDATE public.workspace_members SET status = 'inactive' WHERE workspace_id = ws AND user_id = u1;
-  PERFORM bb_test.eq('AC5: inactive member holds no slot, rows kept',
-    (SELECT count(*)::text FROM (SELECT id FROM public.artists WHERE referente_user_id = u1
+  PERFORM bb_test.eq('AC5: inactive member keeps only the completed and cancelled bookings, rows kept',
+    (SELECT string_agg(id::text, ',' ORDER BY id) FROM (SELECT id FROM public.artists WHERE referente_user_id = u1
       UNION ALL SELECT id FROM public.bookings WHERE referente_user_id = u1) s)
-    || ':' || (SELECT count(*)::text FROM public.bookings WHERE id IN (b1, nb2, nb4, bc, bx)), '0:5');
-  PERFORM bb_test.eq('AC5: one membership_end audit row per cleared slot',
-    (SELECT count(*)::text FROM public.referente_audit WHERE reason = 'membership_end' AND from_user_id = u1), '5');
-  PERFORM bb_test.eq('AC5: cleared open bookings and artists are "to assign"; locked ones are not counted',
+    || ':' || (SELECT count(*)::text FROM public.bookings WHERE id IN (b1, nb2, nb4, bc, bx, bz)),
+    (SELECT string_agg(x::text, ',' ORDER BY x) FROM unnest(ARRAY[bc, bz]) AS x) || ':6');
+  PERFORM bb_test.eq('AC5: one membership_end audit row per cleared slot (artist + 3 open bookings)',
+    (SELECT count(*)::text FROM public.referente_audit WHERE reason = 'membership_end' AND from_user_id = u1), '4');
+  PERFORM bb_test.eq('AC5: cleared open bookings are "to assign"; locked ones never are',
     (SELECT count(*)::text FROM public.bookings WHERE workspace_id = ws AND referente_user_id IS NULL
-      AND status NOT IN ('completed', 'cancelled') AND id IN (b1, nb2, nb4, bc, bx)), '3');
+      AND status NOT IN ('completed', 'cancelled') AND id IN (b1, nb2, nb4, bc, bx, bz)), '3');
   PERFORM bb_test.eq('AC5: inactive member is no longer assignable', bb_test.run_as(ua, format(set_artist, u1, a1)), 'BB022');
+  PERFORM bb_test.eq('AC5: the kept referente of a locked booking cannot be cleared (admin, member, operator)',
+    bb_test.run_as(ua, format(set_booking, NULL, bc)) || ':' || bb_test.run_as(u2, format(set_booking, NULL, bc))
+    || ':' || bb_test.run_operator(format(set_booking, NULL, bc)), 'BB025:BB025:BB025');
+  PERFORM bb_test.eq('AC5: reopening a cancelled booking held by an inactive member returns it to "to assign"',
+    bb_test.run_as(ua, format('UPDATE public.bookings SET status = ''in_progress'' WHERE id = %L', bz))
+    || ':' || bb_test.ref('booking', bz), 'OK:1:NULL');
+  PERFORM bb_test.eq('AC5: the reopen clear is audited as membership_end',
+    (SELECT reason || ':' || from_user_id::text || ':' || coalesce(to_user_id::text, '-') FROM public.referente_audit
+     WHERE subject_id = bz ORDER BY seq DESC LIMIT 1), 'membership_end:' || u1 || ':-');
+  PERFORM bb_test.eq('AC5: a status change with an active referente keeps it',
+    bb_test.run_as(ua, format(set_booking, ua, nb1))
+    || ':' || bb_test.run_as(ua, format('UPDATE public.bookings SET status = ''confirmed'' WHERE id = %L', nb1))
+    || ':' || bb_test.ref('booking', nb1), 'OK:1:OK:1:' || ua);
+  PERFORM bb_test.eq('AC5 reset: admin clears nb1 again', bb_test.run_as(ua, format(set_booking, NULL, nb1)), 'OK:1');
   UPDATE public.workspace_members SET status = 'active' WHERE workspace_id = ws AND user_id = u1;
-  PERFORM bb_test.eq('AC5: reactivation restores nothing automatically',
-    (SELECT count(*)::text FROM public.artists WHERE referente_user_id = u1), '0');
-  -- Membership delete: the FK's SET NULL clears the slots, the trigger writes membership_end.
+  PERFORM bb_test.eq('AC5: reactivation restores nothing automatically; locked history still names member 1',
+    (SELECT count(*)::text FROM public.artists WHERE referente_user_id = u1) || ':' || bb_test.ref('booking', bc), '0:' || u1);
+  -- Membership delete: the FK's SET NULL clears every slot, locked bookings included (the
+  -- approved FK); the trigger writes membership_end.
   PERFORM bb_test.eq('AC5 setup: member 2 still holds nb1 and bx', bb_test.ref('booking', nb1) || ':' || bb_test.ref('booking', bx), 'NULL:' || u2);
   DELETE FROM public.workspace_members WHERE workspace_id = ws AND user_id = u2;
   PERFORM bb_test.eq('AC5: deleted membership holds no slot',
@@ -327,6 +349,13 @@ BEGIN
     || ':' || bb_test.run_as(up, 'SELECT 1 FROM public.referente_audit'), 'OK:0:OK:0:OK:0');
 END
 $$;
+
+-- Postflight with locked history on an inactive member: still ALL PASS (check 10 covers
+-- artists and open bookings only).
+UPDATE public.workspace_members SET status = 'inactive' WHERE user_id = 'a0000000-0000-4000-8000-0000000000a3';
+SELECT bb_test.eq('postflight: locked history of an inactive member is not a failure',
+  (SELECT result || ' ' || detail FROM (:postflight) AS p WHERE ord = 99), 'ALL PASS 10/10');
+UPDATE public.workspace_members SET status = 'active' WHERE user_id = 'a0000000-0000-4000-8000-0000000000a3';
 
 -- Colleague names: active members of the caller's workspace, user_id + full name only.
 SELECT set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-0000000000a3', false);

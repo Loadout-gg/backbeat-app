@@ -57,9 +57,11 @@ WITH checks(ord, item, ok, detail) AS (
            AND tablename IN ('artists', 'bookings', 'workspace_members', 'profiles') AND policyname LIKE '%referente%'),
          'no referente policy on existing tables'
   UNION ALL
-  SELECT 10, 'no referente on a non-active membership', count(*) = 0, count(*)::text || ' rows'
+  -- Completed/cancelled bookings may keep a deactivated member as locked history.
+  SELECT 10, 'artists and open bookings: no referente on a non-active membership', count(*) = 0, count(*)::text || ' rows'
   FROM (SELECT workspace_id, referente_user_id FROM public.artists WHERE referente_user_id IS NOT NULL
-        UNION ALL SELECT workspace_id, referente_user_id FROM public.bookings WHERE referente_user_id IS NOT NULL) r
+        UNION ALL SELECT workspace_id, referente_user_id FROM public.bookings WHERE referente_user_id IS NOT NULL
+          AND status NOT IN ('completed', 'cancelled')) r
   WHERE NOT EXISTS (SELECT 1 FROM public.workspace_members m
     WHERE m.workspace_id = r.workspace_id AND m.user_id = r.referente_user_id AND m.status = 'active')
 )

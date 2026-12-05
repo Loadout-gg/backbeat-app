@@ -9,7 +9,8 @@ Status: CANDIDATE, not applied anywhere. Prepared under [Alberto's decision on A
 - A new booking inherits the artist's referente at creation. Changing the artist's referente affects bookings created afterwards only.
 - Active `master` and `admin`: assign, reassign or clear any active member. `member`: take an empty slot for themselves, or remove themselves; never take, hand over or clear someone else's slot. `pending` and `inactive` members are never assignable.
 - Completed and cancelled bookings are locked: their referente cannot be changed by anyone and they never appear in "to assign". Reopening a cancelled booking (status `in_progress`) unlocks it.
-- Membership end: when a membership leaves `active` (status change) or is deleted, every slot it holds in that workspace is cleared, **including** completed and cancelled bookings, so a referente is always an active member. The audit keeps who held each slot. Reactivation restores nothing automatically.
+- Membership end (Simone, 2026-12-05): when a membership leaves `active`, its artists and open bookings (every status except completed and cancelled) return to "to assign". **Completed and cancelled bookings keep the deactivated member** as locked history; nobody can clear or change it (BB025), and they never appear in "to assign". Invariant: an **assignable** referente is always an active member; a stored referente on a completed/cancelled booking may not be. It is shown as "Former member" (inactive members' names are not readable). Reopening such a cancelled booking returns it to "to assign" (audited as `membership_end`). Reactivation restores nothing automatically. The audit keeps who held each slot.
+- Membership **delete** (no app path; owner/cascade only): the approved FK `ON DELETE SET NULL (referente_user_id)` clears every slot of that member, completed and cancelled bookings included; each clear is audited as `membership_end`.
 - Filters: Artists list "My artists" / "To assign"; Bookings list "My bookings" / "To assign" (open bookings only), combined with the status filter in the URL (`?referente=mine|unassigned`).
 - Picker: on the artist profile (under the header) and on the booking page (above the editor, outside the booking draft: it saves on its own). Admins get a select of active members plus "No referente"; members get "Assign to me" or "Remove me". A failed team read shows the current value and offers no change; filters are hidden rather than showing a false empty list.
 
@@ -21,7 +22,7 @@ Status: CANDIDATE, not applied anywhere. Prepared under [Alberto's decision on A
 | 4 partial indexes | `(workspace_id, referente_user_id)` where set; `(workspace_id)` where empty (bookings: open statuses only). |
 | `backbeat_referente_enforce()` | BEFORE INSERT / UPDATE OF `referente_user_id, workspace_id` on artists and bookings. Inheritance, lock, assignee-is-active, role rule. Actor = `auth.uid()`; no signed-in user = operator session (any active member, never pending/inactive). |
 | `backbeat_referente_audit_write()` | AFTER triggers; the only writer of `referente_audit`. |
-| `backbeat_referente_membership_end()` | AFTER UPDATE OF status on `workspace_members` when leaving `active`. Membership delete is handled by the FK's SET NULL, recognised by the enforce/audit triggers. |
+| `backbeat_referente_membership_end()` | AFTER UPDATE OF status on `workspace_members` when leaving `active`: clears artists and open bookings only. Membership delete is handled by the FK's SET NULL, recognised by the enforce/audit triggers. The bookings enforce/audit triggers also fire on `status`, to clear a former member when a locked booking is reopened. |
 | `referente_audit` | Append-only (BB026 on UPDATE/DELETE/TRUNCATE for every role), no FKs, DB timestamp + sequence; `actor_id`, `from_user_id`, `to_user_id`, `reason` in `assign/reassign/clear/inherit/membership_end`. |
 | `backbeat_workspace_member_names(p_workspace_id)` | SECURITY DEFINER; returns only `user_id` and `profiles.full_name` of **active** members of a workspace the caller is an active member of. `profiles` RLS (own row only) unchanged. |
 
@@ -63,8 +64,9 @@ Alberto's readback found no staging workspace with more than one active member, 
 5. New booking of an artist with referente A starts with A; changing the artist's referente does not change that booking.
 6. Completed / cancelled bookings: picker locked; absent from "To assign".
 7. Filters: My artists, My bookings, To assign (artists and open bookings).
-8. Owner sets member A to `inactive`: A's artists and bookings show "To assign"; `referente_audit` has `membership_end` rows.
-9. Postflight still `ALL PASS`.
+8. Owner sets member A to `inactive`: A's artists and open bookings show "To assign"; A's completed/cancelled bookings still show A as "Former member", locked; `referente_audit` has `membership_end` rows for the cleared slots only.
+9. Reopen one of A's cancelled bookings: it becomes "To assign".
+10. Postflight still `ALL PASS` (check 10 covers artists and open bookings only).
 
 ## Out of scope
 

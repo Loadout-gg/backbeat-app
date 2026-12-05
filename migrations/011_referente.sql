@@ -166,17 +166,36 @@ BEGIN
       NEW.referente_user_id := inherited;
     END IF;
   END IF;
+  -- Reopening a completed/cancelled booking whose kept referente is no longer an active member
+  -- returns it to "to assign" (audited as membership_end). Nested: artists have no status
+  -- column, and PL/pgSQL does not short-circuit AND.
+  IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'bookings' THEN
+    IF OLD.status IN ('completed', 'cancelled') AND NEW.status NOT IN ('completed', 'cancelled')
+       AND NEW.referente_user_id IS NOT NULL AND NEW.referente_user_id IS NOT DISTINCT FROM old_referente
+       AND NOT public.backbeat_referente_is_active(NEW.workspace_id, NEW.referente_user_id) THEN
+      NEW.referente_user_id := NULL;
+      RETURN NEW;
+    END IF;
+  END IF;
   IF NEW.referente_user_id IS NOT DISTINCT FROM old_referente
      AND (TG_OP = 'INSERT' OR NEW.workspace_id IS NOT DISTINCT FROM OLD.workspace_id) THEN
     RETURN NEW;
   END IF;
   -- Membership end: clearing a slot whose referente is no longer an active member of the
   -- workspace (status change trigger below, or the FK's SET NULL after a membership delete).
+  -- A completed/cancelled booking keeps an inactive referente as locked history: only the
+  -- FK's SET NULL (membership row deleted) may clear it.
   IF TG_OP = 'UPDATE' AND NEW.referente_user_id IS NULL AND old_referente IS NOT NULL
      AND NOT public.backbeat_referente_is_active(OLD.workspace_id, old_referente) THEN
-    RETURN NEW;
+    IF TG_TABLE_NAME = 'artists' THEN
+      RETURN NEW;
+    END IF;
+    IF OLD.status NOT IN ('completed', 'cancelled') OR NOT EXISTS (
+      SELECT 1 FROM public.workspace_members AS m
+      WHERE m.workspace_id = OLD.workspace_id AND m.user_id = old_referente) THEN
+      RETURN NEW;
+    END IF;
   END IF;
-  -- Nested: artists have no status column, and PL/pgSQL does not short-circuit AND.
   IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'bookings' THEN
     IF OLD.status IN ('completed', 'cancelled') AND NEW.referente_user_id IS DISTINCT FROM old_referente THEN
       RAISE EXCEPTION 'REFERENTE_BOOKING_LOCKED' USING ERRCODE = 'BB025';
@@ -258,9 +277,10 @@ BEGIN
 END
 $function$;
 
--- Membership end: a member who leaves "active" no longer holds any slot of that workspace.
--- Completed and cancelled bookings are cleared too, so a referente is always an active member;
--- the audit keeps who held each slot.
+-- Membership end (Simone, 2026-12-05): a member who leaves "active" no longer holds an artist
+-- or an open booking of that workspace. Completed and cancelled bookings KEEP that member as
+-- locked history (never "to assign"). An assignable referente is always an active member; a
+-- stored one on a completed/cancelled booking may not be. The audit keeps every change.
 CREATE FUNCTION public.backbeat_referente_membership_end()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
@@ -268,7 +288,8 @@ BEGIN
   UPDATE public.artists SET referente_user_id = NULL
     WHERE workspace_id = NEW.workspace_id AND referente_user_id = NEW.user_id;
   UPDATE public.bookings SET referente_user_id = NULL
-    WHERE workspace_id = NEW.workspace_id AND referente_user_id = NEW.user_id;
+    WHERE workspace_id = NEW.workspace_id AND referente_user_id = NEW.user_id
+      AND status NOT IN ('completed', 'cancelled');
   RETURN NULL;
 END
 $function$;
@@ -307,7 +328,7 @@ CREATE TRIGGER artists_referente_enforce
   BEFORE INSERT OR UPDATE OF referente_user_id, workspace_id ON public.artists
   FOR EACH ROW EXECUTE FUNCTION public.backbeat_referente_enforce();
 CREATE TRIGGER bookings_referente_enforce
-  BEFORE INSERT OR UPDATE OF referente_user_id, workspace_id ON public.bookings
+  BEFORE INSERT OR UPDATE OF referente_user_id, workspace_id, status ON public.bookings
   FOR EACH ROW EXECUTE FUNCTION public.backbeat_referente_enforce();
 CREATE TRIGGER artists_referente_audit_insert AFTER INSERT ON public.artists
   FOR EACH ROW WHEN (NEW.referente_user_id IS NOT NULL)
@@ -318,7 +339,7 @@ CREATE TRIGGER artists_referente_audit_update AFTER UPDATE OF referente_user_id 
 CREATE TRIGGER bookings_referente_audit_insert AFTER INSERT ON public.bookings
   FOR EACH ROW WHEN (NEW.referente_user_id IS NOT NULL)
   EXECUTE FUNCTION public.backbeat_referente_audit_write();
-CREATE TRIGGER bookings_referente_audit_update AFTER UPDATE OF referente_user_id ON public.bookings
+CREATE TRIGGER bookings_referente_audit_update AFTER UPDATE OF referente_user_id, status ON public.bookings
   FOR EACH ROW WHEN (OLD.referente_user_id IS DISTINCT FROM NEW.referente_user_id)
   EXECUTE FUNCTION public.backbeat_referente_audit_write();
 CREATE TRIGGER workspace_members_referente_end AFTER UPDATE OF status ON public.workspace_members

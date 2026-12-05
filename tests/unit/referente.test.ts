@@ -32,12 +32,13 @@ it("admin choices: any active member or none, never the current value", () => {
   expect(allowedReferenteChoices(null, admin)).toEqual([ME, "b", "c"])
 })
 
-it("labels: to assign, you, the name, an unnamed member, or an honest unknown", () => {
+it("labels: to assign, you, the name, an unnamed member, a former member, or an honest unknown", () => {
   expect(referenteLabel(null, member)).toBe("To assign")
   expect(referenteLabel(ME, member)).toBe("You")
   expect(referenteLabel("b", member)).toBe("Bea")
   expect(referenteLabel("c", member)).toBe("Unnamed member")
-  expect(referenteLabel("zzz", member)).toBe("Assigned")
+  // Kept on a completed/cancelled booking after the member was deactivated.
+  expect(referenteLabel("zzz", member)).toBe("Former member")
   expect(referenteLabel("b", null)).toBe("Assigned")
 })
 

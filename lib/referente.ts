@@ -56,12 +56,18 @@ export function isBookingReferenteLocked(status: string): boolean {
   return (REFERENTE_LOCKED_BOOKING_STATUSES as readonly string[]).includes(status)
 }
 
-/** "You", the member's name, or an honest fallback. null = "To assign". */
+/**
+ * "You", the member's name, or an honest fallback. null = "To assign". A stored referente that
+ * is not an active member (kept as locked history on a completed/cancelled booking) is shown as
+ * "Former member": inactive members' names are not readable (migration 011). Without the team
+ * read, "Assigned".
+ */
 export function referenteLabel(referenteUserId: string | null, context: ReferenteContext | null): string {
   if (referenteUserId === null) return "To assign"
-  if (context?.currentUserId === referenteUserId) return "You"
-  const member = context?.members.find((candidate) => candidate.userId === referenteUserId)
-  if (!member) return "Assigned"
+  if (!context) return "Assigned"
+  if (context.currentUserId === referenteUserId) return "You"
+  const member = context.members.find((candidate) => candidate.userId === referenteUserId)
+  if (!member) return "Former member"
   return member.displayName?.trim() || "Unnamed member"
 }
 

@@ -24,6 +24,13 @@ Decision owner: Alberto (`DerekLoadout`). Source: his comment on PR #50 of 2026-
 
 Applying 011 or other SQL; activating the new access or audit; changing credentials or infrastructure; merging the implementation PR; releasing to production. These stay tied to Alberto's clearance of the concrete candidate and rollout order, with current-head `Quality` and review. No change to the existing division of work.
 
+## Simone's functional answers on the candidate (2026-12-05, r03 point 3)
+
+Recorded as Simone's product decisions within the approved scope, not as Alberto's approval.
+
+- Membership end clears the referente on artists and on open bookings only. Completed and cancelled bookings keep the deactivated member as locked history and stay out of "to assign". Invariant: an assignable referente is an active member (not every stored referente). Hard membership delete still clears every slot through the approved FK.
+- Audit read access for all active members of the workspace is kept in this slice.
+
 ## Candidate
 
 [docs/referente.md](../../referente.md) describes the candidate prepared under this decision (migration `011`, ops scripts, actions, UI, tests), the proposed audit read scope, retention and rollback.
