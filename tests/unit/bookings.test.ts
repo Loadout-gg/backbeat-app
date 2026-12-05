@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 const { db, query, workspace } = vi.hoisted(() => {
   const query: Record<string, ReturnType<typeof vi.fn>> = {}
-  for (const method of ["insert", "update", "delete", "select", "eq", "is", "lte", "single", "maybeSingle", "order", "range"]) query[method] = vi.fn()
+  for (const method of ["insert", "update", "delete", "select", "eq", "neq", "is", "lte", "single", "maybeSingle", "order", "range"]) query[method] = vi.fn()
   return { query, workspace: vi.fn(async () => "selected-workspace"), db: { from: vi.fn(), auth: { getUser: vi.fn() } } }
 })
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => db) }))
@@ -354,4 +354,19 @@ it("does not blame the promoter for another foreign-key failure", async () => {
   try {
     expect(await createBooking({ ...input, promoterId: promoter })).toEqual({ success: false, error: "Unable to create booking. Please try again." })
   } finally { log.mockRestore() }
+})
+
+// F27 (PDR, Simone 2026-12-05): a completed booking is history and is never deleted.
+it("never deletes a completed booking: the delete itself excludes that status", async () => {
+  await deleteBooking(id)
+  expect(query.neq).toHaveBeenCalledWith("status", "completed")
+})
+it("explains that a completed booking is kept instead of saying it was not found", async () => {
+  query.maybeSingle
+    .mockResolvedValueOnce({ data: null, error: null })
+    .mockResolvedValueOnce({ data: { status: "completed" }, error: null })
+  expect(await deleteBooking(id)).toEqual({
+    success: false, error: "A completed booking is kept as history and cannot be deleted.",
+  })
+  expect(revalidatePath).not.toHaveBeenCalled()
 })
