@@ -52,6 +52,8 @@ it("labels booking creation date, time and duration for direct operation", () =>
   expect(screen.getByLabelText("Select date").getAttribute("type")).toBe("date")
   expect(screen.getByLabelText("Start time").getAttribute("type")).toBe("time")
   expect(screen.getByLabelText("Duration").getAttribute("type")).toBe("time")
+  // Starts empty: a prefilled 00:00 reads as a real zero-length set.
+  expect((screen.getByLabelText("Duration") as HTMLInputElement).value).toBe("")
   expect(screen.getByRole("dialog").className).toContain("sm:max-w-5xl")
   expect(screen.getByRole("dialog").className).toContain("overflow-y-auto")
 })
