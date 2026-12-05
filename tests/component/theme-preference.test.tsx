@@ -8,9 +8,24 @@ import { ThemePreference } from "@/components/settings/theme-preference"
 
 let systemDark = false
 
+// Node 26 exposes its own global localStorage (undefined without --localstorage-file), shadowing jsdom's.
+function memoryStorage(): Storage {
+  const data = new Map<string, string>()
+  return {
+    get length() { return data.size },
+    clear: () => data.clear(),
+    getItem: (key) => data.get(key) ?? null,
+    key: (index) => [...data.keys()][index] ?? null,
+    removeItem: (key) => { data.delete(key) },
+    setItem: (key, value) => { data.set(key, String(value)) },
+  }
+}
+
 beforeEach(() => {
   systemDark = false
-  window.localStorage.clear()
+  const storage = memoryStorage()
+  vi.stubGlobal("localStorage", storage)
+  Object.defineProperty(window, "localStorage", { value: storage, configurable: true })
   document.documentElement.className = ""
   document.documentElement.removeAttribute("style")
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -41,20 +56,20 @@ function renderPreference() {
 it("defaults to System and follows a dark device setting", async () => {
   systemDark = true
   await act(async () => renderPreference())
-  expect(screen.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
+  expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).checked).toBe(true)
   expect(document.documentElement.classList.contains("dark")).toBe(true)
 })
 
 it("defaults to System and stays light on a light device setting", async () => {
   await act(async () => renderPreference())
-  expect(screen.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
+  expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).checked).toBe(true)
   expect(document.documentElement.classList.contains("dark")).toBe(false)
 })
 
 it("switches to Dark and Light explicitly and remembers the choice", async () => {
   await act(async () => renderPreference())
   fireEvent.click(screen.getByRole("radio", { name: "Dark" }))
-  expect(screen.getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true")
+  expect((screen.getByRole("radio", { name: "Dark" }) as HTMLInputElement).checked).toBe(true)
   expect(document.documentElement.classList.contains("dark")).toBe(true)
   expect(window.localStorage.getItem("theme")).toBe("dark")
 
@@ -66,7 +81,10 @@ it("switches to Dark and Light explicitly and remembers the choice", async () =>
 it("names the three options in one labelled radio group", async () => {
   await act(async () => renderPreference())
   const group = screen.getByRole("radiogroup", { name: "Appearance" })
-  expect(group.querySelectorAll('[role="radio"]').length).toBe(3)
+  const radios = group.querySelectorAll<HTMLInputElement>('input[type="radio"]')
+  expect(radios.length).toBe(3)
+  // One native group: the browser gives arrow-key selection and a single tab stop.
+  expect(new Set([...radios].map((r) => r.name))).toEqual(new Set(["theme"]))
 })
 
 it("root layout enables the class-based theme with System as default", () => {

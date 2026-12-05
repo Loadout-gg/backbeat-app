@@ -4,8 +4,6 @@ import { useSyncExternalStore } from "react"
 import { useTheme } from "next-themes"
 import { Monitor, Moon, Sun } from "lucide-react"
 
-import { cn } from "@/lib/utils"
-
 export const THEME_OPTIONS = [
   { value: "system", label: "System", Icon: Monitor },
   { value: "light", label: "Light", Icon: Sun },
@@ -33,30 +31,32 @@ export function ThemePreference() {
           System follows your device setting. Saved on this browser only.
         </p>
       </div>
+      {/* Native radios: arrow keys move the choice and the group is one tab stop. */}
       <div role="radiogroup" aria-labelledby="appearance-heading" className="grid grid-cols-3 gap-2">
-        {THEME_OPTIONS.map(({ value, label, Icon }) => {
-          const selected = current === value
-          return (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
+        {THEME_OPTIONS.map(({ value, label, Icon }) => (
+          <label key={value} className="relative">
+            <input
+              type="radio"
+              name="theme"
+              value={value}
+              checked={current === value}
               disabled={!mounted}
-              onClick={() => setTheme(value)}
-              className={cn(
-                "flex flex-col items-center gap-1 rounded-lg border px-3 py-3 text-sm transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                selected
-                  ? "border-primary bg-accent font-medium text-accent-foreground"
-                  : "border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              )}
+              onChange={() => setTheme(value)}
+              className="peer sr-only"
+            />
+            <span
+              className={[
+                "flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-border px-3 py-3 text-sm",
+                "text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+                "peer-checked:border-primary peer-checked:bg-accent peer-checked:font-medium peer-checked:text-accent-foreground",
+                "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-default",
+              ].join(" ")}
             >
               <Icon className="h-5 w-5" aria-hidden="true" />
               {label}
-            </button>
-          )
-        })}
+            </span>
+          </label>
+        ))}
       </div>
     </section>
   )
