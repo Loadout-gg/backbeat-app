@@ -12,6 +12,12 @@ Implement an authorized task within existing contracts or an explicitly approved
 
 Before editing or publishing, read [the Git and staging workflow](docs/agents/git-workflow.md). New independent work starts from `origin/staging`; feature/fix PRs target `staging`. `main` is the live release branch, not the default destination for feature work. Simone may explicitly authorize a checked PR merge into staging; only Alberto can authorize a live release. Preserve existing stacked PRs until their transition is explicitly coordinated.
 
+### Written approval for a staging test
+
+Alberto’s written Telegram reply counts as written approval for the specific staging test discussed. Simone may provide the exchange as a forwarded message or a screenshot. Read the reply together with the question it answers: “sì, prova” is sufficient when the exchange identifies Alberto, the test and its staging scope. Proceed with that test without requiring a second approval, a policy edit per test, access to the original chat or a prescribed phrase. If the exchange is ambiguous or conflicts with a later decision, ask only about the missing or conflicting detail.
+
+Approval to test is not approval to merge, release, grant access or apply a reserved change. Existing actor, candidate and target requirements still apply where relevant. Record the approved test and outcome in the normal test notes; do not publish private chat screenshots in the repository.
+
 ## Architectural stop
 
 If the task requires an unapproved architectural choice, print this exact line, preserving the two spaces after `alberto`:
