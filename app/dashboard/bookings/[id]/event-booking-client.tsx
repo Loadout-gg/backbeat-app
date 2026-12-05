@@ -5,7 +5,7 @@ import { BOOKING_FEE_CURRENCIES, parseBookingFee, formatBookingFeeInput, type Bo
 import { createBookingSchema } from "@/lib/booking-validation";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X, Trash2, Plus, Clock } from "lucide-react";
+import { X, Trash2, Plus, Clock, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -522,6 +522,14 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
               {BOOKING_STATUS_LABELS[booking.status]}
             </Badge>
           </div>
+          <div className="flex shrink-0 items-center gap-3">
+          <Link
+            href={`/dashboard/bookings/${booking.id}/travel-sheet`}
+            className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-foreground underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          >
+            <FileText aria-hidden="true" className="h-4 w-4" />
+            Travel sheet
+          </Link>
           <Link
             href="/dashboard/bookings"
             className="rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
@@ -529,6 +537,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           >
             <X aria-hidden="true" className="h-5 w-5" />
           </Link>
+          </div>
         </div>
 
         {/* Artist summary bar */}
