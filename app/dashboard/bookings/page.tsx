@@ -30,8 +30,13 @@ const FILTERS: { value: BookingStatusFilter; label: string }[] = [
   ...BOOKING_STATUSES.map((status) => ({ value: status, label: BOOKING_STATUS_LABELS[status] })),
 ]
 
+const OPEN_STATUSES = new Set(["in_progress", "hold", "option"])
+
 function BookingRow({ booking, all, today }: { booking: BookingListItem; all: readonly BookingListItem[]; today: string }) {
   const { month, day } = eventDateParts(booking.date)
+  const year = booking.date.slice(0, 4) !== today.slice(0, 4) ? booking.date.slice(0, 4) : undefined
+  // Still open after its date: the status needs a decision (completed, cancelled or confirmed).
+  const datePassed = booking.date < today && OPEN_STATUSES.has(booking.status)
   // Rank is derived from the complete workspace list, not from the filtered view.
   const priority = holdRankLabel(holdRank(all, booking))
   return (
@@ -40,6 +45,7 @@ function BookingRow({ booking, all, today }: { booking: BookingListItem; all: re
         <Badge variant={bookingStatusBadgeVariant(booking.status)}>{BOOKING_STATUS_LABELS[booking.status]}</Badge>
         {isHoldExpired(booking, today) && <Badge variant="destructive">Hold expired</Badge>}
         {priority && <Badge variant="outline">{priority}</Badge>}
+        {datePassed && <Badge variant="outline">Date passed: update status</Badge>}
       </div>
       <BookingCard
         id={booking.id}
@@ -49,6 +55,8 @@ function BookingRow({ booking, all, today }: { booking: BookingListItem; all: re
         venue={booking.venue_name || ""}
         location={booking.venue_address || ""}
         time={formatBookingTimeRange(booking.start_time, booking.duration_minutes)}
+        status={booking.status}
+        year={year}
       />
     </li>
   )

@@ -22,6 +22,6 @@ it.each(["CHF", "credits", "constructor", " GBP "])("preserves other denominatio
 })
 
 it.each([null, undefined])("keeps missing amount %s unavailable", amount => {
-  expect(formatArtistBaseRate(amount, "GBP")).toBe("N/A")
-  expect(formatArtistBaseRate(amount, null)).toBe("N/A")
+  expect(formatArtistBaseRate(amount, "GBP")).toBe("Not provided")
+  expect(formatArtistBaseRate(amount, null)).toBe("Not provided")
 })
