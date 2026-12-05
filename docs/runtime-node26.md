@@ -27,7 +27,7 @@ Preserve frozen installs, denied lifecycle scripts, both fail-closed audits and
 `Quality`. The original staging correction retained the minimatch compatibility
 patch. The main-to-staging realignment adopts main's qualified lock instead:
 legacy ESLint consumers resolve callable minimatch 3.1.5 and the TypeScript parser
-resolves the named API on 11.0.9; the staging patch is no longer required. No broader
+resolves the named API on 11.0.9 (11.0.10 since C5, GHSA-3924-r96c-gp9w); the staging patch is no longer required. No broader
 upgrade, framework redesign, React/Zod/Tailwind change or audit waiver is approved.
 The existing Tailwind loader and typography regressions remain required.
 
