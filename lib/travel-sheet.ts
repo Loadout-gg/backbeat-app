@@ -80,7 +80,7 @@ export type SheetLegRow = {
 export interface TravelSheet {
   title: "TRAVEL SHEET"
   subtitle: string
-  /** "Not confirmed (<status>)" for any booking that is not confirmed; null when confirmed. */
+  /** "Not confirmed (<status>)" for any booking that is not confirmed or completed; null when confirmed or completed (Simone, 2026-12-05). */
   statusNotice: string | null
   promoter: SheetSection
   hotel: SheetSection
@@ -204,7 +204,7 @@ export function buildTravelSheet(source: TravelSheetSource, printDate: string): 
   return {
     title: "TRAVEL SHEET",
     subtitle: [stageName, eventLabel, formatSheetDate(booking.date)].join(" • "),
-    statusNotice: booking.status === "confirmed" ? null : `Not confirmed (${BOOKING_STATUS_LABELS[booking.status] ?? booking.status})`,
+    statusNotice: booking.status === "confirmed" || booking.status === "completed" ? null : `Not confirmed (${BOOKING_STATUS_LABELS[booking.status] ?? booking.status})`,
     promoter: { title: "PROMOTER", blocks: [{ key: "promoter", rows: promoterRows }] },
     hotel: { title: "HOTEL", blocks: hotelBlocks },
     club: {

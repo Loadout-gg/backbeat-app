@@ -111,10 +111,17 @@ describe("travel sheet field map", () => {
     expect(rows(buildTravelSheet(source({ promoter: null }), "2026-12-04"), "promoter")).toEqual({ Name: "Luca Main", Phone: "+39 333 0001" })
   })
 
-  it("shows a visible notice for any booking that is not confirmed", () => {
-    for (const [status, label] of [["in_progress", "In progress"], ["hold", "Hold"], ["option", "Option"], ["cancelled", "Cancelled"], ["completed", "Completed"]] as const) {
+  it("shows a visible notice for any booking that is not confirmed or completed", () => {
+    for (const [status, label] of [["in_progress", "In progress"], ["hold", "Hold"], ["option", "Option"], ["cancelled", "Cancelled"]] as const) {
       const base = source()
       expect(buildTravelSheet({ ...base, booking: { ...base.booking, status } }, "2026-12-04").statusNotice).toBe(`Not confirmed (${label})`)
+    }
+  })
+
+  it("treats a completed booking like a confirmed one: no notice", () => {
+    for (const status of ["confirmed", "completed"] as const) {
+      const base = source()
+      expect(buildTravelSheet({ ...base, booking: { ...base.booking, status } }, "2026-12-04").statusNotice).toBeNull()
     }
   })
 
