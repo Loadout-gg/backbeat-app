@@ -71,7 +71,8 @@ export function NewBookingModal({
 
   const [date, setDate] = useState("");
   const [startTime, setStartTime] = useState("10:30");
-  const [duration, setDuration] = useState("00:00");
+  // Empty until the user sets it: a prefilled 00:00 reads as a real zero-length set.
+  const [duration, setDuration] = useState("");
   const [notes, setNotes] = useState("");
   const [promoterId, setPromoterId] = useState("");
 
@@ -133,7 +134,7 @@ export function NewBookingModal({
     setSearchQuery("");
     setDate("");
     setStartTime("10:30");
-    setDuration("00:00");
+    setDuration("");
     setNotes("");
     setPromoterId("");
   }, [open, preselectedArtist, preselectedArtistId, invalidateSession]);

@@ -26,7 +26,7 @@ Printable travel sheet per booking, from the RADAR travel sheet template (Simone
 
 Dates `DD/MM/YYYY`, times 24h `HH:MM`. "—" means no data. **Slice 2** rows always print "—" until the request "ARCH travel sheet" (slice 2) decides where that data lives.
 
-Header: `TRAVEL SHEET`, then `<stage name> • <linked event title, else "artist @ venue"> • <show date>`. A booking with any status other than `confirmed` shows `Not confirmed (<status label>)`, including `completed` (literal rule; see open questions).
+Header: `TRAVEL SHEET`, then `<stage name> • <linked event title, else "artist @ venue"> • <show date>`. A booking with any status other than `confirmed` or `completed` shows `Not confirmed (<status label>)`; a completed booking counts as confirmed (Simone, 2026-12-05).
 
 | Section | Row | Source |
 |---|---|---|
@@ -63,5 +63,4 @@ Footer: `<workspace name> • <print date>` (server day in the configured calend
 
 ## Open questions
 
-- `completed` bookings show "Not confirmed (Completed)" under the literal rule; should they count as confirmed?
 - Slice 2 rows: source and exposure go to the separate ARCH travel sheet request.

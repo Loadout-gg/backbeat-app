@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentWorkspaceId } from "./workspace";
 import type { BookingFeeCurrency } from "@/lib/booking-fee";
-import { bookingTransitionBlock, canTransitionBooking, type BookingStatus, type BookingTransitionBlock } from "@/lib/booking-status";
+import { BOOKING_COMPLETED_DELETE_MESSAGE, bookingTransitionBlock, canTransitionBooking, type BookingStatus, type BookingTransitionBlock } from "@/lib/booking-status";
 import { configuredCalendarDay } from "@/lib/calendar-day";
 import { createBookingSchema, updateBookingSchema, bookingStatusSchema, bookingIdSchema } from "@/lib/booking-validation";
 import { BOOKING_EVENT_COPY, CONVERTED_BOOKING_CANCELLED_SQLSTATE, isBookingPromoterViolation, isBookingWithEventDeleteViolation } from "@/lib/booking-event";
@@ -345,6 +345,8 @@ export async function deleteBooking(
     .delete()
     .eq("id", bookingId)
     .eq("workspace_id", workspaceId)
+    // A completed booking is history and is never deleted (app guard; see BOOKING_COMPLETED_DELETE_MESSAGE).
+    .neq("status", "completed")
     .select("id")
     .maybeSingle();
 
@@ -357,7 +359,16 @@ export async function deleteBooking(
       error.message?.includes('"booking_payments_booking_fkey"');
     return { success: false, error: hasPayments ? BOOKING_HAS_PAYMENTS_MESSAGE : "Unable to delete booking. Please try again." };
   }
-  if (!changedBooking) return { success: false, error: BOOKING_NOT_FOUND };
+  if (!changedBooking) {
+    // Nothing deleted: say why when the booking exists but is completed.
+    const { data: kept } = await supabase
+      .from("bookings")
+      .select("status")
+      .eq("id", bookingId)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    return { success: false, error: kept?.status === "completed" ? BOOKING_COMPLETED_DELETE_MESSAGE : BOOKING_NOT_FOUND };
+  }
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/bookings");
