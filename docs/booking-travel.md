@@ -42,7 +42,7 @@ Documents, date of birth, travellers and driver contact are sensitive personal d
 - Never in list, selector, dashboard or CSV reads: `listArtists` and `getArtist` now use an explicit column list (`ARTIST_COLUMNS`) instead of `*`, so `date_of_birth` never reaches the artists list, the profile DTO or any export built on them. Booking list reads do not embed the child tables.
 - Never logged: actions log only the SQLSTATE (`{ code }`), never the provider message or details (a CHECK violation echoes the row).
 - Never in error copy: every action returns fixed copy; `23503` → "Booking not found" / "Artist not found", `23514` → a fixed "not accepted" message.
-- Not included in any export.
+- Not included in any export, except the printable travel sheet of a booking (decision register `BOOKING-P4-TRAVEL-SHEET`, 2026-12-05): legs, stays, travellers and driver contact, never notes; browser print only, no storage, link or email. See [travel sheet](travel-sheet.md).
 - Travel documents: retention, recovery and removal are decided (12 months, [travel documents](travel-documents.md)). Legs, stays, travellers, driver contact and date of birth have no retention rule yet: they live until their booking is deleted or a member edits them.
 - Parallel work: any new artist read must use an explicit projection. The static test `no artist read selects every column` fails if a merged branch (for example a CSV export) adds `from("artists").select("*")`; a new artist column (for example a default commission) must be added to `ARTIST_COLUMNS` by hand.
 

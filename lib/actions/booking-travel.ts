@@ -140,6 +140,56 @@ export async function getBookingTravel(bookingId: string): Promise<BookingTravel
   }
 }
 
+/** Leg fields printed on the travel sheet: no notes (see docs/travel-sheet.md). */
+export type TravelSheetLeg = Omit<TravelLeg, "notes" | "booking_id">
+/** Stay fields printed on the travel sheet: no notes. */
+export type TravelSheetStay = Omit<BookingStay, "notes" | "booking_id">
+
+// Travel sheet (F22, BOOKING-P4-TRAVEL-SHEET): narrower projections than the editor read, so
+// notes never leave the server through the sheet. Same order and completeness rules.
+const SHEET_LEG_COLUMNS = "id,direction,mode,carrier,reference,depart_place,depart_date,depart_time,depart_zone,arrive_place,arrive_date,arrive_time,arrive_zone,travellers,driver_name,driver_phone"
+const SHEET_STAY_COLUMNS = "id,name,address,check_in_on,check_out_on,confirmation_ref"
+
+/**
+ * Legs and stays of one booking for the printable travel sheet. The caller has already
+ * scoped the booking to the selected workspace; rows are scoped again here. Rejects on failure.
+ */
+export async function getBookingTravelSheet(bookingId: string): Promise<{ legs: TravelSheetLeg[]; stays: TravelSheetStay[] }> {
+  if (!travelRecordIdSchema.safeParse(bookingId).success) throw new Error("Invalid booking ID")
+  const scope = await scopedClient()
+  if (!scope) throw new Error("Not authenticated")
+  const { supabase, workspaceId } = scope
+  try {
+    const [legs, stays] = await Promise.all([
+      readCompleteCollection<TravelSheetLeg>(async (from, to) => {
+        const { data, error, count } = await supabase.from("booking_travel_legs")
+          .select(SHEET_LEG_COLUMNS, { count: "exact" })
+          .eq("workspace_id", workspaceId).eq("booking_id", bookingId)
+          .order("depart_date", { ascending: true, nullsFirst: false })
+          .order("depart_time", { ascending: true, nullsFirst: false })
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+        return { data: data as TravelSheetLeg[] | null, error, count }
+      }, "Travel legs"),
+      readCompleteCollection<TravelSheetStay>(async (from, to) => {
+        const { data, error, count } = await supabase.from("booking_stays")
+          .select(SHEET_STAY_COLUMNS, { count: "exact" })
+          .eq("workspace_id", workspaceId).eq("booking_id", bookingId)
+          .order("check_in_on", { ascending: true, nullsFirst: false })
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+        return { data: data as TravelSheetStay[] | null, error, count }
+      }, "Stays"),
+    ])
+    return { legs, stays }
+  } catch {
+    console.error("Error loading travel sheet rows")
+    throw new Error(LOAD_FAILED)
+  }
+}
+
 export async function createTravelLeg(bookingId: string, input: TravelLegInput): Promise<TravelActionResult> {
   if (!travelRecordIdSchema.safeParse(bookingId).success) return { success: false, error: "Invalid booking ID" }
   const parsed = travelLegSchema.safeParse(input)

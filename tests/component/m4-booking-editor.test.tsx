@@ -22,7 +22,7 @@ it.each([
   [null, 400, "400 (currency unavailable)"], ["", 400, "400 (currency unavailable)"],
   ["   ", 400, "400 (currency unavailable)"], ["GBP", 0, "£0"],
   [null, 0, "0 (currency unavailable)"], ["USD", 1234.5, "$1,234.5"],
-  ["GBP", null, "N/A"],
+  ["GBP", null, "Not provided"],
 ] as const)("presents artist currency %s and fee %s as %s", (currency, fee, display) => {
   render(<EventBookingClient booking={{ ...booking, artist: { ...booking.artist, fee, currency } }} />)
   expect(screen.getByText(display, { exact: true })).toBeTruthy()
@@ -32,7 +32,7 @@ it("displays a saved booking artist rate in pounds", () => {
   render(<EventBookingClient booking={{ ...booking, artist: { ...booking.artist, fee: 400, currency: "GBP" } }} />)
   expect(screen.getByText("£400", { exact: true })).toBeTruthy()
 })
-it.each([[0, "€0"], [null, "N/A"]] as const)("presents EUR fee %s as %s", (fee, display) => {
+it.each([[0, "€0"], [null, "Not provided"]] as const)("presents EUR fee %s as %s", (fee, display) => {
   render(<EventBookingClient booking={{ ...booking, artist: { ...booking.artist, fee } }} />)
   expect(screen.getByText(display, { exact: true })).toBeTruthy()
 })

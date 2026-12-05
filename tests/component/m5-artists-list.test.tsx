@@ -47,10 +47,11 @@ it("distinguishes zero and missing fees without inventing currency", async () =>
   expect(screen.getByText("Not provided")).toBeTruthy()
   expect(screen.queryByText(/\$1,250/)).toBeNull()
 })
-it("reports event counts as unavailable, never zero", async () => {
+it("shows no event-count column, so no count is ever invented", async () => {
   server.directory.mockResolvedValue([artist("a", "Aurora")])
   render(await ArtistsPage())
-  expect(screen.getByText("Unavailable")).toBeTruthy()
+  expect(screen.queryByRole("columnheader", { name: "Events" })).toBeNull()
+  expect(screen.queryByText("Unavailable")).toBeNull()
   expect(screen.queryByText("0")).toBeNull()
 })
 it("opens an artist-specific keyboard menu with real routes and disabled deletion", async () => {

@@ -188,6 +188,8 @@ export function DashboardContent({
                           venue={booking.venue_name || ""}
                           location={booking.venue_address || ""}
                           time={formatBookingTimeRange(booking.start_time, booking.duration_minutes)}
+                          status={booking.status}
+                          year={booking.date.slice(0, 4) !== String(new Date().getFullYear()) ? booking.date.slice(0, 4) : undefined}
                         />
                       </li>
                     )
