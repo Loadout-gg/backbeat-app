@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs SQL contract suites, each on its own THROWAWAY local PostgreSQL 17 cluster. Default:
-# booking-lifecycle, booking-finance and booking-payment-history; name suites to run only those
+# booking-lifecycle, booking-finance, booking-payment-history and referente; name suites to run only those
 # (booking-travel and travel-documents are opt-in).
 # No Docker, no Supabase stack, no network: each cluster listens on a private unix socket
 # only and is deleted on exit. The auth schema is a stub (see local-stub.sql), so a PASS
@@ -8,10 +8,10 @@
 # Usage: PG_BIN=/path/to/postgresql-17/bin sh tests/sql/run-local.sh [suite ...]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-suites=${*:-booking-lifecycle booking-finance booking-payment-history}
+suites=${*:-booking-lifecycle booking-finance booking-payment-history referente}
 for suite in $suites; do
   case $suite in
-    booking-lifecycle|booking-finance|booking-payment-history|booking-travel|travel-documents) ;;
+    booking-lifecycle|booking-finance|booking-payment-history|booking-travel|travel-documents|referente) ;;
     *) echo "unknown suite: $suite" >&2; exit 2 ;;
   esac
 done

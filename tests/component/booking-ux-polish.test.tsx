@@ -22,6 +22,10 @@ vi.mock("@/lib/actions/booking-events", () => ({ getBookingEventLink: vi.fn(asyn
 vi.mock("@/lib/actions/booking-payments", () => ({ getBookingPayments: mocks.getBookingPayments }))
 vi.mock("@/lib/actions/booking-travel", () => ({ getBookingTravel: vi.fn(async () => ({ legs: [], stays: [] })) }))
 vi.mock("@/lib/actions/artist-travel-documents", () => ({ getArtistTravelProfile: vi.fn(async () => null) }))
+vi.mock("@/lib/actions/referente", () => ({
+  getReferenteContext: vi.fn(async () => ({ currentUserId: "server-member", canAssignAnyone: false, members: [] })),
+  assignArtistReferente: vi.fn(), assignBookingReferente: vi.fn(),
+}))
 vi.mock("next/navigation", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/navigation")>(),
   useRouter: () => ({ push: mocks.push, refresh: mocks.refresh, back: vi.fn() }),
@@ -172,9 +176,10 @@ it("passes only the selected booking, its payments and exact date counts, rank a
   expect(mocks.getBooking).toHaveBeenCalledWith(editorBooking.id)
   expect(mocks.getBookings).toHaveBeenCalledExactlyOnceWith({ artistId, failOnError: true })
   expect(mocks.getBookingPayments).toHaveBeenCalledExactlyOnceWith(editorBooking.id)
-  const { booking, draftOwnerId, travelPanel, accommodationPanel, ...notice } = page.props
+  const { booking, draftOwnerId, travelPanel, accommodationPanel, referentePanel, ...notice } = page.props
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
+  expect(referentePanel).toBeTruthy()
   expect(booking).toBe(editorBooking)
   expect(draftOwnerId).toBe("server-member")
   expect(mocks.getUser).toHaveBeenCalledExactlyOnceWith()
@@ -222,7 +227,7 @@ it("says the same-day check could not run when the artist read failed, without b
   mocks.getBooking.mockResolvedValueOnce(editorBooking)
   mocks.getBookings.mockRejectedValueOnce(new Error("private detail"))
   const page = await EventBookingPage(editorParams)
-  const { draftOwnerId, travelPanel, accommodationPanel, ...previousProps } = page.props
+  const { draftOwnerId, travelPanel, accommodationPanel, referentePanel, ...previousProps } = page.props
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
   expect(draftOwnerId).toBe("server-member")
@@ -253,7 +258,7 @@ it("keeps date counts after a payment read failure and passes unavailable, not e
   mocks.getBookings.mockResolvedValueOnce(artistBookings)
   mocks.getBookingPayments.mockRejectedValueOnce(new Error("private payment read detail"))
   const page = await EventBookingPage(editorParams)
-  const { draftOwnerId, travelPanel, accommodationPanel, ...previousProps } = page.props
+  const { draftOwnerId, travelPanel, accommodationPanel, referentePanel, ...previousProps } = page.props
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
   expect(draftOwnerId).toBe("server-member")

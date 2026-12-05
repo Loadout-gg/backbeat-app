@@ -41,6 +41,8 @@ export interface Booking {
   commission_value?: number | null;
   commission_mode?: CommissionMode | null;
   tax_note?: string | null;
+  /** Present after migration 011. Inherited from the artist at creation (database trigger). */
+  referente_user_id?: string | null;
   created_at: string;
   updated_at: string;
   artist?: {
@@ -80,7 +82,7 @@ export interface BookingWithArtist extends Booking {
 const BOOKING_LIST_COLUMNS = {
   calendar: "id,artist_id,date,start_time,duration_minutes,status",
   dashboard: "id,artist_id,date,start_time,duration_minutes,status,venue_name,venue_address,artist:artists(stage_name,name)",
-  list: "id,artist_id,date,start_time,duration_minutes,status,hold_expires_on,created_at,venue_name,venue_address,artist:artists(stage_name,name)",
+  list: "id,artist_id,date,start_time,duration_minutes,status,hold_expires_on,created_at,referente_user_id,venue_name,venue_address,artist:artists(stage_name,name)",
 } as const;
 const CREATED_BOOKING_COLUMNS = "id,artist_id,date";
 
@@ -91,7 +93,7 @@ export type BookingCalendarItem = Pick<Booking, "id" | "artist_id" | "date" | "s
 export type BookingDashboardItem = BookingCalendarItem &
   Pick<Booking, "venue_name" | "venue_address"> & { artist: BookingArtistName };
 /** Bookings list page (server-rendered) and server-only counts on the detail page. */
-export type BookingListItem = BookingDashboardItem & Pick<Booking, "created_at" | "hold_expires_on">;
+export type BookingListItem = BookingDashboardItem & Pick<Booking, "created_at" | "hold_expires_on"> & { referente_user_id: string | null };
 export type BookingFields = keyof typeof BOOKING_LIST_COLUMNS;
 type BookingRows = { calendar: BookingCalendarItem; dashboard: BookingDashboardItem; list: BookingListItem };
 /** What createBooking returns to the dialog: identity, artist check and the saved date. */

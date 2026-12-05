@@ -53,7 +53,7 @@ const dashboardProps = (totalArtists: number) => ({
   calendarToday: "2026-11-23",
 })
 const entry = (id: string, stage_name: string): ArtistDirectoryEntry => ({
-  id, name: null, surname: null, stage_name, genres: ["House"], location: "Rome", fee: null, currency: null,
+  id, name: null, surname: null, stage_name, genres: ["House"], location: "Rome", fee: null, currency: null, referente_user_id: null,
 })
 
 // Item 1
