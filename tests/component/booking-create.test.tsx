@@ -18,7 +18,7 @@ it.each([
   [null, 400, "400 (currency unavailable)"], ["", 400, "400 (currency unavailable)"],
   ["   ", 400, "400 (currency unavailable)"], ["GBP", 0, "£0"],
   [null, 0, "0 (currency unavailable)"], ["USD", 1234.5, "$1,234.5"],
-  ["GBP", null, "N/A"],
+  ["GBP", null, "Not provided"],
 ] as const)("presents artist currency %s and base rate %s as %s", (currency, base_rate, display) => {
   render(<NewBookingModal open onOpenChange={vi.fn()} preselectedArtist={{ ...artist, base_rate, currency }} />)
   expect(screen.getByText(display, { exact: true })).toBeTruthy()

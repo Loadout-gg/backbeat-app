@@ -5,7 +5,7 @@ import { BOOKING_FEE_CURRENCIES, parseBookingFee, formatBookingFeeInput, type Bo
 import { createBookingSchema } from "@/lib/booking-validation";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X, Trash2, Plus, Clock } from "lucide-react";
+import { X, Trash2, Plus, Clock, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -290,6 +290,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   };
 
   const formatDuration = (mins: number) => {
+    // No duration recorded: leave the field empty instead of showing 00:00.
+    if (!mins) return "";
     const h = Math.floor(mins / 60)
       .toString()
       .padStart(2, "0");
@@ -526,6 +528,14 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
               {BOOKING_STATUS_LABELS[booking.status]}
             </Badge>
           </div>
+          <div className="flex shrink-0 items-center gap-3">
+          <Link
+            href={`/dashboard/bookings/${booking.id}/travel-sheet`}
+            className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-foreground underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          >
+            <FileText aria-hidden="true" className="h-4 w-4" />
+            Travel sheet
+          </Link>
           <Link
             href="/dashboard/bookings"
             className="rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
@@ -533,6 +543,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           >
             <X aria-hidden="true" className="h-5 w-5" />
           </Link>
+          </div>
         </div>
 
         {/* Artist summary bar */}
@@ -559,7 +570,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           <div className="grid min-w-0 grid-cols-[minmax(5rem,1fr)_minmax(0,auto)] items-start gap-4 break-words xl:text-right">
             <div>
               <p className="text-sm text-foreground">
-                {artist.location || "Location N/A"}
+                {artist.location || "Not set"}
               </p>
               <p className="text-xs text-muted-foreground">Location</p>
             </div>
@@ -580,10 +591,12 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
             {holdExpired && <Badge variant="destructive">Hold expired</Badge>}
             {holdPriority && <Badge variant="outline">{holdPriority}</Badge>}
           </div>
-          <p id="booking-status-scope" className="text-sm text-muted-foreground">
-            Status changes apply immediately to the saved booking on {savedDateLabel(booking.date)}.
-            Other edits on this page are saved only with Update booking.
-          </p>
+          {statusTargets.length > 0 && (
+            <p id="booking-status-scope" className="text-sm text-muted-foreground">
+              Status changes apply immediately to the saved booking on {savedDateLabel(booking.date)}.
+              Other edits on this page are saved only with Update booking.
+            </p>
+          )}
           {draftDateChanged && (
             <p className="text-sm text-foreground">
               The booking date below is changed but not saved. Status{holdPriority ? ", hold priority" : ""} and

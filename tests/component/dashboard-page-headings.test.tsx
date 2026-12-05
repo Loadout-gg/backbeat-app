@@ -44,7 +44,7 @@ it.each(["empty", "populated"])("Artists has one page-owned primary heading in t
     }])
   }
   render(await DashboardLayout({ children: await ArtistsPage() }))
-  expect(expectPageHeading("Artists").className).toBe("sr-only")
+  expect(expectPageHeading("Artists").className).toBe("text-2xl font-semibold")
   if (state === "empty") {
     expect(screen.getByText("No artists yet. Add your first artist to get started.")).toBeTruthy()
     expect(screen.queryByRole("table")).toBeNull()

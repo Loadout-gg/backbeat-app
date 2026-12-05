@@ -19,6 +19,15 @@ const SERVER_ONLY_SOURCE_READS = [{
   columns: "id,status,date,start_time,venue_name,artist_id,promoter_id,fee_amount_minor,fee_currency,artist:artists(stage_name,name)",
 }]
 
+// Printable travel sheet (F22, BOOKING-P4-TRAVEL-SHEET): single-booking detail read rendered by a
+// server component for active members, like the booking detail. It prints the main contact name
+// and phone (no email, notes, fee or driver column); pinned to its exact columns.
+SERVER_ONLY_SOURCE_READS.push({
+  file: join("lib", "actions", "travel-sheet.ts"),
+  fn: "getTravelSheetSource",
+  columns: "id,artist_id,promoter_id,date,start_time,duration_minutes,status,venue_name,venue_address,contact_name_main,contact_phone_main",
+})
+
 const isAllowlisted = ({ file, fn }: TableRead) =>
   WIDE_READ_ALLOWLIST.some(entry => entry.file === file && entry.fn === fn)
 const isPinnedServerRead = ({ file, fn, columns }: TableRead) =>

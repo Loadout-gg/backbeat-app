@@ -53,8 +53,13 @@ function bookingsHref(status: BookingStatusFilter, referente: ReferenteFilter): 
   return query ? `/dashboard/bookings?${query}` : "/dashboard/bookings"
 }
 
+const OPEN_STATUSES = new Set(["in_progress", "hold", "option"])
+
 function BookingRow({ booking, all, today, referenteContext }: { booking: BookingListItem; all: readonly BookingListItem[]; today: string; referenteContext: ReferenteContext | null }) {
   const { month, day } = eventDateParts(booking.date)
+  const year = booking.date.slice(0, 4) !== today.slice(0, 4) ? booking.date.slice(0, 4) : undefined
+  // Still open after its date: the status needs a decision (completed, cancelled or confirmed).
+  const datePassed = booking.date < today && OPEN_STATUSES.has(booking.status)
   // Rank is derived from the complete workspace list, not from the filtered view.
   const priority = holdRankLabel(holdRank(all, booking))
   return (
@@ -64,6 +69,7 @@ function BookingRow({ booking, all, today, referenteContext }: { booking: Bookin
         {isHoldExpired(booking, today) && <Badge variant="destructive">Hold expired</Badge>}
         {priority && <Badge variant="outline">{priority}</Badge>}
         <Badge variant="outline">Referente: {referenteLabel(booking.referente_user_id, referenteContext)}</Badge>
+        {datePassed && <Badge variant="outline">Date passed: update status</Badge>}
       </div>
       <BookingCard
         id={booking.id}
@@ -73,6 +79,8 @@ function BookingRow({ booking, all, today, referenteContext }: { booking: Bookin
         venue={booking.venue_name || ""}
         location={booking.venue_address || ""}
         time={formatBookingTimeRange(booking.start_time, booking.duration_minutes)}
+        status={booking.status}
+        year={year}
       />
     </li>
   )
