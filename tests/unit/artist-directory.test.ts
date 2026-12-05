@@ -3,10 +3,10 @@ const db = vi.hoisted(() => ({ createClient: vi.fn(), workspace: vi.fn(), from: 
 vi.mock("@/lib/supabase/server", () => ({ createClient: db.createClient }))
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentWorkspaceId: db.workspace }))
 import { listArtistDirectory } from "@/lib/actions/artist-directory"
-const row = (id: string) => ({ id, name: "Mila", surname: null, stage_name: "Aurora", genres: [], location: null, fee: null, currency: null })
+const row = (id: string) => ({ id, name: "Mila", surname: null, stage_name: "Aurora", genres: [], location: null, fee: null, currency: null, referente_user_id: null })
 it("projects explicit fields and normalizes nullable values without leaking private columns", async () => {
   db.range.mockResolvedValue({ data: [{ id: "a", name: null, notes: "private", email: "private", allergies: "private", genres: null, fee: 0 }], count: 1, error: null })
-  expect(await listArtistDirectory()).toEqual([{ id: "a", name: null, surname: null, stage_name: null, genres: [], location: null, fee: 0, currency: null }])
+  expect(await listArtistDirectory()).toEqual([{ id: "a", name: null, surname: null, stage_name: null, genres: [], location: null, fee: 0, currency: null, referente_user_id: null }])
 })
 it("propagates database errors instead of returning a false empty roster", async () => {
   db.range.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } })
@@ -86,7 +86,7 @@ it("reads only the directory projection for the authoritative workspace", async 
   expect(db.createClient).toHaveBeenCalledOnce()
   expect(db.workspace).toHaveBeenCalledOnce()
   expect(db.from).toHaveBeenCalledWith("artists")
-  expect(db.select).toHaveBeenCalledWith("id,name,surname,stage_name,genres,location,fee,currency", { count: "exact" })
+  expect(db.select).toHaveBeenCalledWith("id,name,surname,stage_name,genres,location,fee,currency,referente_user_id", { count: "exact" })
   expect(db.eq).toHaveBeenCalledWith("workspace_id", "workspace-a")
   expect(db.order).toHaveBeenCalledWith("id", { ascending: true })
   expect(db.range).toHaveBeenCalledWith(0, 199)

@@ -4,7 +4,7 @@ import { getCurrentWorkspaceId } from "./workspace"
 import type { ArtistDirectoryEntry } from "@/lib/artist-list"
 
 const BATCH_SIZE = 200
-const DIRECTORY_COLUMNS = "id,name,surname,stage_name,genres,location,fee,currency"
+const DIRECTORY_COLUMNS = "id,name,surname,stage_name,genres,location,fee,currency,referente_user_id"
 
 export async function listArtistDirectory(): Promise<ArtistDirectoryEntry[]> {
   const supabase = await createClient()
@@ -27,7 +27,8 @@ export async function listArtistDirectory(): Promise<ArtistDirectoryEntry[]> {
         || [artist.name, artist.surname, artist.stage_name, artist.location, artist.currency]
           .some((value) => value != null && typeof value !== "string")
         || (artist.genres != null && (!Array.isArray(artist.genres) || artist.genres.some((genre: unknown) => typeof genre !== "string")))
-        || (artist.fee != null && (typeof artist.fee !== "number" || !Number.isFinite(artist.fee)))) {
+        || (artist.fee != null && (typeof artist.fee !== "number" || !Number.isFinite(artist.fee)))
+        || (artist.referente_user_id != null && typeof artist.referente_user_id !== "string")) {
         throw new Error("Invalid artist directory row")
       }
       if (ids.has(artist.id)) throw new Error("Artist directory duplicate ID")
@@ -43,6 +44,7 @@ export async function listArtistDirectory(): Promise<ArtistDirectoryEntry[]> {
       location: artist.location ?? null,
       fee: artist.fee ?? null,
       currency: artist.currency ?? null,
+      referente_user_id: artist.referente_user_id ?? null,
     })))
     if (result.length === count) return result
   }

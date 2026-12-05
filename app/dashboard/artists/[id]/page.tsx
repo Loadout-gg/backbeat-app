@@ -4,6 +4,9 @@ import { getArtistTravelProfile, type ArtistTravelProfile } from "@/lib/actions/
 import { ArtistTravelDocumentsSection } from "@/components/dashboard/artist-travel-documents-section"
 import { getBookings, type BookingCalendarItem } from "@/lib/actions/bookings"
 import { listEvents } from "@/lib/actions/events"
+import { getReferenteContext } from "@/lib/actions/referente"
+import type { ReferenteContext } from "@/lib/referente"
+import { ReferenteControl } from "@/components/dashboard/referente-control"
 import { ArtistProfileClient } from "./artist-profile-client"
 import { configuredCalendarDay } from "@/lib/calendar-day"
 
@@ -45,6 +48,14 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
     unstable_rethrow(error)
   }
 
+  // A failed team read shows the current referente and offers no change.
+  let referenteContext: ReferenteContext | null = null
+  try {
+    referenteContext = await getReferenteContext()
+  } catch (error) {
+    unstable_rethrow(error)
+  }
+
   return (
     <ArtistProfileClient
       artist={artist}
@@ -52,6 +63,7 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
       events={events}
       calendarError={calendarError}
       calendarToday={calendarToday}
+      referentePanel={<ReferenteControl subject={{ kind: "artist", id: artist.id }} current={artist.referente_user_id ?? null} context={referenteContext} />}
       travelDocuments={<ArtistTravelDocumentsSection artistId={artist.id} profile={travelProfile} today={calendarToday} />}
     />
   )

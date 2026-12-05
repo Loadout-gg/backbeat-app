@@ -7,6 +7,8 @@ export type ArtistDirectoryEntry = {
   location: string | null
   fee: number | null
   currency: string | null
+  /** Migration 011: user id of the referente (work owner); null = to assign. */
+  referente_user_id: string | null
 }
 
 export function artistDisplayName(artist: ArtistDirectoryEntry): string {

@@ -11,6 +11,8 @@ import { getBookingTravel } from "@/lib/actions/booking-travel";
 import { getArtistTravelProfile } from "@/lib/actions/artist-travel-documents";
 import { BookingTravelPanel } from "@/components/dashboard/booking-travel/booking-travel-panel";
 import { BookingStaysPanel } from "@/components/dashboard/booking-travel/booking-stays-panel";
+import { getReferenteContext } from "@/lib/actions/referente";
+import { ReferenteControl } from "@/components/dashboard/referente-control";
 import { EventBookingClient } from "./event-booking-client";
 
 interface EventBookingPageProps {
@@ -92,9 +94,10 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
   }
 
   // Sensitive travel reads: a failed read renders "could not be loaded", never an empty list.
-  const [travel, travelProfile] = await Promise.all([
+  const [travel, travelProfile, referenteContext] = await Promise.all([
     readOrNull(() => getBookingTravel(booking.id)),
     readOrNull(() => getArtistTravelProfile(booking.artist_id)),
+    readOrNull(() => getReferenteContext()),
   ]);
   const artistName = booking.artist.stage_name || booking.artist.name || "Unknown";
 
@@ -121,6 +124,13 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
         />
       }
       accommodationPanel={<BookingStaysPanel bookingId={booking.id} stays={travel?.stays ?? null} />}
+      referentePanel={
+        <ReferenteControl
+          subject={{ kind: "booking", id: booking.id, status: booking.status }}
+          current={booking.referente_user_id ?? null}
+          context={referenteContext}
+        />
+      }
     />
   );
 }
