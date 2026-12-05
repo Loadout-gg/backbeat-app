@@ -1,3 +1,6 @@
+// PDR v0.1 (Simone, 2026-12-05): a completed booking is history; it can never be deleted. App guard only (F27); a database guard goes with the trash decision (#49).
+export const BOOKING_COMPLETED_DELETE_MESSAGE = "A completed booking is kept as history and cannot be deleted."
+
 export const BOOKING_STATUSES = ["in_progress", "hold", "option", "confirmed", "cancelled", "completed"] as const
 export type BookingStatus = (typeof BOOKING_STATUSES)[number]
 
