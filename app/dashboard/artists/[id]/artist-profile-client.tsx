@@ -300,7 +300,7 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
         </Card>
 
         {/* Pricing Card */}
-        <Card className="bg-[#f9fafb]">
+        <Card className="bg-[#f9fafb] dark:bg-muted">
           <CardContent className="p-4 sm:p-6">
             <h3 className="text-lg font-semibold mb-4">Pricing</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
