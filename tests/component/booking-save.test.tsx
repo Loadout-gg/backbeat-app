@@ -94,7 +94,7 @@ it.each([
   ["09:00:00", "19:00", "20:00"],
   ["19:00:00", "00:00", "01:00"],
   ["09:00:00", "12:00", "13:00"],
-  ["09:00:00", "23:30", "00:30"],
+  ["09:00:00", "23:30", "00:30 (next day)"],
 ])("saves a 24-hour edit from %s to %s with a matching 24-hour end time", async (initial, edited, end) => {
   updateBooking.mockResolvedValueOnce({ success: true })
   render(<EventBookingClient booking={{ ...booking, start_time: initial }} />)
