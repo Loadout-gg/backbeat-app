@@ -2,12 +2,15 @@ import { notFound, unstable_rethrow } from "next/navigation"
 import { getArtist } from "@/lib/actions/artists"
 import { getArtistTravelProfile, type ArtistTravelProfile } from "@/lib/actions/artist-travel-documents"
 import { ArtistTravelDocumentsSection } from "@/components/dashboard/artist-travel-documents-section"
+import { ArtistBankAccountsSection } from "@/components/dashboard/artist-bank-accounts-section"
+import { getArtistBankAccounts, type ArtistBankAccountsState } from "@/lib/actions/contract-settings"
 import { getBookings, type BookingCalendarItem } from "@/lib/actions/bookings"
 import { listEvents } from "@/lib/actions/events"
 import { getReferenteContext } from "@/lib/actions/referente"
 import type { ReferenteContext } from "@/lib/referente"
 import { ReferenteControl } from "@/components/dashboard/referente-control"
 import { ArtistProfileClient } from "./artist-profile-client"
+import { Card, CardContent } from "@/components/ui/card"
 import { configuredCalendarDay } from "@/lib/calendar-day"
 
 interface ArtistPageProps {
@@ -48,6 +51,14 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
     unstable_rethrow(error)
   }
 
+  // Bank accounts for contracts (migration 013): own read, null renders an unavailable state.
+  let bankAccounts: ArtistBankAccountsState | null = null
+  try {
+    bankAccounts = await getArtistBankAccounts(id)
+  } catch (error) {
+    unstable_rethrow(error)
+  }
+
   // A failed team read shows the current referente and offers no change.
   let referenteContext: ReferenteContext | null = null
   try {
@@ -64,7 +75,16 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
       calendarError={calendarError}
       calendarToday={calendarToday}
       referentePanel={<ReferenteControl subject={{ kind: "artist", id: artist.id }} current={artist.referente_user_id ?? null} context={referenteContext} />}
-      travelDocuments={<ArtistTravelDocumentsSection artistId={artist.id} profile={travelProfile} today={calendarToday} />}
+      travelDocuments={
+        <>
+          <ArtistTravelDocumentsSection artistId={artist.id} profile={travelProfile} today={calendarToday} />
+          <Card>
+            <CardContent className="p-4 sm:p-6">
+              <ArtistBankAccountsSection artistId={artist.id} state={bankAccounts} />
+            </CardContent>
+          </Card>
+        </>
+      }
     />
   )
 }
