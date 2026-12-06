@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from "react";
 import { BOOKING_FEE_CURRENCIES, parseBookingFee, formatBookingFeeInput, type BookingFeeCurrency, type BookingFeeError } from "@/lib/booking-fee";
 import { createBookingSchema } from "@/lib/booking-validation";
+import {
+  BOOKING_DETAIL_FIELDS, bookingDetailDraft, bookingDetailValue, sameBookingDetail,
+  type BookingDetailDraft, type BookingDetailKey, type BookingShowDetails,
+} from "@/lib/booking-show-details";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { X, Trash2, Plus, Clock, FileText } from "lucide-react";
@@ -33,6 +37,7 @@ import {
   type BookingPayment, type CommissionMode, type CommissionType,
 } from "@/lib/booking-finance";
 import { BookingPayments, useBookingPaymentsState } from "./booking-payments";
+import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
 
 interface EventBookingClientProps {
   booking: BookingWithArtist;
@@ -46,6 +51,8 @@ interface EventBookingClientProps {
   today?: string;
   /** Payments of this booking; null when that read failed (shown as an error, not as "none"). */
   payments?: readonly BookingPayment[] | null;
+  /** Payment receipts (migration 014); see BookingPayments. */
+  receipts?: BookingPaymentReceipts | null;
   /** Promoter directory options; null when that read failed. Omitted: no promoter selector. */
   promoters?: readonly PromoterOption[] | null;
   /** Event created from this booking; null = none, "unavailable" = read failed. Omitted: no event section. */
@@ -61,6 +68,7 @@ type EditBaseline = {
   venueName: string; venueAddress: string; contactNameMain: string; contactPhoneMain: string; contactEmailMain: string;
   promoterId: string;
   taxNote: string;
+  details: BookingDetailDraft;
 };
 
 function editBaseline(booking: BookingWithArtist): EditBaseline {
@@ -76,6 +84,7 @@ function editBaseline(booking: BookingWithArtist): EditBaseline {
     contactEmailMain: booking.contact_email_main ?? "",
     promoterId: booking.promoter_id ?? "",
     taxNote: booking.tax_note ?? "",
+    details: bookingDetailDraft(booking),
   };
 }
 
@@ -104,7 +113,7 @@ const TABS = [
   "Artist contacts",
 ] as const;
 
-export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], promoters, linkedEvent, travelPanel, accommodationPanel }: EventBookingClientProps) {
+export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel }: EventBookingClientProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlight = useRef(false);
@@ -251,21 +260,19 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   // Venue fields
   const [venueName, setVenueName] = useState(booking.venue_name ?? "");
   const [venueAddress, setVenueAddress] = useState(booking.venue_address ?? "");
-  const [eventType, setEventType] = useState("");
-  const [expectedAudience, setExpectedAudience] = useState("");
+  // Show details (migration 012): one text draft per column, converted on save.
+  const [details, setDetails] = useState<BookingDetailDraft>(() => bookingDetailDraft(booking));
+  const detailInput = (key: BookingDetailKey) => ({
+    id: `booking-${key.replaceAll("_", "-")}`,
+    value: details[key],
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setDetails((current) => ({ ...current, [key]: event.target.value })),
+  });
 
-  // Lineup fields (placeholder UI)
-  const [openArtist1, setOpenArtist1] = useState("");
-  const [openArtist2, setOpenArtist2] = useState("");
-  const [closeArtist, setCloseArtist] = useState("");
-
-  // Main contact and secondary contact placeholders
+  // Main contact
   const [contactNameMain, setContactNameMain] = useState(booking.contact_name_main ?? "");
   const [contactPhoneMain, setContactPhoneMain] = useState(booking.contact_phone_main ?? "");
   const [contactEmailMain, setContactEmailMain] = useState(booking.contact_email_main ?? "");
-  const [contactNameSecondary, setContactNameSecondary] = useState("");
-  const [contactPhoneSecondary, setContactPhoneSecondary] = useState("");
-  const [contactEmailSecondary, setContactEmailSecondary] = useState("");
   const [promoterId, setPromoterId] = useState(booking.promoter_id ?? "");
 
   const artist = booking.artist;
@@ -411,13 +418,24 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       setActiveTab("Financial");
       return;
     }
+    const saved = baseline.current ?? editBaseline(booking);
+    const detailPatch: Record<string, string | number | null> = {};
+    for (const field of BOOKING_DETAIL_FIELDS) {
+      if (sameBookingDetail(details[field.key], saved.details[field.key]) && !uncertain.has(field.key)) continue;
+      const parsed = bookingDetailValue(field, details[field.key]);
+      if (!parsed.success) {
+        setSaveError(parsed.error);
+        setActiveTab("Performance");
+        return;
+      }
+      detailPatch[field.key] = parsed.value;
+    }
     saveInFlight.current = true;
     const submittedRevision = draftRevision.current;
     setIsSaving(true);
 
     // Send only what this editor changed since the values it loaded or last saved,
     // so a concurrent edit to another field is not overwritten with a stale copy.
-    const saved = baseline.current ?? editBaseline(booking);
     const send = (field: string, changed: boolean) => changed || uncertain.has(field);
     const feePatch = feeDirty && fee.success && send("fee_amount_minor",
       fee.data.fee_amount_minor !== feeBaseline.fee_amount_minor || fee.data.fee_currency !== feeBaseline.fee_currency)
@@ -427,6 +445,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       venueName, venueAddress, contactNameMain, contactPhoneMain, contactEmailMain,
       promoterId,
       taxNote,
+      details,
     };
 
     const patch = {
@@ -444,6 +463,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       ...(send("contact_name_main", !sameText(contactNameMain, saved.contactNameMain)) ? { contact_name_main: contactNameMain } : {}),
       ...(send("contact_phone_main", !sameText(contactPhoneMain, saved.contactPhoneMain)) ? { contact_phone_main: contactPhoneMain } : {}),
       ...(send("contact_email_main", !sameText(contactEmailMain, saved.contactEmailMain)) ? { contact_email_main: contactEmailMain } : {}),
+      // Shape checked field by field above; updateBookingSchema validates it again on the server.
+      ...(detailPatch as Partial<BookingShowDetails>),
     };
 
     try {
@@ -797,9 +818,9 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                 </div>
               </div>
 
-                <p id="unavailable-booking-fields" className="text-sm text-muted-foreground">
-                  Not available yet: event type, expected audience, lineup and secondary contact fields are not saved. Drivers are recorded per travel leg in the Travel tab.
-                </p>
+              <p className="text-sm text-muted-foreground">
+                Drivers are recorded per travel leg in the Travel tab.
+              </p>
               {/* Venue & Additional details */}
               <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
                 <div>
@@ -832,92 +853,207 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
                       </div>
+                      <div>
+                        <label htmlFor="booking-venue-web" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Venue website
+                        </label>
+                        <Input
+                          placeholder="Venue website"
+                          {...detailInput("venue_web")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="booking-stage" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Stage
+                        </label>
+                        <Input
+                          placeholder="Stage"
+                          {...detailInput("stage")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="booking-capacity" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Capacity
+                        </label>
+                        <Input
+                          placeholder="Capacity"
+                          {...detailInput("capacity")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="booking-doors-open" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Doors open
+                        </label>
+                        <Input
+                          placeholder="Doors open"
+                          type="time"
+                          {...detailInput("doors_open")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="booking-doors-close" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Doors close
+                        </label>
+                        <Input
+                          placeholder="Doors close"
+                          type="time"
+                          {...detailInput("doors_close")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
-                <fieldset disabled aria-describedby="unavailable-booking-fields" className="min-w-0">
+                <div>
                   <h3 className="text-base font-medium text-foreground mb-3">
                     Additional details
                   </h3>
                   <div className="border border-border rounded-lg p-4">
                     <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="text-xs font-medium text-foreground mb-1.5 block">
+                        <label htmlFor="booking-event-type" className="text-xs font-medium text-foreground mb-1.5 block">
                           Event type
                         </label>
                         <Input
                           placeholder="Event type"
-                          value={eventType}
-                          onChange={(e) => setEventType(e.target.value)}
+                          {...detailInput("event_type")}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-medium text-foreground mb-1.5 block">
+                        <label htmlFor="booking-expected-audience" className="text-xs font-medium text-foreground mb-1.5 block">
                           Expected audience
                         </label>
                         <Input
                           placeholder="Expected audience"
-                          value={expectedAudience}
-                          onChange={(e) => setExpectedAudience(e.target.value)}
+                          {...detailInput("expected_audience")}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
                       </div>
-                    </div>
-                  </div>
-                </fieldset>
-              </div>
-
-              <fieldset disabled aria-describedby="unavailable-booking-fields" className="min-w-0 space-y-8">
-              {/* Lineup */}
-              <div>
-                <h3 className="text-base font-medium text-foreground mb-3">
-                  Lineup
-                </h3>
-                <div className="border border-border rounded-lg p-4">
-                  <div className="grid min-w-0 grid-cols-1 items-end gap-4 sm:grid-cols-[minmax(0,2fr)_auto_minmax(0,1fr)]">
-                    <div className="min-w-0">
-                      <label className="text-xs font-medium text-foreground mb-1.5 block">
-                        Open artist
-                      </label>
-                      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="booking-billing" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Billing
+                        </label>
                         <Input
-                          placeholder="Artist name"
-                          value={openArtist1}
-                          onChange={(e) => setOpenArtist1(e.target.value)}
-                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
-                        />
-                        <Input
-                          placeholder="Artist name"
-                          value={openArtist2}
-                          onChange={(e) => setOpenArtist2(e.target.value)}
+                          placeholder="Billing"
+                          {...detailInput("billing")}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
                       </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      className="bg-foreground text-background hover:bg-foreground/90 h-9"
-                    >
-                      <Plus className="h-4 w-4 mr-1" />
-                      Add artist
-                    </Button>
-                    <div className="min-w-0">
-                      <label className="text-xs font-medium text-foreground mb-1.5 block">
-                        Close artist
-                      </label>
-                      <Input
-                        placeholder="Artist name"
-                        value={closeArtist}
-                        onChange={(e) => setCloseArtist(e.target.value)}
-                        className="min-w-0 h-9 text-sm placeholder:text-foreground"
-                      />
+                      <div>
+                        <label htmlFor="booking-distance-airport-hotel" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Distance airport → hotel
+                        </label>
+                        <Input
+                          placeholder="Distance airport → hotel"
+                          {...detailInput("distance_airport_hotel")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="booking-distance-hotel-club" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Distance hotel → club
+                        </label>
+                        <Input
+                          placeholder="Distance hotel → club"
+                          {...detailInput("distance_hotel_club")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              </fieldset>
+              {/* Lineup */}
+              <div>
+                <h3 className="text-base font-medium text-foreground mb-3">
+                    Lineup
+                  </h3>
+                  <div className="border border-border rounded-lg p-4">
+                    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="booking-lineup-open" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Opening act
+                        </label>
+                        <Input
+                          placeholder="Opening act"
+                          {...detailInput("lineup_open")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="booking-lineup-close" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Closing act
+                        </label>
+                        <Input
+                          placeholder="Closing act"
+                          {...detailInput("lineup_close")}
+                          className="min-w-0 h-9 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="booking-other-acts" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Other acts
+                        </label>
+                        <Textarea
+                          placeholder="Other acts"
+                          maxLength={2000}
+                          {...detailInput("other_acts")}
+                          className="min-h-[72px] min-w-0 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+              {/* Production */}
+                <div>
+                  <h3 className="text-base font-medium text-foreground mb-3">
+                    Production and hospitality
+                  </h3>
+                  <div className="border border-border rounded-lg p-4">
+                    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="booking-visuals" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Visuals
+                        </label>
+                        <Textarea
+                          placeholder="Visuals"
+                          maxLength={1000}
+                          {...detailInput("visuals")}
+                          className="min-h-[72px] min-w-0 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="booking-hospitality" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Hospitality
+                        </label>
+                        <Textarea
+                          placeholder="Hospitality"
+                          maxLength={2000}
+                          {...detailInput("hospitality")}
+                          className="min-h-[72px] min-w-0 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="booking-emergency-contacts" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Emergency contacts
+                        </label>
+                        <Textarea
+                          placeholder="Emergency contacts"
+                          maxLength={2000}
+                          {...detailInput("emergency_contacts")}
+                          className="min-h-[72px] min-w-0 text-sm placeholder:text-foreground"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
               {/* Contact info */}
               <div>
@@ -979,49 +1115,41 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                   </div>
 
                   {/* Secondary contact */}
-                  <fieldset disabled aria-describedby="unavailable-booking-fields" className="min-w-0 border border-border rounded-lg p-4">
+                  <div className="min-w-0 border border-border rounded-lg p-4">
                     <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
                       <div>
-                        <label className="text-xs font-medium text-foreground mb-1.5 block">
+                        <label htmlFor="booking-contact-name-secondary" className="text-xs font-medium text-foreground mb-1.5 block">
                           Contact name (secondary)
                         </label>
                         <Input
                           placeholder="Contact name"
-                          value={contactNameSecondary}
-                          onChange={(e) =>
-                            setContactNameSecondary(e.target.value)
-                          }
+                          {...detailInput("contact_name_secondary")}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-medium text-foreground mb-1.5 block">
-                          Phone number
+                        <label htmlFor="booking-contact-phone-secondary" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Phone number (secondary)
                         </label>
                         <Input
                           placeholder="Phone number"
-                          value={contactPhoneSecondary}
-                          onChange={(e) =>
-                            setContactPhoneSecondary(e.target.value)
-                          }
+                          {...detailInput("contact_phone_secondary")}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-medium text-foreground mb-1.5 block">
-                          Email
+                        <label htmlFor="booking-contact-email-secondary" className="text-xs font-medium text-foreground mb-1.5 block">
+                          Email (secondary)
                         </label>
                         <Input
                           placeholder="Email"
-                          value={contactEmailSecondary}
-                          onChange={(e) =>
-                            setContactEmailSecondary(e.target.value)
-                          }
+                          type="email"
+                          {...detailInput("contact_email_secondary")}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
                       </div>
                     </div>
-                  </fieldset>
+                  </div>
                 </div>
               </div>
 
@@ -1194,6 +1322,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                 feeCurrency={booking.fee_currency}
                 commission={savedCommission}
                 payments={payments}
+                receipts={receipts}
                 today={today}
                 state={paymentsState}
                 currencyChangePending={feeCurrency !== (booking.fee_currency ?? "")}

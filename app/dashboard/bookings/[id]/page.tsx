@@ -3,6 +3,7 @@ import { getBooking, getBookings } from "@/lib/actions/bookings";
 import { getBookingEventLink, type BookingEventLink } from "@/lib/actions/booking-events";
 import { listPromoters, type PromoterOption } from "@/lib/actions/events";
 import { getBookingPayments } from "@/lib/actions/booking-payments";
+import { getBookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
 import { holdRank } from "@/lib/booking-display";
 import type { BookingPayment } from "@/lib/booking-finance";
 import { configuredCalendarDay } from "@/lib/calendar-day";
@@ -42,7 +43,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
 
   // Every read below depends only on the saved booking, so they run together: the page waits
   // for the slowest read, not for their sum. Each read keeps its own failure state.
-  const [artistBookings, promoters, linkedEvent, payments, draftOwnerId, travel, travelProfile] =
+  const [artistBookings, promoters, linkedEvent, payments, receipts, draftOwnerId, travel, travelProfile] =
     await Promise.all([
       readOrNull(() => getBookings({ artistId: booking.artist_id, failOnError: true })),
       // Promoter options and the linked event: a failed read is shown as such in its own
@@ -51,6 +52,8 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
       readOr<BookingEventLink | null, "unavailable">(() => getBookingEventLink(booking.id), "unavailable"),
       // A failed payments read is reported in the Financial tab, never shown as "no payments".
       readOrNull<BookingPayment[]>(() => getBookingPayments(booking.id)),
+      // Receipts (flag off: `{ enabled: false }`, no read). A failed read is null: no payment is shown as paid.
+      readOrNull(() => getBookingPaymentReceipts(booking.id)),
       // Only the verified request user can own a browser payment draft. A failed lookup
       // leaves recovery off; it never supplies ownership from the browser or booking row.
       readOrNull(async () => {
@@ -91,6 +94,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
       holdPosition={holdPosition}
       today={configuredCalendarDay()}
       payments={payments}
+      receipts={receipts}
       promoters={promoters}
       linkedEvent={linkedEvent}
       travelPanel={
