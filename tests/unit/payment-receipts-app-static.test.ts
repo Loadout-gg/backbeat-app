@@ -71,6 +71,8 @@ it("the browser reaches receipts only through the actions and the same-origin PO
   expect(code(route)).not.toMatch(/export async function GET|console\./)
   const controls = read(CONTROLS)
   expect(controls).not.toMatch(/useEffect/)
+  // One upload per payment survives the panel unmounting: the guard is module state, not component state.
+  expect(controls).toContain("uploads.get(paymentId)?.pending")
   expect(controls.match(/api\/payment-receipts\//g)).toHaveLength(1)
   expect(controls).toContain("onClick={download}")
   expect(controls).toContain('"x-upsert": "false"')

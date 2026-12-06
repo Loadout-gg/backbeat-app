@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type ChangeEvent } from "react"
+import { useRef, useState, useSyncExternalStore, type ChangeEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Download, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -59,6 +59,27 @@ export function ReceiptDownloadButton({ receiptId, label }: { receiptId: string;
   )
 }
 
+// Upload state lives outside the component: the Financial tab unmounts on a tab change while an
+// upload is still running, and the button that comes back must still be busy and must still
+// show how that upload ended. One upload per payment at a time, for the life of the page.
+type UploadState = { pending: boolean; error: string | null; notice: string }
+const IDLE: UploadState = { pending: false, error: null, notice: "" }
+const uploads = new Map<string, UploadState>()
+const listeners = new Set<() => void>()
+function setUpload(paymentId: string, state: UploadState) {
+  uploads.set(paymentId, state)
+  for (const listener of listeners) listener()
+}
+function subscribeUploads(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+/** Test hook: forget every upload state. */
+export function resetReceiptUploads() {
+  uploads.clear()
+  for (const listener of listeners) listener()
+}
+
 /**
  * Attach a receipt to a payment: reserve it, send the file straight to private storage with a
  * one-time upload link, then let the server check the stored bytes. The receipt counts only
@@ -67,35 +88,21 @@ export function ReceiptDownloadButton({ receiptId, label }: { receiptId: string;
 export function ReceiptUploadButton({ bookingId, paymentId, label }: { bookingId: string; paymentId: string; label: string }) {
   const router = useRouter()
   const input = useRef<HTMLInputElement>(null)
-  const inFlight = useRef(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState("")
+  const { pending, error, notice } = useSyncExternalStore(subscribeUploads, () => uploads.get(paymentId) ?? IDLE, () => IDLE)
 
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ""
-    if (!file || inFlight.current) return
-    setNotice("")
-    if (file.size < 1 || file.size > RECEIPT_MAX_BYTES) {
-      setError(RECEIPT_SIZE_MESSAGE)
-      return
-    }
-    inFlight.current = true
-    setPending(true)
-    setError(null)
+    if (!file || uploads.get(paymentId)?.pending) return
+    const fail = (message: string) => setUpload(paymentId, { pending: false, error: message, notice: "" })
+    if (file.size < 1 || file.size > RECEIPT_MAX_BYTES) return fail(RECEIPT_SIZE_MESSAGE)
+    setUpload(paymentId, { pending: true, error: null, notice: "" })
     try {
       // Early feedback only; the server decides on the stored bytes.
       const mediaType = sniffReceiptMediaType(new Uint8Array(await file.slice(0, RECEIPT_SNIFF_BYTES).arrayBuffer()))
-      if (!mediaType) {
-        setError(RECEIPT_TYPE_MESSAGE)
-        return
-      }
+      if (!mediaType) return fail(RECEIPT_TYPE_MESSAGE)
       const reserved = await reservePaymentReceipt(bookingId, paymentId, file.name)
-      if (!reserved.success) {
-        setError(reserved.error || UPLOAD_FAILED)
-        return
-      }
+      if (!reserved.success) return fail(reserved.error || UPLOAD_FAILED)
       const form = new FormData()
       form.append("cacheControl", "0")
       form.append("", new File([file], "receipt", { type: mediaType }))
@@ -106,29 +113,20 @@ export function ReceiptUploadButton({ bookingId, paymentId, label }: { bookingId
         method: "PUT", body: form, cache: "no-store", credentials: "omit",
         headers: { "x-upsert": "false", ...(key ? { apikey: key, Authorization: `Bearer ${key}` } : {}) },
       })
-      if (!stored.ok) {
-        setError(UPLOAD_FAILED)
-        return
-      }
+      if (!stored.ok) return fail(UPLOAD_FAILED)
       const finalized = await finalizePaymentReceipt(bookingId, reserved.receiptId)
-      if (!finalized.success) {
-        setError(finalized.error || UPLOAD_FAILED)
-        return
-      }
-      setNotice("Receipt attached.")
+      if (!finalized.success) return fail(finalized.error || UPLOAD_FAILED)
+      setUpload(paymentId, { pending: false, error: null, notice: "Receipt attached." })
       router.refresh()
     } catch {
-      setError("Unable to confirm the upload. Reload the page before retrying.")
-    } finally {
-      inFlight.current = false
-      setPending(false)
+      fail("Unable to confirm the upload. Reload the page before retrying.")
     }
   }
 
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
       <input ref={input} type="file" accept={RECEIPT_FILE_ACCEPT} className="sr-only" tabIndex={-1}
-        aria-label={label} onChange={upload} />
+        aria-label={label} disabled={pending} onChange={upload} />
       <Button type="button" size="sm" variant="outline" disabled={pending} className="min-h-9"
         onClick={() => input.current?.click()}>
         <Upload className="mr-1 h-4 w-4" aria-hidden="true" />

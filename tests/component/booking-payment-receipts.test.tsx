@@ -26,6 +26,7 @@ import type { BookingWithArtist } from "@/lib/actions/bookings"
 import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts"
 import type { BookingPayment } from "@/lib/booking-finance"
 import type { PaymentReceipt } from "@/lib/payment-receipt-file"
+import { resetReceiptUploads } from "@/components/dashboard/payment-receipt-controls"
 
 const TODAY = "2026-11-23"
 const booking: BookingWithArtist = {
@@ -59,7 +60,7 @@ const rows = () => within(screen.getByRole("list", { name: "Recorded payments" }
   .filter(item => item.parentElement?.getAttribute("aria-label") === "Recorded payments")
 
 beforeEach(() => { vi.clearAllMocks() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); resetReceiptUploads() })
 
 it("without receipts in force nothing changes: a paid date alone is paid and no receipt control exists", async () => {
   const panel = await open(undefined)
@@ -133,6 +134,29 @@ it("uploads straight to storage with the one-time link, then lets the server che
   expect(await panel.findByText("Use a PDF, JPEG, PNG, HEIC or WebP file.")).toBeTruthy()
   expect(mocks.reservePaymentReceipt).not.toHaveBeenCalled()
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it("keeps one upload per payment across a tab change and shows how it ended", async () => {
+  let settle: (value: { success: false; error: string }) => void = () => {}
+  mocks.reservePaymentReceipt.mockReturnValueOnce(new Promise(resolve => { settle = resolve }))
+  const panel = await open({ enabled: true, receipts: [] })
+  const pdf = () => new File([new TextEncoder().encode("%PDF-1.7 synthetic")], "saldo.pdf")
+  await act(async () => { fireEvent.change(panel.getByLabelText(/Attach a receipt to Balance/), { target: { files: [pdf()] } }) })
+  await waitFor(() => expect(mocks.reservePaymentReceipt).toHaveBeenCalledOnce())
+  // Leave the Financial tab (the panel unmounts) and come back while the upload is running.
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Financial" }), { key: "ArrowLeft" })
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Performance", selected: true })).toBeTruthy())
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Performance" }), { key: "ArrowRight" })
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Financial", selected: true })).toBeTruthy())
+  const back = within(screen.getByRole("tabpanel", { name: "Financial" }))
+  const input = back.getByLabelText(/Attach a receipt to Balance/) as HTMLInputElement
+  expect(input.disabled).toBe(true)
+  expect(within(rows()[2]).getByRole("button", { name: "Uploading..." }).matches(":disabled")).toBe(true)
+  await act(async () => { fireEvent.change(input, { target: { files: [pdf()] } }) })
+  expect(mocks.reservePaymentReceipt).toHaveBeenCalledOnce()
+  await act(async () => { settle({ success: false, error: "Receipt storage is unavailable. Please try again." }) })
+  expect(await back.findByText("Receipt storage is unavailable. Please try again.")).toBeTruthy()
+  expect(within(rows()[2]).getByRole("button", { name: "Attach receipt" }).matches(":disabled")).toBe(false)
 })
 
 it("voids a receipt with a reason and shows the server's answer", async () => {
