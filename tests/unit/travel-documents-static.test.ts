@@ -18,6 +18,10 @@ const sql = migration.replace(/--[^\n]*/g, "")
 const app = [...files("lib"), ...files("app"), ...files("components")]
 const SERVICE = "lib/travel-documents/scan-service.ts"
 const PRIVILEGED = "lib/supabase/privileged.ts"
+// Second, separately flagged use of the privileged module: payment receipts (ARCH-20261123-promoter-portal
+// phase 1, D2-A). Its own boundary is asserted in tests/unit/payment-receipts-app-static.test.ts.
+const RECEIPT_SERVICE = "lib/payment-receipts/receipt-service.ts"
+const RECEIPT_ACTIONS = "lib/actions/booking-payment-receipts.ts"
 const functions = [...sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(backbeat_travel_document_\w+)\(([\s\S]*?)\)\s*RETURNS ([\s\S]*?)\nAS \$\$([\s\S]*?)\n\$\$;/g)]
   .map(match => ({ name: match[1], args: match[2], header: match[3], body: match[4] }))
 const trusted = ["reserve_upload", "pending_key", "finalize_upload", "authorize_download", "record_issuance", "restore_probe",
@@ -126,7 +130,9 @@ it("ACL-04 the privileged client is isolated: one importer, no cookies, no sessi
     if (path !== PRIVILEGED && /SERVICE_ROLE|service_role/.test(source)) throw new Error(`service role named in ${path}`)
     if (source.includes("createPrivilegedClient") && path !== PRIVILEGED) expect(path).toBe(SERVICE)
     if (/from ["']@\/lib\/supabase\/privileged["']/.test(source)) {
-      expect([SERVICE, "lib/actions/artist-travel-documents.ts"]).toContain(path)
+      expect([SERVICE, "lib/actions/artist-travel-documents.ts", RECEIPT_SERVICE, RECEIPT_ACTIONS]).toContain(path)
+      // The receipts modules never reach the scan client or the scan flag.
+      if (path === RECEIPT_SERVICE || path === RECEIPT_ACTIONS) expect(source, path).not.toMatch(/createPrivilegedClient|travelDocumentScansEnabled/)
     }
     if (source.includes("NEXT_PUBLIC") && /SERVICE|TRAVEL_DOC/.test(source)) throw new Error(`public env near a server secret in ${path}`)
   }
@@ -168,7 +174,9 @@ it("BOOK-01 no booking, event, promoter, email or export path reads, attaches or
   for (const path of app) {
     const source = code(read(path))
     if (/issueScanDownload|ScanDownloadButton|getArtistTravelProfile|createSignedUrl|travel-documents\/files/.test(source)) {
-      expect(owners, path).toContain(path)
+      // The receipt service signs links for its own bucket only; it names no scan path or function.
+      if (path === RECEIPT_SERVICE) expect(source, path).not.toMatch(/issueScanDownload|ScanDownloadButton|getArtistTravelProfile|travel-documents|TRAVEL_DOCUMENT_BUCKET|travel_document/)
+      else expect(owners, path).toContain(path)
     }
   }
   // Booking writes never call a document function; the booking page only reads the profile for display.
@@ -181,10 +189,16 @@ it("BOOK-01 no booking, event, promoter, email or export path reads, attaches or
   expect(controls).not.toMatch(/useEffect/)
   expect(controls.match(/travel-documents\/files/g)).toHaveLength(1)
   expect(controls).toContain('onClick={download}')
-  // Only #36's logistics exist: the withdrawn ARCH-20261125 path is not in the tree. 011 is now
-  // F24 referente (ARCH-20261202-referente r02), which touches no travel object.
-  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["011_referente.sql"])
+  // Only #36's logistics exist: the withdrawn ARCH-20261125 path is not in the tree.
+  // 011 is F24 referente (ARCH-20261202-referente r02), which touches no travel object.
+  // 012 is the show-details migration (F6 + travel-sheet A1), which touches no travel-document object.
+  // 013 is booking contracts (ARCH-20261123-contracts-email r01), which touches no travel object.
+  // 014 is payment receipts (ARCH-20261123-promoter-portal r01, phase 1): no travel object.
+  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["011_referente.sql", "012_booking_show_details.sql", "013_booking_contracts.sql", "014_payment_receipts.sql"])
   expect(read("migrations/011_referente.sql")).not.toMatch(/travel|date_of_birth|scan/i)
+  expect(read("migrations/014_payment_receipts.sql")).not.toMatch(/travel_document|date_of_birth|artist_travel/i)
+  expect(read("migrations/013_booking_contracts.sql")).not.toMatch(/travel_document|date_of_birth|scan/i)
+  expect(read("migrations/012_booking_show_details.sql")).not.toMatch(/travel_document|date_of_birth|scan/i)
 })
 
 it("URL-01 / FILE-01 fixed parameters live in one place and match the database and the bucket", () => {

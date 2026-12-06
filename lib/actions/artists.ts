@@ -7,6 +7,7 @@ import { getCurrentWorkspaceId } from "./workspace"
 import { revalidatePath } from "next/cache"
 import {
   createArtistSchema,
+  ARTIST_TEAM_CONTACT_FIELDS,
   updateArtistSchema,
   withArtistContact,
   type CreateArtistInput,
@@ -61,12 +62,19 @@ export type Artist = {
   default_commission_currency?: BookingFeeCurrency | null
   /** Present after migration 011. User id of the referente (work owner); null = to assign. */
   referente_user_id?: string | null
+  /** Present after migration 012. */
+  tour_manager_name?: string | null
+  tour_manager_phone?: string | null
+  tour_manager_email?: string | null
+  manager_name?: string | null
+  manager_phone?: string | null
+  manager_email?: string | null
 }
 
 
 // Explicit profile/list projection. artists.date_of_birth (migration 009) is sensitive and is
 // read only by lib/actions/artist-travel-documents.ts: never add it here, never select "*".
-const ARTIST_COLUMNS = "id,workspace_id,name,email,phone,notes,stage_name,surname,location,travel_fee,pricing_notes,overview,dj_equipment,sound_system,allergies,special_diet,special_needs,genres,fee,currency,social_links,documents,profile_image_url,default_commission_type,default_commission_value,default_commission_mode,default_commission_currency,referente_user_id,created_at,updated_at"
+const ARTIST_COLUMNS = "id,workspace_id,name,email,phone,notes,stage_name,surname,location,travel_fee,pricing_notes,overview,dj_equipment,sound_system,allergies,special_diet,special_needs,genres,fee,currency,social_links,documents,profile_image_url,default_commission_type,default_commission_value,default_commission_mode,default_commission_currency,referente_user_id,tour_manager_name,tour_manager_phone,tour_manager_email,manager_name,manager_phone,manager_email,created_at,updated_at"
 
 export async function listArtists(): Promise<Artist[]> {
   const supabase = await createClient()
@@ -289,6 +297,9 @@ export async function updateArtist(
   if (input.allergies !== undefined) updateData.allergies = input.allergies || null
   if (input.special_diet !== undefined) updateData.special_diet = input.special_diet || null
   if (input.special_needs !== undefined) updateData.special_needs = input.special_needs || null
+  for (const field of ARTIST_TEAM_CONTACT_FIELDS) {
+    if (input[field] !== undefined) updateData[field] = input[field] || null
+  }
 
   const { data: updated, error } = await supabase
     .from("artists")

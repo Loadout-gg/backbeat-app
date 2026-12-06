@@ -77,6 +77,15 @@ it("STATIC: 011 mirrors the application role set, lock statuses and SQLSTATEs", 
   }
 })
 
+it("STATIC: reopening checks the locked membership before keeping an unchanged referente", () => {
+  const enforce = code(migration).split("CREATE FUNCTION public.backbeat_referente_enforce()")[1].split("$function$;")[0]
+  const reopen = enforce.split("IF OLD.status IN ('completed', 'cancelled') AND NEW.status NOT IN ('completed', 'cancelled')")[1]
+    .split("IF NEW.referente_user_id IS NOT DISTINCT FROM old_referente")[0]
+  expect(reopen.replace(/\s+/g, " ").trim()).toMatch(
+    /^AND NEW\.referente_user_id IS NOT NULL AND NEW\.referente_user_id IS NOT DISTINCT FROM old_referente THEN SELECT m\.status INTO (\w+) FROM public\.workspace_members AS m WHERE m\.workspace_id = NEW\.workspace_id AND m\.user_id = NEW\.referente_user_id FOR SHARE; IF \1 IS DISTINCT FROM 'active' THEN NEW\.referente_user_id := NULL; RETURN NEW; END IF; END IF; END IF;$/,
+  )
+})
+
 it("STATIC: the audit is append-only with no purge path; retention none selected", () => {
   expect(migration).toContain("CREATE TRIGGER referente_audit_append_only BEFORE UPDATE OR DELETE ON public.referente_audit")
   expect(migration).toContain("CREATE TRIGGER referente_audit_no_truncate BEFORE TRUNCATE ON public.referente_audit")

@@ -447,6 +447,8 @@ UPDATE public.workspace_members SET status = 'inactive' WHERE user_id = 'a000000
 SELECT bb_test.eq('race: the committed assignment is then cleared by the deactivation',
   (SELECT coalesce(referente_user_id::text, 'NULL') FROM public.artists WHERE id = 'a0000000-0000-4000-8000-00000000a472'), 'NULL');
 UPDATE public.workspace_members SET status = 'active' WHERE user_id = 'a0000000-0000-4000-8000-0000000000a4';
+-- Reuse the same private session to check cancelled-booking reopening in both orders.
+\ir referente-reopen.sql
 SELECT bb_test.dblink_disconnect('race');
 
 -- Workspace delete: the cascade removes rows and memberships together; audit rows outlive it.

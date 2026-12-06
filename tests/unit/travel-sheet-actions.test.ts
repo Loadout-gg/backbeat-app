@@ -53,13 +53,13 @@ it("reads every table with explicit, sheet-only columns scoped to the selected w
   })
   const selects = Object.fromEntries(calls.filter(call => call.method === "select").map(call => [call.table, call.args[0]]))
   expect(selects).toEqual({
-    bookings: "id,artist_id,promoter_id,date,start_time,duration_minutes,status,venue_name,venue_address,contact_name_main,contact_phone_main",
-    artists: "id,stage_name,name,surname,phone,dj_equipment,sound_system",
+    bookings: "id,artist_id,promoter_id,date,start_time,duration_minutes,status,venue_name,venue_address,contact_name_main,contact_phone_main,contact_name_secondary,contact_phone_secondary,lineup_open,other_acts,lineup_close,billing,venue_web,doors_open,doors_close,capacity,stage,visuals,hospitality,distance_airport_hotel,distance_hotel_club,emergency_contacts",
+    artists: "id,stage_name,name,surname,phone,dj_equipment,sound_system,tour_manager_name,tour_manager_phone,manager_name,manager_phone",
     promoters: "id,name,phone",
     events: "id,title",
     workspaces: "id,name",
     booking_travel_legs: "id,direction,mode,carrier,reference,depart_place,depart_date,depart_time,depart_zone,arrive_place,arrive_date,arrive_time,arrive_zone,travellers,driver_name,driver_phone",
-    booking_stays: "id,name,address,check_in_on,check_out_on,confirmation_ref",
+    booking_stays: "id,name,address,check_in_on,check_out_on,confirmation_ref,phone,web,booking_name,early_check_in,late_check_out,breakfast_by,dinner_by,room_credit",
   })
   for (const columns of Object.values(selects)) expect(columns).not.toMatch(FORBIDDEN_COLUMN)
   for (const table of ["bookings", "artists", "promoters", "events", "booking_travel_legs", "booking_stays"]) {

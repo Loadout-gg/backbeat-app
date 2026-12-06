@@ -20,6 +20,7 @@ vi.mock("@/lib/actions/artists", () => ({ getArtist: mocks.getArtist, getArtists
 vi.mock("@/lib/actions/events", () => ({ listEvents: mocks.listEvents, listPromoters: vi.fn(async () => []) }))
 vi.mock("@/lib/actions/booking-events", () => ({ getBookingEventLink: vi.fn(async () => null), createEventFromBooking: vi.fn() }))
 vi.mock("@/lib/actions/booking-payments", () => ({ getBookingPayments: mocks.getBookingPayments }))
+vi.mock("@/lib/actions/booking-payment-receipts", () => ({ getBookingPaymentReceipts: vi.fn(async () => ({ enabled: false })) }))
 vi.mock("@/lib/actions/booking-travel", () => ({ getBookingTravel: vi.fn(async () => ({ legs: [], stays: [] })) }))
 vi.mock("@/lib/actions/artist-travel-documents", () => ({ getArtistTravelProfile: vi.fn(async () => null) }))
 vi.mock("@/lib/actions/referente", () => ({
@@ -188,6 +189,7 @@ it("passes only the selected booking, its payments and exact date counts, rank a
     holdPosition: null,
     today: "2026-11-14",
     payments,
+    receipts: { enabled: false },
     promoters: [],
     linkedEvent: null,
   })
@@ -231,7 +233,7 @@ it("says the same-day check could not run when the artist read failed, without b
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
   expect(draftOwnerId).toBe("server-member")
-  expect(previousProps).toStrictEqual({ booking: editorBooking, sameDayBookingCounts: null, holdPosition: null, today: "2026-11-14", payments: [], promoters: [], linkedEvent: null })
+  expect(previousProps).toStrictEqual({ booking: editorBooking, sameDayBookingCounts: null, holdPosition: null, today: "2026-11-14", payments: [], receipts: { enabled: false }, promoters: [], linkedEvent: null })
   render(page)
   expect(mocks.getBookings).toHaveBeenCalledWith({ artistId, failOnError: true })
   expect(screen.getByText("Other bookings for this date could not be checked.")).toBeTruthy()
@@ -264,7 +266,7 @@ it("keeps date counts after a payment read failure and passes unavailable, not e
   expect(draftOwnerId).toBe("server-member")
   expect(previousProps).toStrictEqual({
     booking: editorBooking, sameDayBookingCounts: { "2026-11-20": 1, "2026-11-21": 2 },
-    holdPosition: null, today: "2026-11-14", payments: null, promoters: [], linkedEvent: null,
+    holdPosition: null, today: "2026-11-14", payments: null, receipts: { enabled: false }, promoters: [], linkedEvent: null,
   })
 })
 
@@ -330,4 +332,18 @@ it("shows calendar times as HH:MM and marks days with more than one booking", as
   expect(multiple.map(day => day.textContent)).toEqual(["20"])
   expect(screen.getByRole("gridcell", { name: /November 20.*2 bookings/ })).toBeTruthy()
   expect(screen.queryByRole("gridcell", { name: /November 25.*bookings/ })).toBeNull()
+})
+
+it("starts the payments read without waiting for the artist bookings read", async () => {
+  // A slow artist-bookings read must not delay the other reads: they run together.
+  let releaseBookings: (value: unknown[]) => void = () => {}
+  mocks.getBooking.mockResolvedValueOnce(editorBooking)
+  mocks.getBookings.mockReturnValueOnce(new Promise(resolve => { releaseBookings = resolve }))
+  mocks.getBookingPayments.mockResolvedValueOnce([])
+  const pending = EventBookingPage(editorParams)
+  await vi.waitFor(() => expect(mocks.getBookingPayments).toHaveBeenCalledWith(editorBooking.id))
+  expect(mocks.getUser).toHaveBeenCalled()
+  releaseBookings([])
+  const page = await pending
+  expect(page.props.sameDayBookingCounts).toEqual({})
 })

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentWorkspaceId } from "./workspace";
 import type { BookingFeeCurrency } from "@/lib/booking-fee";
+import type { BookingShowDetails } from "@/lib/booking-show-details";
 import { BOOKING_COMPLETED_DELETE_MESSAGE, bookingTransitionBlock, canTransitionBooking, type BookingStatus, type BookingTransitionBlock } from "@/lib/booking-status";
 import { configuredCalendarDay } from "@/lib/calendar-day";
 import { createBookingSchema, updateBookingSchema, bookingStatusSchema, bookingIdSchema } from "@/lib/booking-validation";
@@ -16,7 +17,7 @@ import {
   type CommissionMode, type CommissionType,
 } from "@/lib/booking-finance";
 
-export interface Booking {
+export interface Booking extends Partial<BookingShowDetails> {
   fee_amount_minor: number | null;
   fee_currency: BookingFeeCurrency | null;
   id: string;
@@ -428,18 +429,10 @@ export async function updateBooking(
     promoter_id?: string | null;
     venue_name?: string | null;
     venue_address?: string | null;
-    event_type?: string;
-    expected_audience?: string;
-    driver_name?: string;
-    driver_phone?: string;
-    driver_distance?: string;
     contact_name_main?: string | null;
     contact_phone_main?: string | null;
     contact_email_main?: string | null;
-    contact_name_secondary?: string;
-    contact_phone_secondary?: string;
-    contact_email_secondary?: string;
-  }
+  } & Partial<BookingShowDetails>
 ): Promise<{ success: boolean; error?: string }> {
   if (!bookingIdSchema.safeParse(bookingId).success) return { success: false, error: "Invalid booking ID" };
   const validation = updateBookingSchema.safeParse(patch);

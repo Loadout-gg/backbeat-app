@@ -154,6 +154,7 @@ DECLARE
   actor_role text;
   old_referente uuid;
   inherited uuid;
+  kept_member_status text;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     old_referente := OLD.referente_user_id;
@@ -171,10 +172,15 @@ BEGIN
   -- column, and PL/pgSQL does not short-circuit AND.
   IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'bookings' THEN
     IF OLD.status IN ('completed', 'cancelled') AND NEW.status NOT IN ('completed', 'cancelled')
-       AND NEW.referente_user_id IS NOT NULL AND NEW.referente_user_id IS NOT DISTINCT FROM old_referente
-       AND NOT public.backbeat_referente_is_active(NEW.workspace_id, NEW.referente_user_id) THEN
-      NEW.referente_user_id := NULL;
-      RETURN NEW;
+       AND NEW.referente_user_id IS NOT NULL AND NEW.referente_user_id IS NOT DISTINCT FROM old_referente THEN
+      -- Decide from the locked row before the unchanged-assignment fast path below.
+      SELECT m.status INTO kept_member_status FROM public.workspace_members AS m
+        WHERE m.workspace_id = NEW.workspace_id AND m.user_id = NEW.referente_user_id
+        FOR SHARE;
+      IF kept_member_status IS DISTINCT FROM 'active' THEN
+        NEW.referente_user_id := NULL;
+        RETURN NEW;
+      END IF;
     END IF;
   END IF;
   IF NEW.referente_user_id IS NOT DISTINCT FROM old_referente

@@ -9,15 +9,16 @@ vi.mock("next/navigation", async (importOriginal) => ({
   notFound: mocks.notFound,
 }))
 import TravelSheetPage from "@/app/dashboard/bookings/[id]/travel-sheet/page"
-import type { TravelSheetSource } from "@/lib/travel-sheet"
+import { EMPTY_SHEET_BOOKING_DETAILS, type TravelSheetSource } from "@/lib/travel-sheet"
 
 const id = "11111111-1111-4111-8111-111111111111"
 const source: TravelSheetSource = {
   booking: {
     id, date: "2026-12-05", start_time: "23:30", duration_minutes: 120, status: "option",
     venue_name: "Club Nova", venue_address: null, contact_name_main: "Luca Main", contact_phone_main: "+39 1",
+    ...EMPTY_SHEET_BOOKING_DETAILS,
   },
-  artist: { stage_name: "DJ TEST Claude", name: "Claude", surname: null, phone: "+39 2", dj_equipment: null, sound_system: null },
+  artist: { stage_name: "DJ TEST Claude", name: "Claude", surname: null, phone: "+39 2", dj_equipment: null, sound_system: null, tour_manager_name: null, tour_manager_phone: null, manager_name: null, manager_phone: null },
   promoter: null, eventTitle: null, workspaceName: "Agency",
   legs: [{
     id: "l1", direction: "inbound", mode: "Flight", carrier: "ITA", reference: "AZ1",

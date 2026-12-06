@@ -38,7 +38,7 @@ Guard: explicit `SET backbeat.referente_target` = `development` (marker `backbea
 
 ## Rollout order (reserved operations, Alberto)
 
-1. Approve the exact bytes of `011` and its ops scripts (hashes in the PR body) and the target `hupkygptbvnzrihrlcxv`.
+1. Before clearance, require the corrected `011` (`3bc21d461160ded45579226d6ff8c84bf1e9aab9e720415cce65b77c43a399f7`, SHA-256) to pass the two-session reopen/deactivation test in both orders (`tests/sql/referente-reopen.sql`, included in the throwaway `referente` suite; never run it on hosted staging). The prior PR-body digest and test receipt do not cover this correction. Approve the exact verified bytes of `011` and its ops scripts and the target `hupkygptbvnzrihrlcxv`.
 2. Run `ops/supabase/referente/preflight.sql` (read-only): expect marker class `staging`, role CHECK with master/admin/member, `0/11`, `READY_FOR_011`.
 3. Apply `011` with `SET backbeat.referente_target = 'hosted:hupkygptbvnzrihrlcxv';` in the same run.
 4. Run `ops/supabase/referente/postflight.sql`: expect `ALL PASS 10/10`.

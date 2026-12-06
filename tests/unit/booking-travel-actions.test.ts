@@ -136,7 +136,7 @@ it("reads legs and stays with explicit projections, scoped to workspace and book
   const selects = query.select.mock.calls.map(call => call[0])
   expect(selects).toEqual([
     "id,booking_id,direction,mode,carrier,reference,depart_place,depart_date,depart_time,depart_zone,arrive_place,arrive_date,arrive_time,arrive_zone,travellers,driver_name,driver_phone,notes",
-    "id,booking_id,name,address,check_in_on,check_out_on,confirmation_ref,notes",
+    "id,booking_id,name,address,check_in_on,check_out_on,confirmation_ref,notes,phone,web,booking_name,early_check_in,late_check_out,breakfast_by,dinner_by,room_credit",
     "id,transport_to_city",
   ])
   expect(query.eq).toHaveBeenCalledWith("workspace_id", "selected-workspace")
