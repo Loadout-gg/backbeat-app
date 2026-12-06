@@ -8,12 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RetryButton } from "@/components/retry-button";
 import { createBookingPayment, updateBookingPayment, voidBookingPayment } from "@/lib/actions/booking-payments";
+import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
+import { ReceiptDownloadButton, ReceiptUploadButton, ReceiptVoidControl } from "@/components/dashboard/payment-receipt-controls";
+import {
+  RECEIPT_MEDIA_TYPE_LABELS, RECEIPT_MISSING_LABEL, RECEIPT_REQUIRED_MESSAGE, formatReceiptSize, receiptedPaymentIds,
+} from "@/lib/payment-receipt-file";
 import { BOOKING_FEE_CURRENCIES, formatBookingFeeInput, type BookingFeeCurrency } from "@/lib/booking-fee";
 import { createClient } from "@/lib/supabase/client";
 import { clearPaymentDrafts, readPaymentDraft, subscribePaymentDraftLogout, subscribePaymentDrafts, writePaymentDraft } from "@/lib/payment-draft-storage";
 import {
   COMMISSION_MODE_LABELS, MAX_PAYMENT_NOTE_LENGTH, MAX_PAYMENT_VOID_REASON_LENGTH, PAYMENT_CURRENCY_PENDING_MESSAGE, PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_NEEDS_FEE_MESSAGE,
-  bookingFinanceTotals, formatCommissionValue, formatMinorAmount, parseMoneyAmount,
+  bookingFinanceTotals, formatCommissionValue, formatMinorAmount, parseMoneyAmount, paymentCountsAsPaid,
   type BookingCommission, type BookingPayment, type PaymentKind,
 } from "@/lib/booking-finance";
 
@@ -25,6 +30,11 @@ interface BookingPaymentsProps {
   commission: BookingCommission | null;
   /** Null when the payments read failed: shown as an error, never as "no payments". */
   payments: readonly BookingPayment[] | null;
+  /**
+   * Receipts (migration 014). Omitted or `{ enabled: false }`: the feature is off and a paid date
+   * alone means paid. Null: the receipts read failed, so no payment is shown as paid and no totals.
+   */
+  receipts?: BookingPaymentReceipts | null;
   /** Server "today" (configured calendar zone); without it there is no overdue flag or quick "paid today". */
   today?: string;
   /** Editor state owned by the booking editor, so it survives this panel unmounting on a tab change. */
@@ -251,14 +261,18 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
 }
 export type BookingPaymentsState = ReturnType<typeof useBookingPaymentsState>;
 
-export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, payments, today, state, currencyChangePending = false }: BookingPaymentsProps) {
+export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, payments, receipts = { enabled: false }, today, state, currencyChangePending = false }: BookingPaymentsProps) {
   const { draft, setDraft, voidDraft, setVoidDraft, formError, setFormError, rowError, setRowError, notice, busy, refreshing, run, unlessBusy, ready } = state;
   // While the refreshed server copy loads, nothing is edited against stale totals.
   const locked = busy !== null || !ready || refreshing;
   const currencyMismatch = draft !== null && draft.currency !== feeCurrency;
   const draftLocked = locked || currencyMismatch;
 
-  const totals = payments ? bookingFinanceTotals({ feeMinor, currency: feeCurrency, commission, payments }) : null;
+  const receiptsOn = receipts === null || receipts.enabled;
+  const receiptRows = receipts?.enabled ? receipts.receipts : [];
+  const receipted = receipts?.enabled ? receiptedPaymentIds(receiptRows) : undefined;
+  const totals = payments && receipts !== null
+    ? bookingFinanceTotals({ feeMinor, currency: feeCurrency, commission, payments, receiptedPaymentIds: receipted }) : null;
 
   const submitDraft = async () => {
     if (!draft || draft.currency !== feeCurrency) return;
@@ -273,7 +287,8 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
     }
     const fields = {
       kind: draft.kind, amount_minor: amount.data, due_on: draft.dueOn || null,
-      paid_on: draft.paidOn || null, note: draft.note, currency: draft.currency,
+      // With receipts in force a new payment is never created already paid (014 gate).
+      paid_on: receiptsOn && !draft.replaces ? null : draft.paidOn || null, note: draft.note, currency: draft.currency,
     };
     // The same operationId on every attempt, before and after a reload: one payment at most.
     const saved = draft.replaces
@@ -314,6 +329,8 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
             <p role="alert" className="text-sm text-destructive">Payments could not be loaded, so totals are not shown.</p>
             <RetryButton label="Retry loading payments" />
           </div>
+        ) : receipts === null ? (
+          <p role="alert" className="text-sm text-destructive">Receipts could not be loaded, so totals are not shown. Reload the page to try again.</p>
         ) : totals === null ? (
           <p className="text-sm text-muted-foreground">Set and save a booking fee to see totals and record payments.</p>
         ) : (
@@ -331,6 +348,12 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                 <dt className="text-xs text-muted-foreground">{totals.outstandingMinor < 0 ? "Overpaid" : "Outstanding"}</dt>
                 <dd className="text-sm font-medium text-foreground">{formatMinorAmount(Math.abs(totals.outstandingMinor), totals.currency)}</dd>
               </div>
+              {totals.receiptMissingMinor > 0 && (
+                <div>
+                  <dt className="text-xs text-muted-foreground">Of which paid date recorded, receipt missing</dt>
+                  <dd className="text-sm font-medium text-foreground">{formatMinorAmount(totals.receiptMissingMinor, totals.currency)}</dd>
+                </div>
+              )}
               <div><dt className="text-xs text-muted-foreground">Artist net</dt><dd className="text-sm font-medium text-foreground">{formatMinorAmount(totals.artistNetMinor, totals.currency)}</dd></div>
             </dl>
             <p className="text-xs text-muted-foreground">
@@ -348,7 +371,7 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
       <section aria-labelledby="booking-payments-heading" className="space-y-3">
         <h2 id="booking-payments-heading" className="text-base font-medium text-foreground">Payments</h2>
         <p className="text-sm text-muted-foreground">
-          Recorded by the agency, in the booking fee currency. A payment is paid when it has a paid date. This does not collect money, issue an invoice or change the booking status.
+          Recorded by the agency, in the booking fee currency. {receiptsOn ? "A payment is paid when it has a paid date and a receipt: attach the receipt, then mark it as paid." : "A payment is paid when it has a paid date."} This does not collect money, issue an invoice or change the booking status.
           Payments are never deleted: Void one that is no longer due (for example, the event was cancelled) or Correct one whose details changed; the original stays in the history.
         </p>
         {payments !== null && payments.length === 0 && (
@@ -361,6 +384,9 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
               const overdue = !closed && !!today && !payment.paid_on && !!payment.due_on && payment.due_on < today;
               const name = `${PAYMENT_KIND_LABELS[payment.kind]} ${formatMinorAmount(payment.amount_minor, payment.currency)}`;
               const replaced = payments.find((other) => other.id === payment.replaces_payment_id);
+              const paymentReceipts = receiptRows.filter((receipt) => receipt.payment_id === payment.id);
+              const hasReceipt = receipted?.has(payment.id) ?? false;
+              const paid = receipts !== null && paymentCountsAsPaid(payment, receipted);
               return (
                 <li key={payment.id} className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className={`min-w-0 space-y-1 break-words ${closed ? "text-muted-foreground" : ""}`}>
@@ -368,8 +394,10 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                       <span className={closed ? "line-through" : undefined}>{name}</span>
                       {payment.void_kind === "void" ? <Badge variant="outline">Voided</Badge>
                         : payment.void_kind === "corrected" ? <Badge variant="outline">Corrected</Badge>
-                        : payment.paid_on
+                        : paid
                         ? <Badge variant="default">Paid</Badge>
+                        : payment.paid_on
+                        ? <Badge variant="destructive">{receipts === null ? "Paid date recorded, receipts not loaded" : RECEIPT_MISSING_LABEL}</Badge>
                         : overdue ? <Badge variant="destructive">Overdue</Badge> : <Badge variant="secondary">Not paid</Badge>}
                     </p>
                     <p className="text-xs text-muted-foreground">
@@ -379,13 +407,37 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                     {payment.note && <p className={`text-sm ${closed ? "" : "text-foreground"}`}>{payment.note}</p>}
                     {payment.void_kind === "void" && <p className="text-xs">Voided: {payment.void_reason}{payment.voided_at ? ` (${payment.voided_at.slice(0, 10)})` : ""}. Kept as history; not counted.</p>}
                     {payment.void_kind === "corrected" && <p className="text-xs">Replaced by a correction{payment.voided_at ? ` on ${payment.voided_at.slice(0, 10)}` : ""}. Kept as history; not counted.</p>}
+                    {paymentReceipts.length > 0 && (
+                      <ul aria-label={`Receipts of ${name}`} className="space-y-2 pt-1">
+                        {paymentReceipts.map((receipt) => (
+                          <li key={receipt.id} className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                            <span className={`min-w-0 break-all ${receipt.state === "voided" ? "line-through" : "text-foreground"}`}>{receipt.original_name}</span>
+                            <span className="text-muted-foreground">{RECEIPT_MEDIA_TYPE_LABELS[receipt.mime] ?? "File"} · {formatReceiptSize(receipt.size_bytes)} · {receipt.stored_at.slice(0, 10)}</span>
+                            {receipt.state === "voided"
+                              ? <span className="text-muted-foreground">Voided{receipt.voided_at ? ` ${receipt.voided_at.slice(0, 10)}` : ""}: {receipt.void_reason}. Kept as history; not counted.</span>
+                              : (
+                                <>
+                                  <ReceiptDownloadButton receiptId={receipt.id} label={`Download receipt ${receipt.original_name}`} />
+                                  <ReceiptVoidControl bookingId={bookingId} receiptId={receipt.id} label={`Void receipt ${receipt.original_name}`} />
+                                </>
+                              )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {payment.replaces_payment_id && <p className="text-xs text-muted-foreground">Correction of {replaced ? `${PAYMENT_KIND_LABELS[replaced.kind]} ${formatMinorAmount(replaced.amount_minor, replaced.currency)}` : "an earlier payment"}.</p>}
                   </div>
                   {!closed && (
                     <div className="flex flex-wrap gap-2">
                       {/* Not offered for the payment being corrected: the correction replaces it. */}
                       {draft?.replaces === payment.id && <span className="self-center text-sm text-muted-foreground">Being corrected below</span>}
-                      {today && !payment.paid_on && draft?.replaces !== payment.id && (
+                      {receipts?.enabled && draft?.replaces !== payment.id && (
+                        <ReceiptUploadButton bookingId={bookingId} paymentId={payment.id} label={`Attach a receipt to ${name}`} />
+                      )}
+                      {receipts?.enabled && !payment.paid_on && !hasReceipt && draft?.replaces !== payment.id && (
+                        <span className="self-center text-sm text-muted-foreground">{RECEIPT_REQUIRED_MESSAGE}</span>
+                      )}
+                      {today && !payment.paid_on && draft?.replaces !== payment.id && receipts !== null && (!receipts.enabled || hasReceipt) && (
                         <Button type="button" size="sm" variant="outline" aria-disabled={locked} aria-label={`Mark ${name} as paid today`}
                           onClick={() => run(payment.id, () => updateBookingPayment(payment.id, { paid_on: today }), "Payment marked as paid.", setRowError)}>
                           Mark as paid today
@@ -459,11 +511,15 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                 <Input id="payment-due-on" disabled={draftLocked} type="date" value={draft.dueOn} className={fieldClass}
                   onChange={(event) => setDraft({ ...draft, dueOn: event.target.value })} />
               </div>
+              {receiptsOn && !draft.replaces ? (
+                <p className="min-w-0 self-end text-sm text-muted-foreground">Paid date: add the payment, attach its receipt, then mark it as paid.</p>
+              ) : (
               <div className="min-w-0">
                 <label htmlFor="payment-paid-on" className={labelClass}>Paid date (leave empty if not paid)</label>
                 <Input id="payment-paid-on" disabled={draftLocked} type="date" value={draft.paidOn} className={fieldClass}
                   onChange={(event) => setDraft({ ...draft, paidOn: event.target.value })} />
               </div>
+              )}
               <div className="min-w-0 sm:col-span-2">
                 <label htmlFor="payment-note" className={labelClass}>Payment note (optional)</label>
                 <Input id="payment-note" disabled={draftLocked} type="text" value={draft.note} maxLength={MAX_PAYMENT_NOTE_LENGTH} className={fieldClass}

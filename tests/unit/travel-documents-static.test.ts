@@ -18,6 +18,10 @@ const sql = migration.replace(/--[^\n]*/g, "")
 const app = [...files("lib"), ...files("app"), ...files("components")]
 const SERVICE = "lib/travel-documents/scan-service.ts"
 const PRIVILEGED = "lib/supabase/privileged.ts"
+// Second, separately flagged use of the privileged module: payment receipts (ARCH-20261123-promoter-portal
+// phase 1, D2-A). Its own boundary is asserted in tests/unit/payment-receipts-app-static.test.ts.
+const RECEIPT_SERVICE = "lib/payment-receipts/receipt-service.ts"
+const RECEIPT_ACTIONS = "lib/actions/booking-payment-receipts.ts"
 const functions = [...sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(backbeat_travel_document_\w+)\(([\s\S]*?)\)\s*RETURNS ([\s\S]*?)\nAS \$\$([\s\S]*?)\n\$\$;/g)]
   .map(match => ({ name: match[1], args: match[2], header: match[3], body: match[4] }))
 const trusted = ["reserve_upload", "pending_key", "finalize_upload", "authorize_download", "record_issuance", "restore_probe",
@@ -126,7 +130,9 @@ it("ACL-04 the privileged client is isolated: one importer, no cookies, no sessi
     if (path !== PRIVILEGED && /SERVICE_ROLE|service_role/.test(source)) throw new Error(`service role named in ${path}`)
     if (source.includes("createPrivilegedClient") && path !== PRIVILEGED) expect(path).toBe(SERVICE)
     if (/from ["']@\/lib\/supabase\/privileged["']/.test(source)) {
-      expect([SERVICE, "lib/actions/artist-travel-documents.ts"]).toContain(path)
+      expect([SERVICE, "lib/actions/artist-travel-documents.ts", RECEIPT_SERVICE, RECEIPT_ACTIONS]).toContain(path)
+      // The receipts modules never reach the scan client or the scan flag.
+      if (path === RECEIPT_SERVICE || path === RECEIPT_ACTIONS) expect(source, path).not.toMatch(/createPrivilegedClient|travelDocumentScansEnabled/)
     }
     if (source.includes("NEXT_PUBLIC") && /SERVICE|TRAVEL_DOC/.test(source)) throw new Error(`public env near a server secret in ${path}`)
   }
@@ -168,7 +174,9 @@ it("BOOK-01 no booking, event, promoter, email or export path reads, attaches or
   for (const path of app) {
     const source = code(read(path))
     if (/issueScanDownload|ScanDownloadButton|getArtistTravelProfile|createSignedUrl|travel-documents\/files/.test(source)) {
-      expect(owners, path).toContain(path)
+      // The receipt service signs links for its own bucket only; it names no scan path or function.
+      if (path === RECEIPT_SERVICE) expect(source, path).not.toMatch(/issueScanDownload|ScanDownloadButton|getArtistTravelProfile|travel-documents|TRAVEL_DOCUMENT_BUCKET|travel_document/)
+      else expect(owners, path).toContain(path)
     }
   }
   // Booking writes never call a document function; the booking page only reads the profile for display.

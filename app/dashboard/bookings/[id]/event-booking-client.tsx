@@ -37,6 +37,7 @@ import {
   type BookingPayment, type CommissionMode, type CommissionType,
 } from "@/lib/booking-finance";
 import { BookingPayments, useBookingPaymentsState } from "./booking-payments";
+import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
 
 interface EventBookingClientProps {
   booking: BookingWithArtist;
@@ -50,6 +51,8 @@ interface EventBookingClientProps {
   today?: string;
   /** Payments of this booking; null when that read failed (shown as an error, not as "none"). */
   payments?: readonly BookingPayment[] | null;
+  /** Payment receipts (migration 014); see BookingPayments. */
+  receipts?: BookingPaymentReceipts | null;
   /** Promoter directory options; null when that read failed. Omitted: no promoter selector. */
   promoters?: readonly PromoterOption[] | null;
   /** Event created from this booking; null = none, "unavailable" = read failed. Omitted: no event section. */
@@ -110,7 +113,7 @@ const TABS = [
   "Artist contacts",
 ] as const;
 
-export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], promoters, linkedEvent, travelPanel, accommodationPanel }: EventBookingClientProps) {
+export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel }: EventBookingClientProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlight = useRef(false);
@@ -1319,6 +1322,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                 feeCurrency={booking.fee_currency}
                 commission={savedCommission}
                 payments={payments}
+                receipts={receipts}
                 today={today}
                 state={paymentsState}
                 currencyChangePending={feeCurrency !== (booking.fee_currency ?? "")}
