@@ -1,0 +1,38 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261123-contracts-email",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-05; Simone's product decisions 2026-11-23 (local draft r01-r07, outside the repository, never delivered); PDR v0.1 2026-11-27 https://claude.ai/artifact/P2DHXpZo63obETd3B8MvsF (not opened by the agent)",
+  "source": {
+    "head": "aab0740a062a3d9edfd4e54ef196aa10a5e822a8",
+    "branch": "staging",
+    "worktree_state": "docs/arch-contracts-email-r01 created from origin/staging aab0740; only this package, docs/BACKLOG.md and docs/HANDOVER.md changed by this branch."
+  },
+  "derived_from": {
+    "local_draft_revision": "r07",
+    "package_json_sha256": "f23cc62c47b8c5a34225de4cac51361630061d8d0f2ea7a3eab431656602aaa4",
+    "zip_sha256": "0eabd8938922c841ac99adff9a4ef30635a3b56d565ed0205e4bde0e750e53f3",
+    "attached": false,
+    "reason": "Local draft covering contracts L1-L3 and email, written before #33/#35/#36 merged and never delivered; it references a real agency agreement. r01 narrows to phase 1 and refreshes evidence."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 28482,
+      "sha256": "de1b5c19d1e99581f94dc2895a0f4513d949ad25b1c6517748a37e2631b73fbe"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 10933,
+      "sha256": "76c12f41acaf5ef577331603ae4572e5bc9182d64f714d5c81fe95dbf68dbf29"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Product requirements and functional decisions are Simone's and are not an access grant. No code, migration or SQL was written or run. Migration number 012 is stated, not reserved (recheck after 011). Nothing from the source agreement is included. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
