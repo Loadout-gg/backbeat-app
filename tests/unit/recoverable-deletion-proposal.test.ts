@@ -1,5 +1,5 @@
 // STATIC source contracts only. These do not parse or execute PostgreSQL.
-// Executed coverage: tests/sql/recoverable-deletion.sql (manual, throwaway local cluster).
+// Behavioral fixtures: tests/sql/recoverable-deletion.sql (manual, throwaway cluster, not CI).
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { expect, it } from "vitest"
 
@@ -8,6 +8,7 @@ const dir = "ops/supabase/recoverable-deletion"
 const proposal = read(`${dir}/proposal.sql`)
 const rollback = read(`${dir}/rollback.sql`)
 const code = (sql: string) => sql.replace(/--.*$/gm, "")
+const functionBody = (name: string) => code(proposal).split(`CREATE FUNCTION public.${name}(`)[1]?.split("$function$;")[0] ?? ""
 
 it("STATIC: the trash proposal is not a numbered migration and no app code calls it yet", () => {
   expect(readdirSync("migrations").filter(name => /trash|recoverable/i.test(name))).toEqual([])
@@ -58,4 +59,26 @@ it("STATIC: nothing in the proposal deletes a row except the operator purge, and
   expect(code(proposal)).not.toMatch(/\bTRUNCATE\b|\bDROP (?:TABLE|COLUMN)\b|CASCADE;/)
   expect(code(rollback)).not.toMatch(/\bDELETE FROM\b|\bTRUNCATE\b|\bDROP\b/)
   expect(rollback).toContain("GRANT DELETE ON public.promoters, public.bookings, public.events TO authenticated;")
+})
+
+it("STATIC: optional 013 contracts of any status block both move and purge under the booking lock", () => {
+  const blocker = functionBody("backbeat_trash_blocker")
+  expect(blocker).toMatch(/IF pg_catalog\.to_regclass\('public\.contracts'\) IS NOT NULL THEN\s+IF EXISTS \(SELECT 1 FROM public\.contracts\s+WHERE workspace_id = p_workspace_id AND booking_id = p_id\) THEN\s+RETURN 'blocked_contracts';/)
+  expect(functionBody("backbeat_trash_move")).toMatch(/FOR UPDATE[\s\S]+backbeat_trash_blocker\(p_kind, p_workspace_id, p_id\)/)
+  expect(functionBody("backbeat_trash_purge")).toMatch(/FOR UPDATE SKIP LOCKED[\s\S]+backbeat_trash_blocker\(current_kind, item\.workspace_id, item\.id\)[\s\S]+left_in_place := left_in_place \+ 1;\s+CONTINUE;/)
+})
+
+it("STATIC: when 013 is present, new contract links take the workspace-scoped booking lock", () => {
+  expect(code(proposal)).toMatch(/IF pg_catalog\.to_regclass\('public\.contracts'\) IS NOT NULL THEN\s+CREATE TRIGGER contracts_booking_not_trashed BEFORE INSERT OR UPDATE OF workspace_id, booking_id ON public\.contracts\s+FOR EACH ROW EXECUTE FUNCTION public\.backbeat_trash_block_link\('bookings', 'booking_id'\);/)
+  expect(functionBody("backbeat_trash_block_link")).toMatch(/WHERE id = \$1 AND workspace_id = \$2 FOR KEY SHARE[\s\S]+PARENT_RECORD_IS_IN_TRASH/)
+})
+
+it("STATIC: composed booking eligibility refuses a transaction snapshot that cannot see newly committed links", () => {
+  expect(functionBody("backbeat_trash_blocker")).toMatch(/current_setting\('transaction_isolation'\) IN \('repeatable read', 'serializable'\)[\s\S]+RECOVERABLE_DELETION_CONTRACTS_REQUIRE_READ_COMMITTED/)
+})
+
+it("STATIC: a nested artist FK update cannot strip a trashed event's artist in a surviving workspace", () => {
+  const guard = functionBody("backbeat_trash_guard")
+  expect(guard).toMatch(/IF OLD\.trashed_at IS NOT NULL AND NEW\.trashed_at IS NOT NULL THEN[\s\S]+ELSIF TG_RELID = 'public\.events'::pg_catalog\.regclass THEN\s+IF NEW\.artist_id IS DISTINCT FROM OLD\.artist_id\s+AND EXISTS \(SELECT 1 FROM public\.workspaces WHERE id = OLD\.workspace_id\) THEN\s+RAISE EXCEPTION 'RECORD_TRASH_STATE_IS_PROTECTED'/)
+  expect(code(proposal)).toMatch(/CREATE TRIGGER events_trash_guard BEFORE INSERT OR UPDATE ON public\.events\s+FOR EACH ROW EXECUTE FUNCTION public\.backbeat_trash_guard\(\);/)
 })

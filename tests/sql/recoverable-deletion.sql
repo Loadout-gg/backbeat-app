@@ -21,6 +21,10 @@ SET backbeat.booking_event_target = 'development';
 \ir ../../migrations/008_booking_event.sql
 SET backbeat.booking_travel_target = 'development';
 \ir ../../migrations/009_booking_travel_stays.sql
+\if :{?with_contracts}
+SET backbeat.booking_contracts_target = 'development';
+\ir ../../migrations/013_booking_contracts.sql
+\endif
 
 \set ua '''a0000000-0000-4000-8000-000000000001'''
 \set ub '''b0000000-0000-4000-8000-000000000001'''
@@ -203,9 +207,34 @@ SELECT bb_test.eq('K2 member cannot delete the artist of a trashed booking', bb_
 SELECT bb_test.eq('K3 artist and trashed booking are both still there',
   (SELECT count(*)::text FROM public.artists WHERE id = 'a0000000-0000-4000-8000-00000000a472') ||
   (SELECT count(*)::text FROM public.bookings WHERE id = 'a0000000-0000-4000-8000-0000000b0007'), '11');
+
+-- Neither of these artists has a booking: the event FK is the deletion path in question.
+INSERT INTO public.artists (id, workspace_id, name) VALUES
+  ('a0000000-0000-4000-8000-00000000a473', :wa, 'Artist of a standalone event'),
+  ('b0000000-0000-4000-8000-00000000b472', :wb, 'Artist of a workspace B event');
+INSERT INTO public.events (id, workspace_id, title, date, artist_id) VALUES
+  ('a0000000-0000-4000-8000-0000000e0006', :wa, 'Standalone with artist', '2030-07-01', 'a0000000-0000-4000-8000-00000000a473'),
+  ('b0000000-0000-4000-8000-0000000e00b1', :wb, 'Standalone in B', '2030-07-01', 'b0000000-0000-4000-8000-00000000b472');
+SELECT bb_test.eq('K7 standalone event with an artist can move to trash', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'event', 'a0000000-0000-4000-8000-0000000e0006')$$), 'trashed');
+SELECT bb_test.eq('K8 deleting that artist cannot clear the trashed event link', bb_test.run_as(:ua,
+  $$DELETE FROM public.artists WHERE id = 'a0000000-0000-4000-8000-00000000a473'$$), 'BB031');
+SELECT bb_test.eq('K9 the event can be restored', bb_test.call_as(:ua,
+  $$public.backbeat_trash_restore('a0000000-0000-4000-8000-0000000000aa', 'event', 'a0000000-0000-4000-8000-0000000e0006')$$), 'restored');
+SELECT bb_test.eq('K10 restored event keeps the original artist',
+  (SELECT artist_id::text FROM public.events WHERE id = 'a0000000-0000-4000-8000-0000000e0006'), 'a0000000-0000-4000-8000-00000000a473');
+SELECT bb_test.eq('K11 deletion of the artist of an active standalone event still works', bb_test.run_as(:ua,
+  $$DELETE FROM public.artists WHERE id = 'a0000000-0000-4000-8000-00000000a473'$$), 'OK:1');
+SELECT bb_test.eq('K12 the active event remains with its artist link cleared',
+  (SELECT (artist_id IS NULL)::text FROM public.events WHERE id = 'a0000000-0000-4000-8000-0000000e0006'), 'true');
+SELECT bb_test.eq('K13 workspace B has a trashed event linked to an artist', bb_test.call_as(:ub,
+  $$public.backbeat_trash_move('b0000000-0000-4000-8000-0000000000bb', 'event', 'b0000000-0000-4000-8000-0000000e00b1')$$), 'trashed');
 SELECT bb_test.eq('K4 booking in workspace B moves to the trash', bb_test.call_as(:ub, $$public.backbeat_trash_move('b0000000-0000-4000-8000-0000000000bb', 'booking', 'b0000000-0000-4000-8000-0000000b00b1')$$), 'trashed');
 SELECT bb_test.eq('K5 removing the whole workspace still cascades', bb_test.apply($$DELETE FROM public.workspaces WHERE id = 'b0000000-0000-4000-8000-0000000000bb'$$), 'OK');
 SELECT bb_test.eq('K6 its trashed booking went with it', (SELECT count(*)::text FROM public.bookings WHERE workspace_id = 'b0000000-0000-4000-8000-0000000000bb'), '0');
+SELECT bb_test.eq('K14 its trashed event and artist also went with it',
+  (SELECT count(*)::text FROM public.events WHERE workspace_id = :wb) || '/' ||
+  (SELECT count(*)::text FROM public.artists WHERE workspace_id = :wb), '0/0');
 
 -- R: restore.
 SELECT bb_test.eq('R1 other workspace cannot restore', bb_test.call_as(:ub, $$public.backbeat_trash_restore('a0000000-0000-4000-8000-0000000000aa', 'promoter', 'a0000000-0000-4000-8000-0000000900f1')$$), 'BB030');
@@ -300,6 +329,92 @@ SELECT bb_test.eq('T5 a purge in another session skips the row a restore holds',
   'booking:0,event:0,promoter:0');
 COMMIT;
 SELECT bb_test.eq('T6 the restored promoter is operational', (SELECT (trashed_at IS NULL)::text FROM public.promoters WHERE id = 'a0000000-0000-4000-8000-0000000900f4'), 'true');
+
+\if :{?with_contracts}
+-- D: composition with the real 013 FK, lifecycle trigger, ACL and RLS (never run hosted).
+INSERT INTO public.workspace_legal_profiles (workspace_id, legal_name, contract_prefix) VALUES (:wa, 'Test Agency', 'TEST');
+INSERT INTO public.bookings (id, workspace_id, artist_id, date, start_time) VALUES
+  ('a0000000-0000-4000-8000-0000000b00c1', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-08-01', '21:00'),
+  ('a0000000-0000-4000-8000-0000000b00c2', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-08-02', '21:00'),
+  ('a0000000-0000-4000-8000-0000000b00c3', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-08-03', '21:00'),
+  ('a0000000-0000-4000-8000-0000000b00c4', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-08-04', '21:00'),
+  ('a0000000-0000-4000-8000-0000000b00c5', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-08-05', '21:00');
+CREATE FUNCTION bb_test.insert_contract(actor uuid, workspace uuid, booking uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT bb_test.run_as(actor, format('INSERT INTO public.contracts (workspace_id, booking_id, template_version) VALUES (%L, %L, ''test-v1'')', workspace, booking));
+$$;
+SELECT bb_test.eq('D1 an active member can create a contract on an active booking',
+  bb_test.insert_contract(:ua, :wa, 'a0000000-0000-4000-8000-0000000b00c1'), 'OK:1');
+SELECT bb_test.eq('D2 a draft contract blocks move', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c1')$$), 'blocked_contracts');
+SELECT bb_test.eq('D3 ordinary contract cancellation still works', bb_test.run_as(:ua,
+  $$UPDATE public.contracts SET status = 'cancelled' WHERE booking_id = 'a0000000-0000-4000-8000-0000000b00c1'$$), 'OK:1');
+SELECT bb_test.eq('D4 a cancelled contract still blocks move', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c1')$$), 'blocked_contracts');
+SELECT bb_test.eq('D5 linked booking stayed operational',
+  (SELECT (trashed_at IS NULL AND trash_generation = 0)::text FROM public.bookings WHERE id = 'a0000000-0000-4000-8000-0000000b00c1'), 'true');
+SELECT bb_test.eq('D6 unlinked booking can still move with 013 installed', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c2')$$), 'trashed');
+SELECT bb_test.eq('D7 an active member cannot attach a contract to a trashed booking',
+  bb_test.insert_contract(:ua, :wa, 'a0000000-0000-4000-8000-0000000b00c2'), 'BB033');
+
+-- Seed an inconsistent linked trash row solely to exercise the defensive purge recheck.
+SET session_replication_role = replica;
+UPDATE public.bookings SET trashed_at = now() - interval '721 hours', restore_until = now() - interval '1 hour'
+  WHERE id = 'a0000000-0000-4000-8000-0000000b00c1';
+UPDATE public.bookings SET trashed_at = now() - interval '722 hours', restore_until = now() - interval '2 hours'
+  WHERE id = 'a0000000-0000-4000-8000-0000000b00c2';
+SET session_replication_role = origin;
+SELECT bb_test.eq('D8 purge skips the linked booking without rolling back the batch',
+  (SELECT string_agg(kind || ':' || purged || ':' || skipped, ',' ORDER BY kind) FROM public.backbeat_trash_purge(10)),
+  'booking:1:1,event:0:0,promoter:0:0');
+SELECT bb_test.eq('D9 the linked booking and contract remain, only the unlinked booking was purged',
+  (SELECT count(*)::text FROM public.bookings WHERE id = 'a0000000-0000-4000-8000-0000000b00c1' AND trashed_at IS NOT NULL) || '/' ||
+  (SELECT count(*)::text FROM public.contracts WHERE booking_id = 'a0000000-0000-4000-8000-0000000b00c1' AND status = 'cancelled') || '/' ||
+  (SELECT count(*)::text FROM public.bookings WHERE id = 'a0000000-0000-4000-8000-0000000b00c2'), '1/1/0');
+SELECT bb_test.eq('D10 the batch logged only the unlinked purge',
+  (SELECT string_agg(record_id::text, ',') FROM public.recoverable_deletion_log WHERE action = 'purged'
+    AND record_id IN ('a0000000-0000-4000-8000-0000000b00c1', 'a0000000-0000-4000-8000-0000000b00c2')),
+  'a0000000-0000-4000-8000-0000000b00c2');
+
+-- Contract first: the move waits, then sees the committed link.
+SELECT bb_test.dblink_exec('race', 'BEGIN ISOLATION LEVEL READ COMMITTED');
+SELECT bb_test.eq('D11 open transaction inserted a contract', (SELECT result FROM bb_test.dblink('race',
+  $$SELECT bb_test.insert_contract('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-0000000000aa', 'a0000000-0000-4000-8000-0000000b00c3')$$) AS t(result text)), 'OK:1');
+BEGIN ISOLATION LEVEL READ COMMITTED;
+SET LOCAL lock_timeout = '300ms';
+SELECT bb_test.eq('D12 move waits for an uncommitted contract link', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c3')$$), '55P03');
+COMMIT;
+SELECT bb_test.dblink_exec('race', 'COMMIT');
+SELECT bb_test.eq('D13 move sees the committed link', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c3')$$), 'blocked_contracts');
+
+-- Move first: the link waits, then sees that the parent is trashed (even though the FK still exists).
+BEGIN ISOLATION LEVEL READ COMMITTED;
+SELECT bb_test.eq('D14 open transaction moved the unlinked booking to trash', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c4')$$), 'trashed');
+SELECT bb_test.dblink_exec('race', 'SET lock_timeout = ''300ms''');
+SELECT bb_test.eq('D15 contract insert waits for an uncommitted move', (SELECT result FROM bb_test.dblink('race',
+  $$SELECT bb_test.insert_contract('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-0000000000aa', 'a0000000-0000-4000-8000-0000000b00c4')$$) AS t(result text)), '55P03');
+COMMIT;
+SELECT bb_test.eq('D16 after the move commits, the contract is refused',
+  bb_test.insert_contract(:ua, :wa, 'a0000000-0000-4000-8000-0000000b00c4'), 'BB033');
+SELECT bb_test.eq('D17 neither attempted insert left a contract',
+  (SELECT count(*)::text FROM public.contracts WHERE booking_id = 'a0000000-0000-4000-8000-0000000b00c4'), '0');
+
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+SELECT bb_test.eq('D18 fixed snapshot starts without a contract',
+  (SELECT count(*)::text FROM public.contracts WHERE booking_id = 'a0000000-0000-4000-8000-0000000b00c5'), '0');
+SELECT bb_test.eq('D19 a contract commits after the fixed snapshot', (SELECT result FROM bb_test.dblink('race',
+  $$SELECT bb_test.insert_contract('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-0000000000aa', 'a0000000-0000-4000-8000-0000000b00c5')$$) AS t(result text)), 'OK:1');
+SELECT bb_test.eq('D20 a move may not decide eligibility using the stale snapshot', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c5')$$), '0A000');
+ROLLBACK;
+SELECT bb_test.eq('D21 a fresh transaction sees the linked booking and blocks', bb_test.call_as(:ua,
+  $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b00c5')$$), 'blocked_contracts');
+\endif
+
 SELECT bb_test.dblink_disconnect('race');
 
 \ir ../../ops/supabase/recoverable-deletion/postflight.sql

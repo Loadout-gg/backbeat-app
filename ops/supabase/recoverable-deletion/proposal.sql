@@ -24,6 +24,7 @@
 -- NOT APPLIED ANYWHERE. Requires 001-010. Prefix with an explicit target, in the same run:
 --   SET backbeat.recoverable_deletion_target = 'development';                 -- synthetic local
 --   SET backbeat.recoverable_deletion_target = 'hosted:hupkygptbvnzrihrlcxv'; -- staging
+-- If composing with booking contracts, install 013 first so its link guard is installed here.
 -- Production has no marker table and is not an allowed target of this file.
 -- Order: apply BEFORE the app version that calls the functions. Between the apply and that
 -- deploy the old app's delete buttons answer "unable to delete" (privilege refused): nothing is
@@ -143,8 +144,8 @@ CREATE POLICY recoverable_deletion_log_read ON public.recoverable_deletion_log
 -- BB031: a row in the trash is not written, and an API role never writes the retention columns.
 -- Only the entry points (running as their owner) move rows in and out. A row that stays in the
 -- trash is refused for every caller at trigger depth 1, so an existing SECURITY DEFINER path
--- (for example the booking status transition) cannot change it either; nested referential
--- actions (depth > 1, for example ON DELETE SET NULL while a workspace is removed) pass.
+-- (for example the booking status transition) cannot change it either. An artist FK update
+-- must also keep a trashed event's link, unless the workspace itself is being removed.
 CREATE FUNCTION public.backbeat_trash_guard()
 RETURNS trigger LANGUAGE plpgsql SET search_path = ''
 AS $function$
@@ -158,8 +159,15 @@ BEGIN
     END IF;
     RETURN NEW;
   END IF;
-  IF OLD.trashed_at IS NOT NULL AND NEW.trashed_at IS NOT NULL AND pg_catalog.pg_trigger_depth() = 1 THEN
-    RAISE EXCEPTION 'RECORD_TRASH_STATE_IS_PROTECTED' USING ERRCODE = 'BB031';
+  IF OLD.trashed_at IS NOT NULL AND NEW.trashed_at IS NOT NULL THEN
+    IF pg_catalog.pg_trigger_depth() = 1 THEN
+      RAISE EXCEPTION 'RECORD_TRASH_STATE_IS_PROTECTED' USING ERRCODE = 'BB031';
+    ELSIF TG_RELID = 'public.events'::pg_catalog.regclass THEN
+      IF NEW.artist_id IS DISTINCT FROM OLD.artist_id
+         AND EXISTS (SELECT 1 FROM public.workspaces WHERE id = OLD.workspace_id) THEN
+        RAISE EXCEPTION 'RECORD_TRASH_STATE_IS_PROTECTED' USING ERRCODE = 'BB031';
+      END IF;
+    END IF;
   END IF;
   IF api_role AND (NEW.trashed_at IS DISTINCT FROM OLD.trashed_at
       OR NEW.trashed_by IS DISTINCT FROM OLD.trashed_by
@@ -202,6 +210,8 @@ CREATE TRIGGER bookings_trash_keep BEFORE DELETE ON public.bookings
 -- lock on the parent serializes with "move to trash" (FOR UPDATE on the same row): either the
 -- link is seen by the eligibility test, or the parent is already in the trash and the write is
 -- refused. Nested referential actions (the purge removing a booking's own legs and stays) pass.
+-- Contract link writes also check when nested: its booking FK is NO ACTION, not a cascading
+-- write, and workspace removal deletes the contracts without invoking their link trigger.
 -- TG_ARGV: parent table, child column holding the parent id.
 CREATE FUNCTION public.backbeat_trash_block_link()
 RETURNS trigger LANGUAGE plpgsql SET search_path = ''
@@ -211,7 +221,7 @@ DECLARE
   parent_id uuid := (child ->> TG_ARGV[1])::uuid;
   parent_trashed timestamptz;
 BEGIN
-  IF parent_id IS NOT NULL AND pg_catalog.pg_trigger_depth() = 1 THEN
+  IF parent_id IS NOT NULL AND (pg_catalog.pg_trigger_depth() = 1 OR TG_TABLE_NAME = 'contracts') THEN
     EXECUTE pg_catalog.format(
       'SELECT trashed_at FROM public.%I WHERE id = $1 AND workspace_id = $2 FOR KEY SHARE', TG_ARGV[0])
       INTO parent_trashed USING parent_id, (child ->> 'workspace_id')::uuid;
@@ -236,6 +246,14 @@ CREATE TRIGGER booking_travel_legs_booking_not_trashed BEFORE INSERT OR UPDATE O
   FOR EACH ROW EXECUTE FUNCTION public.backbeat_trash_block_link('bookings', 'booking_id');
 CREATE TRIGGER booking_stays_booking_not_trashed BEFORE INSERT OR UPDATE OR DELETE ON public.booking_stays
   FOR EACH ROW EXECUTE FUNCTION public.backbeat_trash_block_link('bookings', 'booking_id');
+DO $contracts$
+BEGIN
+  IF pg_catalog.to_regclass('public.contracts') IS NOT NULL THEN
+    CREATE TRIGGER contracts_booking_not_trashed BEFORE INSERT OR UPDATE OF workspace_id, booking_id ON public.contracts
+      FOR EACH ROW EXECUTE FUNCTION public.backbeat_trash_block_link('bookings', 'booking_id');
+  END IF;
+END
+$contracts$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Member entry points (EXECUTE: authenticated). The actor is auth.uid(), never a parameter.
@@ -275,6 +293,19 @@ BEGIN
     -- Every recorded payment counts, voided and corrected ones included.
     IF EXISTS (SELECT 1 FROM public.booking_payments WHERE workspace_id = p_workspace_id AND booking_id = p_id) THEN
       RETURN 'blocked_payments';
+    END IF;
+    -- 013 is optional; do not plan the SELECT at all on a 001-010 schema. Every contract
+    -- counts (including cancelled), matching the 013 NO ACTION FK and protecting purge.
+    IF pg_catalog.to_regclass('public.contracts') IS NOT NULL THEN
+      IF EXISTS (SELECT 1 FROM public.contracts
+        WHERE workspace_id = p_workspace_id AND booking_id = p_id) THEN
+        RETURN 'blocked_contracts';
+      END IF;
+      -- A link only locks the booking; a fixed transaction snapshot could still miss it
+      -- after winning FOR UPDATE. Do not treat an absence in such a snapshot as eligible.
+      IF pg_catalog.current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+        RAISE EXCEPTION 'RECOVERABLE_DELETION_CONTRACTS_REQUIRE_READ_COMMITTED' USING ERRCODE = '0A000';
+      END IF;
     END IF;
   ELSE
     SELECT booking_id INTO event_booking FROM public.events WHERE workspace_id = p_workspace_id AND id = p_id;

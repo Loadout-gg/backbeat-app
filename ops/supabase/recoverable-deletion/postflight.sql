@@ -1,8 +1,9 @@
 -- Read-only postflight for ops/supabase/recoverable-deletion/proposal.sql. Changes nothing.
 -- Expect: retention_columns = 12; members hold INSERT, SELECT, UPDATE (no DELETE) on the three
--- tables; ten triggers; member_can_execute = true for move and restore, false for purge,
--- blocker and cutoff; log policy count 1; policies on the three tables unchanged from the
+-- tables; ten triggers without 013, eleven with 013; member_can_execute = true for move and
+-- restore, false for purge, blocker and cutoff; log policy count 1; policies unchanged from the
 -- preflight; in_trash and due_for_purge are counts, not identities.
+-- If contracts_present, contracts_link_guard_present must be true. Never activate without it.
 SELECT pg_catalog.count(*) AS retention_columns
 FROM information_schema.columns
 WHERE table_schema = 'public' AND table_name IN ('promoters', 'bookings', 'events')
@@ -16,6 +17,11 @@ SELECT c.relname AS table_name, t.tgname
 FROM pg_catalog.pg_trigger AS t JOIN pg_catalog.pg_class AS c ON c.oid = t.tgrelid
 WHERE NOT t.tgisinternal AND (t.tgname LIKE '%\_trash\_guard' OR t.tgname LIKE '%\_not\_trashed' OR t.tgname = 'bookings_trash_keep')
 ORDER BY c.relname, t.tgname;
+SELECT pg_catalog.to_regclass('public.contracts') IS NOT NULL AS contracts_present,
+  EXISTS (SELECT 1 FROM pg_catalog.pg_trigger
+    WHERE tgrelid = pg_catalog.to_regclass('public.contracts')
+      AND tgname = 'contracts_booking_not_trashed' AND tgenabled IN ('O', 'A')
+      AND tgfoid = 'public.backbeat_trash_block_link()'::pg_catalog.regprocedure) AS contracts_link_guard_present;
 SELECT p.proname, pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE') AS member_can_execute
 FROM pg_catalog.pg_proc AS p
 WHERE p.pronamespace = 'public'::pg_catalog.regnamespace AND p.proname LIKE 'backbeat\_trash\_%'
