@@ -72,9 +72,11 @@ interface ArtistProfileClientProps {
   calendarToday: string
   /** Travel documents section (server-loaded, self-saving); kept outside the tabs so drafts survive. */
   travelDocuments?: ReactNode
+  /** Referente (work owner) control, rendered under the header. */
+  referentePanel?: ReactNode
 }
 
-export function ArtistProfileClient({ artist, bookings, events, calendarError = false, calendarToday, travelDocuments }: ArtistProfileClientProps) {
+export function ArtistProfileClient({ artist, bookings, events, calendarError = false, calendarToday, travelDocuments, referentePanel }: ArtistProfileClientProps) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
@@ -219,6 +221,8 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
           </Button>
         </div>
       </div>
+
+      {referentePanel}
 
       {/* Two-column info cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

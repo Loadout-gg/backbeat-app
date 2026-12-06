@@ -12,6 +12,7 @@ const server = vi.hoisted(() => ({
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentUser: server.getCurrentUser, signOut: server.signOut }))
 vi.mock("@/lib/actions/contract-settings", () => ({ getLegalProfile: vi.fn(async () => ({ available: false })), saveLegalProfile: vi.fn() }))
 vi.mock("@/lib/actions/artist-directory", () => ({ listArtistDirectory: server.listArtistDirectory }))
+vi.mock("@/lib/actions/referente", () => ({ getReferenteContext: vi.fn(async () => ({ currentUserId: "u", canAssignAnyone: false, members: [] })) }))
 vi.mock("next/navigation", () => ({
   usePathname: () => server.pathname,
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),

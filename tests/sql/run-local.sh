@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs SQL contract suites, each on its own THROWAWAY local PostgreSQL 17 cluster. Default:
-# booking-lifecycle, booking-finance and booking-payment-history; name suites to run only those
+# booking-lifecycle, booking-finance, booking-payment-history and referente; name suites to run only those
 # (booking-travel, travel-documents and booking-show-details are opt-in).
 # recoverable-deletion tests 001-010; recoverable-deletion-contracts also loads 013 before trash.
 # No Docker, no Supabase stack, no network: each cluster listens on a private unix socket
@@ -9,10 +9,10 @@
 # Usage: PG_BIN=/path/to/postgresql-17/bin sh tests/sql/run-local.sh [suite ...]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-suites=${*:-booking-lifecycle booking-finance booking-payment-history}
+suites=${*:-booking-lifecycle booking-finance booking-payment-history referente}
 for suite in $suites; do
   case $suite in
-    booking-lifecycle|booking-finance|booking-payment-history|booking-travel|travel-documents|booking-show-details|booking-contracts|payment-receipts|recoverable-deletion|recoverable-deletion-contracts) ;;
+    booking-lifecycle|booking-finance|booking-payment-history|booking-travel|travel-documents|referente|booking-show-details|booking-contracts|payment-receipts|recoverable-deletion|recoverable-deletion-contracts) ;;
     *) echo "unknown suite: $suite" >&2; exit 2 ;;
   esac
 done
