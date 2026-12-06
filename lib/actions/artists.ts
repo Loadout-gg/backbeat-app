@@ -7,6 +7,7 @@ import { getCurrentWorkspaceId } from "./workspace"
 import { revalidatePath } from "next/cache"
 import {
   createArtistSchema,
+  ARTIST_TEAM_CONTACT_FIELDS,
   updateArtistSchema,
   withArtistContact,
   type CreateArtistInput,
@@ -59,6 +60,13 @@ export type Artist = {
   default_commission_mode?: CommissionMode | null
   /** Set exactly when the default type is fixed; the value is in minor units of this currency. */
   default_commission_currency?: BookingFeeCurrency | null
+  /** Present after migration 012. */
+  tour_manager_name?: string | null
+  tour_manager_phone?: string | null
+  tour_manager_email?: string | null
+  manager_name?: string | null
+  manager_phone?: string | null
+  manager_email?: string | null
 }
 
 
@@ -287,6 +295,9 @@ export async function updateArtist(
   if (input.allergies !== undefined) updateData.allergies = input.allergies || null
   if (input.special_diet !== undefined) updateData.special_diet = input.special_diet || null
   if (input.special_needs !== undefined) updateData.special_needs = input.special_needs || null
+  for (const field of ARTIST_TEAM_CONTACT_FIELDS) {
+    if (input[field] !== undefined) updateData[field] = input[field] || null
+  }
 
   const { data: updated, error } = await supabase
     .from("artists")

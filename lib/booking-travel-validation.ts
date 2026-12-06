@@ -99,6 +99,16 @@ export const travelLegSchema = z.object({
 export type TravelLegInput = z.input<typeof travelLegSchema>
 export type TravelLegValues = z.output<typeof travelLegSchema>
 
+export const STAY_MEAL_VALUES = ["promoter", "artist", "not_needed"] as const
+export type StayMeal = (typeof STAY_MEAL_VALUES)[number]
+export const STAY_MEAL_LABELS: Record<StayMeal, string> = {
+  promoter: "Promoter",
+  artist: "Artist",
+  not_needed: "Not needed",
+}
+const optionalMeal = (message: string) => z.union([z.literal(""), z.enum(STAY_MEAL_VALUES)], message)
+  .nullable().optional().transform(value => value ? value : null)
+
 export const bookingStaySchema = z.object({
   name: requiredText(200, "Accommodation name", "Enter the accommodation name"),
   address: optionalText(1000, "Address"),
@@ -106,6 +116,15 @@ export const bookingStaySchema = z.object({
   check_out_on: optionalDate("Enter a valid check-out date"),
   confirmation_ref: optionalText(100, "Confirmation reference"),
   notes: optionalText(2000, "Notes"),
+  // Migration 012. Times are local hotel times; meals reuse the transport-to-city vocabulary.
+  phone: optionalText(100, "Hotel phone"),
+  web: optionalText(500, "Hotel website"),
+  booking_name: optionalText(200, "Booking name"),
+  early_check_in: optionalTime("Enter a valid early check-in time"),
+  late_check_out: optionalTime("Enter a valid late check-out time"),
+  breakfast_by: optionalMeal("Choose who covers breakfast"),
+  dinner_by: optionalMeal("Choose who covers dinner"),
+  room_credit: optionalText(200, "Room credit"),
 }).strict().superRefine((stay, ctx) => {
   if (stay.check_in_on && stay.check_out_on && stay.check_out_on < stay.check_in_on) {
     ctx.addIssue({ code: "custom", path: ["check_out_on"], message: "Check-out cannot be before check-in" })

@@ -24,7 +24,7 @@ Printable travel sheet per booking, from the RADAR travel sheet template (Simone
 
 ## Field map
 
-Dates `DD/MM/YYYY`, times 24h `HH:MM`. "—" means no data. **Slice 2** rows always print "—" until the request "ARCH travel sheet" (slice 2) decides where that data lives.
+Dates `DD/MM/YYYY`, times 24h `HH:MM`. "—" means no data. The former slice 2 rows read the migration 012 columns (Alberto, Telegram 2026-12-05: #55 A1, [record](agents/decisions/GOV-20261205-ALBERTO-TELEGRAM-DECISIONS.md)); they print "—" until a value is saved. The app slice must not reach staging before 012 is applied there: the sheet read names the new columns. Only "Driver hotel → club" has no source yet.
 
 Header: `TRAVEL SHEET`, then `<stage name> • <linked event title, else "artist @ venue"> • <show date>`. A booking with any status other than `confirmed` or `completed` shows `Not confirmed (<status label>)`; a completed booking counts as confirmed (Simone, 2026-12-05).
 
@@ -35,22 +35,26 @@ Header: `TRAVEL SHEET`, then `<stage name> • <linked event title, else "artist
 | | Address | stay `address` |
 | | Nights | `check_out_on − check_in_on` with both dates, e.g. `2 (05/12/2026 – 07/12/2026)` |
 | | Booking code | stay `confirmation_ref` |
-| | Phone, Web, Booking name, Early check-in, Late check-out, Breakfast, Dinner, Room credit | Slice 2 |
+| | Booking name, Phone, Web, Early check-in, Late check-out, Breakfast, Dinner, Room credit | stay `booking_name`, `phone`, `web`, `early_check_in`, `late_check_out`, `breakfast_by`, `dinner_by` (Promoter / Artist / Not needed), `room_credit` |
 | | Driver airport → hotel, Driver contact | `driver_name`, `driver_phone` of the arrival leg (last `inbound` leg in schedule order) |
 | CLUB | Venue, Address | booking `venue_name`, `venue_address` |
 | | Venue contact | booking `contact_name_main` · `contact_phone_main` |
-| | Web, Doors open, Doors close, Capacity, Stage, Driver hotel → club | Slice 2 |
+| | Second contact | booking `contact_name_secondary` · `contact_phone_secondary` (no email) |
+| | Web, Doors open, Doors close, Capacity, Stage | booking `venue_web`, `doors_open`, `doors_close`, `capacity`, `stage` |
+| | Driver hotel → club | No source yet: always "—" |
 | PERFORMANCE | Set time | booking `start_time` |
 | | End | `start_time + duration_minutes`, `(next day)` past midnight |
 | | Tech rider | artist `dj_equipment`, `sound_system` |
-| | Billing, Other acts, Hospitality, Visuals | Slice 2 |
+| | Billing, Opening act, Other acts, Closing act, Hospitality, Visuals | booking `billing`, `lineup_open`, `other_acts`, `lineup_close`, `hospitality`, `visuals` |
 | TRAVEL | One row per leg | direction, mode, carrier, reference, depart place · date · time [zone label], arrive place · date · time [zone label] |
 | | Touring party | distinct `travellers` texts of all legs |
-| | Distances | Slice 2 |
-| EMERGENCY CONTACTS | Emergency contacts | Slice 2 |
+| | Distance airport → hotel, Distance hotel → club | booking `distance_airport_hotel`, `distance_hotel_club` |
+| EMERGENCY CONTACTS | Emergency contacts | booking `emergency_contacts` |
 | ARTIST CONTACT | Artist | artist `name surname` (stage name when no name) |
 | | Phone | artist `phone` |
-| | Tour manager, Manager | Slice 2 |
+| | Tour manager, Manager | artist `tour_manager_name` · `tour_manager_phone`, `manager_name` · `manager_phone` (no email) |
+
+Not printed from 012: `event_type`, `expected_audience`, `contact_email_secondary`, the two team-contact emails.
 
 Footer: `<workspace name> • <print date>` (server day in the configured calendar zone).
 

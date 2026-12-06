@@ -21,11 +21,13 @@ const SERVER_ONLY_SOURCE_READS = [{
 
 // Printable travel sheet (F22, BOOKING-P4-TRAVEL-SHEET): single-booking detail read rendered by a
 // server component for active members, like the booking detail. It prints the main contact name
-// and phone (no email, notes, fee or driver column); pinned to its exact columns.
+// and phone (no email, notes, fee or driver column); pinned to its exact columns. Since the
+// migration 012 app slice it also prints the show details listed in SHEET_BOOKING_DETAILS
+// (secondary contact name and phone, venue, line-up, production, distances, emergency contacts).
 SERVER_ONLY_SOURCE_READS.push({
   file: join("lib", "actions", "travel-sheet.ts"),
   fn: "getTravelSheetSource",
-  columns: "id,artist_id,promoter_id,date,start_time,duration_minutes,status,venue_name,venue_address,contact_name_main,contact_phone_main",
+  columns: "id,artist_id,promoter_id,date,start_time,duration_minutes,status,venue_name,venue_address,contact_name_main,contact_phone_main,contact_name_secondary,contact_phone_secondary,lineup_open,other_acts,lineup_close,billing,venue_web,doors_open,doors_close,capacity,stage,visuals,hospitality,distance_airport_hotel,distance_hotel_club,emergency_contacts",
 })
 
 const isAllowlisted = ({ file, fn }: TableRead) =>

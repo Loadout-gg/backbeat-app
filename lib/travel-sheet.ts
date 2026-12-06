@@ -1,7 +1,8 @@
 import { bookingEventTitle } from "./booking-event"
 import { BOOKING_STATUS_LABELS, bookingTimeSortKey, formatBookingTime } from "./booking-display"
 import type { BookingStatus } from "./booking-status"
-import { TRAVEL_DIRECTION_LABELS, type TravelDirection } from "./booking-travel-validation"
+import { STAY_MEAL_LABELS, TRAVEL_DIRECTION_LABELS, type StayMeal, type TravelDirection } from "./booking-travel-validation"
+import type { BookingShowDetails } from "./booking-show-details"
 
 // Printable travel sheet (F22 slice 1). Pure mapping from the explicit sheet projections to
 // label/value rows. Only the fields named here are ever printed: no notes, fees, commission,
@@ -9,7 +10,18 @@ import { TRAVEL_DIRECTION_LABELS, type TravelDirection } from "./booking-travel-
 // Field map and the "—" rows waiting for slice 2: docs/travel-sheet.md.
 
 export const EMPTY = "—"
+/** Migration 012 booking columns printed on the sheet. Event type, expected audience and emails are not printed. */
+export const SHEET_BOOKING_DETAILS = [
+  "contact_name_secondary", "contact_phone_secondary", "lineup_open", "other_acts", "lineup_close",
+  "billing", "venue_web", "doors_open", "doors_close", "capacity", "stage", "visuals", "hospitality",
+  "distance_airport_hotel", "distance_hotel_club", "emergency_contacts",
+] as const
 export const TRAVEL_SHEET_LOAD_FAILED = "The travel sheet could not be loaded. Reload to try again."
+
+/** All printed 012 booking columns unset: the starting point for sources built by hand. */
+export const EMPTY_SHEET_BOOKING_DETAILS = Object.fromEntries(
+  SHEET_BOOKING_DETAILS.map(key => [key, null]),
+) as Pick<BookingShowDetails, (typeof SHEET_BOOKING_DETAILS)[number]>
 
 export interface TravelSheetSource {
   booking: {
@@ -22,7 +34,7 @@ export interface TravelSheetSource {
     venue_address: string | null
     contact_name_main: string | null
     contact_phone_main: string | null
-  }
+  } & Pick<BookingShowDetails, (typeof SHEET_BOOKING_DETAILS)[number]>
   artist: {
     stage_name: string | null
     name: string | null
@@ -30,6 +42,10 @@ export interface TravelSheetSource {
     phone: string | null
     dj_equipment: string | null
     sound_system: string | null
+    tour_manager_name: string | null
+    tour_manager_phone: string | null
+    manager_name: string | null
+    manager_phone: string | null
   } | null
   /** Directory promoter of the booking, when set and still in the workspace. */
   promoter: { name: string | null; phone: string | null } | null
@@ -61,6 +77,14 @@ export interface TravelSheetSource {
     check_in_on: string | null
     check_out_on: string | null
     confirmation_ref: string | null
+    phone: string | null
+    web: string | null
+    booking_name: string | null
+    early_check_in: string | null
+    late_check_out: string | null
+    breakfast_by: StayMeal | null
+    dinner_by: StayMeal | null
+    room_credit: string | null
   }[]
 }
 
@@ -170,9 +194,6 @@ export function buildTravelSheet(source: TravelSheetSource, printDate: string): 
     { label: "Driver airport → hotel", value: value(arrival?.driver_name) },
     { label: "Driver contact", value: value(arrival?.driver_phone) },
   ]
-  const placeholderHotelRows: SheetRow[] = [
-    "Phone", "Web", "Booking name", "Early check-in", "Late check-out", "Breakfast", "Dinner", "Room credit",
-  ].map(label => ({ label, value: EMPTY }))
   const hotelBlock = (key: string, stay: TravelSheetSource["stays"][number] | null): SheetBlock => ({
     key,
     rows: [
@@ -180,7 +201,22 @@ export function buildTravelSheet(source: TravelSheetSource, printDate: string): 
       { label: "Address", value: value(stay?.address) },
       { label: "Nights", value: stay ? formatNights(stay.check_in_on, stay.check_out_on) : EMPTY },
       { label: "Booking code", value: value(stay?.confirmation_ref) },
-      ...placeholderHotelRows,
+      { label: "Booking name", value: value(stay?.booking_name) },
+      { label: "Phone", value: value(stay?.phone) },
+      { label: "Web", value: value(stay?.web) },
+      { label: "Early check-in", value: formatSheetTime(stay?.early_check_in) },
+      { label: "Late check-out", value: formatSheetTime(stay?.late_check_out) },
+      { label: "Breakfast", value: stay?.breakfast_by ? STAY_MEAL_LABELS[stay.breakfast_by] : EMPTY },
+      { label: "Dinner", value: stay?.dinner_by ? STAY_MEAL_LABELS[stay.dinner_by] : EMPTY },
+      { label: "Room credit", value: value(stay?.room_credit) },
+      { label: "Booking name", value: value(stay?.booking_name) },
+      { label: "Phone", value: value(stay?.phone) },
+      { label: "Web", value: value(stay?.web) },
+      { label: "Early check-in", value: formatSheetTime(stay?.early_check_in) },
+      { label: "Late check-out", value: formatSheetTime(stay?.late_check_out) },
+      { label: "Breakfast", value: stay?.breakfast_by ? STAY_MEAL_LABELS[stay.breakfast_by] : EMPTY },
+      { label: "Dinner", value: stay?.dinner_by ? STAY_MEAL_LABELS[stay.dinner_by] : EMPTY },
+      { label: "Room credit", value: value(stay?.room_credit) },
       ...hotelDriverRows,
     ],
   })
@@ -215,7 +251,13 @@ export function buildTravelSheet(source: TravelSheetSource, printDate: string): 
           { label: "Venue", value: value(booking.venue_name) },
           { label: "Address", value: value(booking.venue_address) },
           { label: "Venue contact", value: joinPresent([booking.contact_name_main, booking.contact_phone_main], " · ") },
-          ...["Web", "Doors open", "Doors close", "Capacity", "Stage", "Driver hotel → club"].map(label => ({ label, value: EMPTY })),
+          { label: "Second contact", value: joinPresent([booking.contact_name_secondary, booking.contact_phone_secondary], " · ") },
+          { label: "Web", value: value(booking.venue_web) },
+          { label: "Doors open", value: formatSheetTime(booking.doors_open) },
+          { label: "Doors close", value: formatSheetTime(booking.doors_close) },
+          { label: "Capacity", value: booking.capacity == null ? EMPTY : String(booking.capacity) },
+          { label: "Stage", value: value(booking.stage) },
+          { label: "Driver hotel → club", value: EMPTY },
         ],
       }],
     },
@@ -227,7 +269,12 @@ export function buildTravelSheet(source: TravelSheetSource, printDate: string): 
           { label: "Set time", value: formatSheetTime(booking.start_time) },
           { label: "End", value: formatSetEnd(booking.start_time, booking.duration_minutes) },
           { label: "Tech rider", value: techRider },
-          ...["Billing", "Other acts", "Hospitality", "Visuals"].map(label => ({ label, value: EMPTY })),
+          { label: "Billing", value: value(booking.billing) },
+          { label: "Opening act", value: value(booking.lineup_open) },
+          { label: "Other acts", value: value(booking.other_acts) },
+          { label: "Closing act", value: value(booking.lineup_close) },
+          { label: "Hospitality", value: value(booking.hospitality) },
+          { label: "Visuals", value: value(booking.visuals) },
         ],
       }],
     },
@@ -244,10 +291,11 @@ export function buildTravelSheet(source: TravelSheetSource, printDate: string): 
       })),
       rows: [
         { label: "Touring party", value: travellers.length ? travellers.join("\n") : EMPTY },
-        { label: "Distances", value: EMPTY },
+        { label: "Distance airport → hotel", value: value(booking.distance_airport_hotel) },
+        { label: "Distance hotel → club", value: value(booking.distance_hotel_club) },
       ],
     },
-    emergency: { title: "EMERGENCY CONTACTS", blocks: [{ key: "emergency", rows: [{ label: "Emergency contacts", value: EMPTY }] }] },
+    emergency: { title: "EMERGENCY CONTACTS", blocks: [{ key: "emergency", rows: [{ label: "Emergency contacts", value: value(booking.emergency_contacts) }] }] },
     artistContact: {
       title: "ARTIST CONTACT",
       blocks: [{
@@ -255,8 +303,8 @@ export function buildTravelSheet(source: TravelSheetSource, printDate: string): 
         rows: [
           { label: "Artist", value: artistName },
           { label: "Phone", value: value(artist?.phone) },
-          { label: "Tour manager", value: EMPTY },
-          { label: "Manager", value: EMPTY },
+          { label: "Tour manager", value: joinPresent([artist?.tour_manager_name, artist?.tour_manager_phone], " · ") },
+          { label: "Manager", value: joinPresent([artist?.manager_name, artist?.manager_phone], " · ") },
         ],
       }],
     },

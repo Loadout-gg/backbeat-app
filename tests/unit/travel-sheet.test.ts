@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
 import {
-  EMPTY, buildTravelSheet, formatNights, formatSetEnd, formatSheetDate, formatSheetTime, type TravelSheetSource,
+  EMPTY, EMPTY_SHEET_BOOKING_DETAILS, buildTravelSheet, formatNights, formatSetEnd, formatSheetDate, formatSheetTime, type TravelSheetSource,
 } from "@/lib/travel-sheet"
 
 const FORBIDDEN = ["NOTE-SECRET", "FEE-SECRET", "ALLERGY-SECRET", "DIET-SECRET", "NEEDS-SECRET", "PASSPORT-SECRET", "1990-01-01"]
+
+const NO_STAY_DETAILS = { phone: null, web: null, booking_name: null, early_check_in: null, late_check_out: null, breakfast_by: null, dinner_by: null, room_credit: null }
 
 function source(overrides: Partial<TravelSheetSource> = {}): TravelSheetSource {
   return {
@@ -11,10 +13,12 @@ function source(overrides: Partial<TravelSheetSource> = {}): TravelSheetSource {
       id: "b1", date: "2026-12-05", start_time: "23:30:00", duration_minutes: 120, status: "confirmed",
       venue_name: "Club Nova", venue_address: "Via Roma 1, Milano",
       contact_name_main: "Luca Main", contact_phone_main: "+39 333 0001",
+      ...EMPTY_SHEET_BOOKING_DETAILS,
     },
     artist: {
       stage_name: "DJ TEST Claude", name: "Claude", surname: "Tester", phone: "+39 333 0002",
       dj_equipment: "2x CDJ-3000, DJM-V10", sound_system: "Booth monitors L/R",
+      tour_manager_name: null, tour_manager_phone: null, manager_name: null, manager_phone: null,
     },
     promoter: { name: "Promo Srl Contact", phone: "+39 333 0003" },
     eventTitle: null,
@@ -33,7 +37,7 @@ function source(overrides: Partial<TravelSheetSource> = {}): TravelSheetSource {
         travellers: "Claude Tester, Tour Buddy", driver_name: "Outbound Driver", driver_phone: "+39 333 0005",
       },
     ],
-    stays: [{ id: "s1", name: "Hotel Moon", address: "Corso Como 2", check_in_on: "2026-12-05", check_out_on: "2026-12-07", confirmation_ref: "HM-777" }],
+    stays: [{ id: "s1", name: "Hotel Moon", address: "Corso Como 2", check_in_on: "2026-12-05", check_out_on: "2026-12-07", confirmation_ref: "HM-777", ...NO_STAY_DETAILS }],
     ...overrides,
   }
 }
@@ -75,18 +79,18 @@ describe("travel sheet field map", () => {
     expect(rows(sheet, "promoter")).toEqual({ Name: "Promo Srl Contact", Phone: "+39 333 0003" })
     expect(rows(sheet, "hotel")).toEqual({
       Hotel: "Hotel Moon", Address: "Corso Como 2", Nights: "2 (05/12/2026 – 07/12/2026)", "Booking code": "HM-777",
-      Phone: EMPTY, Web: EMPTY, "Booking name": EMPTY, "Early check-in": EMPTY, "Late check-out": EMPTY,
+      "Booking name": EMPTY, Phone: EMPTY, Web: EMPTY, "Early check-in": EMPTY, "Late check-out": EMPTY,
       Breakfast: EMPTY, Dinner: EMPTY, "Room credit": EMPTY,
       "Driver airport → hotel": "Marco Driver", "Driver contact": "+39 333 0004",
     })
     expect(rows(sheet, "club")).toEqual({
       Venue: "Club Nova", Address: "Via Roma 1, Milano", "Venue contact": "Luca Main · +39 333 0001",
-      Web: EMPTY, "Doors open": EMPTY, "Doors close": EMPTY, Capacity: EMPTY, Stage: EMPTY, "Driver hotel → club": EMPTY,
+      "Second contact": EMPTY, Web: EMPTY, "Doors open": EMPTY, "Doors close": EMPTY, Capacity: EMPTY, Stage: EMPTY, "Driver hotel → club": EMPTY,
     })
     expect(rows(sheet, "performance")).toEqual({
       "Set time": "23:30", End: "01:30 (next day)",
       "Tech rider": "DJ equipment: 2x CDJ-3000, DJM-V10\nSound system: Booth monitors L/R",
-      Billing: EMPTY, "Other acts": EMPTY, Hospitality: EMPTY, Visuals: EMPTY,
+      Billing: EMPTY, "Opening act": EMPTY, "Other acts": EMPTY, "Closing act": EMPTY, Hospitality: EMPTY, Visuals: EMPTY,
     })
     expect(sheet.travel.legs).toEqual([
       { key: "l1", direction: "Inbound", mode: "Flight", carrier: "ITA", reference: "AZ123",
@@ -96,7 +100,8 @@ describe("travel sheet field map", () => {
     ])
     expect(sheet.travel.rows).toEqual([
       { label: "Touring party", value: "Claude Tester, Tour Buddy" },
-      { label: "Distances", value: EMPTY },
+      { label: "Distance airport → hotel", value: EMPTY },
+      { label: "Distance hotel → club", value: EMPTY },
     ])
     expect(rows(sheet, "emergency")).toEqual({ "Emergency contacts": EMPTY })
     expect(rows(sheet, "artistContact")).toEqual({ Artist: "Claude Tester", Phone: "+39 333 0002", "Tour manager": EMPTY, Manager: EMPTY })
@@ -125,9 +130,42 @@ describe("travel sheet field map", () => {
     }
   })
 
+  it("prints the migration 012 show details, stay details and team contacts", () => {
+    const base = source()
+    const sheet = buildTravelSheet({
+      ...base,
+      booking: {
+        ...base.booking, contact_name_secondary: "Sara Second", contact_phone_secondary: "+39 333 0009",
+        venue_web: "https://club.example.test", doors_open: "23:00:00", doors_close: "05:00", capacity: 800, stage: "Main room",
+        billing: "Headliner", lineup_open: "Opener One", other_acts: "Act A\nAct B", lineup_close: "Closer Two",
+        hospitality: "Rider as agreed", visuals: "LED wall", distance_airport_hotel: "25 min", distance_hotel_club: "10 min",
+        emergency_contacts: "Security desk +39 333 0010",
+      },
+      artist: base.artist && { ...base.artist, tour_manager_name: "Tina TM", tour_manager_phone: "+39 333 0011", manager_name: "Mario Manager", manager_phone: null },
+      stays: [{ ...base.stays[0], phone: "+39 02 0001", web: "hotel.example.test", booking_name: "Tester C.", early_check_in: "11:00:00", late_check_out: "15:00", breakfast_by: "promoter", dinner_by: "not_needed", room_credit: "50 EUR" }],
+    }, "2026-12-04")
+    expect(rows(sheet, "club")).toMatchObject({
+      "Second contact": "Sara Second · +39 333 0009", Web: "https://club.example.test", "Doors open": "23:00", "Doors close": "05:00",
+      Capacity: "800", Stage: "Main room",
+    })
+    expect(rows(sheet, "performance")).toMatchObject({
+      Billing: "Headliner", "Opening act": "Opener One", "Other acts": "Act A\nAct B", "Closing act": "Closer Two",
+      Hospitality: "Rider as agreed", Visuals: "LED wall",
+    })
+    expect(rows(sheet, "hotel")).toMatchObject({
+      "Booking name": "Tester C.", Phone: "+39 02 0001", Web: "hotel.example.test", "Early check-in": "11:00", "Late check-out": "15:00",
+      Breakfast: "Promoter", Dinner: "Not needed", "Room credit": "50 EUR",
+    })
+    expect(sheet.travel.rows.slice(1)).toEqual([
+      { label: "Distance airport → hotel", value: "25 min" }, { label: "Distance hotel → club", value: "10 min" },
+    ])
+    expect(rows(sheet, "emergency")).toEqual({ "Emergency contacts": "Security desk +39 333 0010" })
+    expect(rows(sheet, "artistContact")).toMatchObject({ "Tour manager": "Tina TM · +39 333 0011", Manager: "Mario Manager" })
+  })
+
   it("prints one hotel block per stay", () => {
     const base = source()
-    const sheet = buildTravelSheet({ ...base, stays: [...base.stays, { id: "s2", name: "Hotel Sun", address: null, check_in_on: null, check_out_on: null, confirmation_ref: null }] }, "2026-12-04")
+    const sheet = buildTravelSheet({ ...base, stays: [...base.stays, { id: "s2", name: "Hotel Sun", address: null, check_in_on: null, check_out_on: null, confirmation_ref: null, ...NO_STAY_DETAILS }] }, "2026-12-04")
     expect(sheet.hotel.blocks.map(block => block.key)).toEqual(["s1", "s2"])
     expect(rows(sheet, "hotel", 1)).toMatchObject({ Hotel: "Hotel Sun", Address: EMPTY, Nights: EMPTY, "Booking code": EMPTY })
   })
@@ -137,6 +175,7 @@ describe("travel sheet field map", () => {
       booking: {
         id: "b1", date: "2026-12-05", start_time: null, duration_minutes: null, status: "confirmed",
         venue_name: null, venue_address: null, contact_name_main: null, contact_phone_main: null,
+        ...EMPTY_SHEET_BOOKING_DETAILS,
       },
       artist: null, promoter: null, eventTitle: null, workspaceName: null, legs: [], stays: [],
     }, "2026-12-04")
@@ -146,7 +185,7 @@ describe("travel sheet field map", () => {
       .flatMap(section => section.blocks.flatMap(block => block.rows.map(row => row.value)))
     expect(new Set(values)).toEqual(new Set([EMPTY]))
     expect(sheet.travel.legs).toEqual([])
-    expect(sheet.travel.rows.map(row => row.value)).toEqual([EMPTY, EMPTY])
+    expect(sheet.travel.rows.map(row => row.value)).toEqual([EMPTY, EMPTY, EMPTY])
     expect(sheet.footer).toBe(`${EMPTY} • 04/12/2026`)
   })
 

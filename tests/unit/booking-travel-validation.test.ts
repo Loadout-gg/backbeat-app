@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import {
-  TRANSPORT_TO_CITY_LABELS, TRANSPORT_TO_CITY_VALUES, bookingStaySchema, dateOfBirthSchema, firstIssue,
+  STAY_MEAL_LABELS, STAY_MEAL_VALUES, TRANSPORT_TO_CITY_LABELS, TRANSPORT_TO_CITY_VALUES, bookingStaySchema, dateOfBirthSchema, firstIssue,
   transportToCitySchema, travelDocumentSchema, travelLegSchema,
 } from "@/lib/booking-travel-validation"
 
@@ -108,4 +108,23 @@ it("BOOK-02 transport to the city: three values or empty", () => {
   expect(transportToCitySchema.parse(null)).toBeNull()
   for (const value of ["flight", "Promoter", "landed", "all_in", 1, undefined, {}]) expect(transportToCitySchema.safeParse(value).success).toBe(false)
   expect(Object.keys(TRANSPORT_TO_CITY_LABELS)).toEqual([...TRANSPORT_TO_CITY_VALUES])
+})
+
+it("stay details of migration 012: optional, blank as null, meals from the three-value vocabulary", () => {
+  expect(STAY_MEAL_VALUES).toEqual(["promoter", "artist", "not_needed"])
+  expect(Object.keys(STAY_MEAL_LABELS)).toEqual([...STAY_MEAL_VALUES])
+  expect(bookingStaySchema.parse({ name: "Hotel Moon" })).toMatchObject({
+    phone: null, web: null, booking_name: null, early_check_in: null, late_check_out: null, breakfast_by: null, dinner_by: null, room_credit: null,
+  })
+  expect(bookingStaySchema.parse({
+    name: "Hotel Moon", phone: " +39 02 1 ", web: "", booking_name: " Tester ", early_check_in: "11:00", late_check_out: "",
+    breakfast_by: "promoter", dinner_by: "", room_credit: " 50 EUR ",
+  })).toMatchObject({
+    phone: "+39 02 1", web: null, booking_name: "Tester", early_check_in: "11:00", late_check_out: null,
+    breakfast_by: "promoter", dinner_by: null, room_credit: "50 EUR",
+  })
+  for (const extra of [
+    { phone: "x".repeat(101) }, { web: "x".repeat(501) }, { booking_name: "x".repeat(201) }, { room_credit: "x".repeat(201) },
+    { early_check_in: "25:00" }, { late_check_out: "noon" }, { breakfast_by: "hotel" }, { dinner_by: "Promoter" },
+  ]) expect(bookingStaySchema.safeParse({ name: "Hotel Moon", ...extra }).success, JSON.stringify(extra)).toBe(false)
 })

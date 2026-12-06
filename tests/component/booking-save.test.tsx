@@ -7,6 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), 
 vi.mock("@/lib/actions/bookings", () => ({ updateBooking, deleteBooking: vi.fn() }))
 import { EventBookingClient } from "@/app/dashboard/bookings/[id]/event-booking-client"
 import type { BookingWithArtist } from "@/lib/actions/bookings"
+import { BOOKING_DETAIL_FIELDS } from "@/lib/booking-show-details"
 const booking: BookingWithArtist = {
   fee_amount_minor: null, fee_currency: null,
   id: "booking-a", workspace_id: "workspace-a", artist_id: "artist-a", date: "2026-10-12", start_time: "19:00:00",
@@ -47,7 +48,9 @@ it("enables the date and five approved venue/contact fields with unique labels a
   }
   expect(screen.getByLabelText("Email").getAttribute("type")).toBe("email")
   const enabled = Array.from(container.querySelectorAll("input:not([type=time]):not([readonly])")).filter(input => !input.matches(":disabled"))
-  expect(enabled).toEqual([screen.getByLabelText("Booking date"), ...approved])
+  const details = BOOKING_DETAIL_FIELDS.map(field => container.querySelector(`#booking-${field.key.replaceAll("_", "-")}`))
+  expect(details).not.toContain(null)
+  expect(new Set(enabled)).toEqual(new Set([screen.getByLabelText("Booking date"), ...approved, ...details.filter(input => input?.matches("input:not([type=time])"))]))
 })
 it.each(["edited", "blank"])("submits explicit %s venue and main contact strings", async (mode) => {
   updateBooking.mockResolvedValueOnce({ success: true })
@@ -105,31 +108,38 @@ it.each([
   expect(screen.queryByText(/^(AM|PM)$/)).toBeNull()
   expect(screen.queryByRole("combobox")).toBeNull()
 })
-it("disables unsaved placeholder inputs and nested buttons; driver placeholders moved to travel legs", () => {
-  render(<EventBookingClient booking={booking} />)
-  const placeholders = ["Event type", "Expected audience", "Artist name"]
-  for (const placeholder of placeholders) {
-    for (const input of screen.getAllByPlaceholderText(placeholder)) {
-      expect(input.matches(":disabled"), placeholder).toBe(true)
-      input.focus()
-      expect(document.activeElement).not.toBe(input)
-      expect((input as HTMLInputElement).value).toBe("")
-    }
-  }
-  for (const placeholder of ["Contact name", "Phone number", "Email"]) {
-    const secondary = screen.getAllByPlaceholderText(placeholder)[1]
-    expect(secondary.matches(":disabled")).toBe(true)
-    secondary.focus()
-    expect(document.activeElement).not.toBe(secondary)
-    expect((secondary as HTMLInputElement).value).toBe("")
-  }
-  const addArtist = screen.getByRole("button", { name: "Add artist" })
-  expect(addArtist.matches(":disabled")).toBe(true)
-  addArtist.focus()
-  expect(document.activeElement).not.toBe(addArtist)
+it("saves only the edited show details, converted to stored values; driver placeholders moved to travel legs", async () => {
+  updateBooking.mockResolvedValue({ success: true })
+  render(<EventBookingClient booking={{ ...booking, event_type: "Festival", capacity: 500, doors_open: "22:00:00" }} />)
+  expect((screen.getByLabelText("Event type") as HTMLInputElement).value).toBe("Festival")
+  expect((screen.getByLabelText("Capacity") as HTMLInputElement).value).toBe("500")
+  expect((screen.getByLabelText("Doors open") as HTMLInputElement).value).toBe("22:00")
+  for (const field of BOOKING_DETAIL_FIELDS) expect(screen.getByLabelText(field.label).matches(":disabled"), field.label).toBe(false)
+  expect(screen.queryByText(/Not available yet/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Add artist" })).toBeNull()
+  fireEvent.change(screen.getByLabelText("Expected audience"), { target: { value: "12 hundred" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  expect(await screen.findByText("Expected audience must be a whole number")).toBeTruthy()
+  expect(updateBooking).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText("Expected audience"), { target: { value: " 1200 " } })
+  fireEvent.change(screen.getByLabelText("Capacity"), { target: { value: "" } })
+  fireEvent.change(screen.getByLabelText("Doors close"), { target: { value: "05:00" } })
+  fireEvent.change(screen.getByLabelText("Other acts"), { target: { value: "Act A\nAct B" } })
+  fireEvent.change(screen.getByLabelText("Email (secondary)"), { target: { value: "second@example.test" } })
+  fireEvent.change(screen.getByLabelText("Event type"), { target: { value: " Festival " } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledTimes(1))
+  expect(updateBooking).toHaveBeenCalledWith("booking-a", {
+    expected_audience: 1200, capacity: null, doors_close: "05:00", other_acts: "Act A\nAct B", contact_email_secondary: "second@example.test",
+  })
+  // The confirmed values are the new baseline: an unchanged second save sends none of them again.
+  fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "Main room" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledTimes(2))
+  expect(updateBooking).toHaveBeenLastCalledWith("booking-a", { stage: "Main room" })
   for (const placeholder of ["Driver name", "Driver phone number", "Distance"]) expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
   expect(screen.queryByRole("checkbox", { name: "Same driver Inbound/Outbound" })).toBeNull()
-  expect(screen.getByText("Not available yet: event type, expected audience, lineup and secondary contact fields are not saved. Drivers are recorded per travel leg in the Travel tab.")).toBeTruthy()
+  expect(screen.getByText("Drivers are recorded per travel leg in the Travel tab.")).toBeTruthy()
   expect(screen.getByDisplayValue("19:00").matches(":disabled")).toBe(false)
   expect(screen.getByDisplayValue("Original note").matches(":disabled")).toBe(false)
   expect(screen.getByRole("button", { name: "Update booking" }).matches(":disabled")).toBe(false)
