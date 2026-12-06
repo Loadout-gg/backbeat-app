@@ -59,3 +59,14 @@ Expected values are in the header of each script. Rollback (`ops/supabase/bookin
 ## Not in this candidate
 
 Editor fields, travel-sheet rows, validation and server actions for the new columns; the shareable link (B3); document data on the PDF (C1). They follow after 012 is applied on staging.
+
+## App slice (`feat/booking-show-details-app`, stacked on the candidate)
+
+Merge only after 012 is applied on staging: the artist read, the stay reads and writes and the travel-sheet read name the new columns, so the pages fail closed without them. No migration, grant, policy or role changes in the slice.
+
+- Definitions: `lib/booking-show-details.ts` lists the 19 booking columns once (label, kind, limit); `updateBookingSchema` builds its keys from it, so the schema stays the write allowlist of `updateBooking`.
+- Editor (Performance tab): the fields drawn disabled since F6 are now saved, plus venue website, stage, capacity, doors, billing, distances, visuals, hospitality and emergency contacts. Line-up is three fields (opening act, other acts, closing act); the "Add artist" button is gone. A field is sent only when edited; counts must be whole numbers 0 to 10,000,000, times `HH:MM`.
+- Accommodation: the stay form and card carry booking name, phone, website, early check-in, late check-out, breakfast, dinner (Promoter / Artist / Not needed) and room credit. Stay writes stay full replacements.
+- Artist edit: "Team contacts" (tour manager and manager name, phone, email), update only and sent only when edited. Write contract: `updateArtistSchema` in `lib/artist-validation.ts`.
+- Travel sheet: field map in [travel sheet](travel-sheet.md). Same audience as before (active members of the workspace); the pinned bookings read in `tests/unit/bookings-read-projection.test.ts` grew by the printed columns. Emails, event type and expected audience are not printed.
+- Tests: `tests/unit/bookings.test.ts`, `tests/component/booking-save.test.tsx`, `tests/unit/booking-travel-validation.test.ts`, `tests/unit/artist-validation.test.ts`, `tests/unit/travel-sheet.test.ts`, `tests/unit/travel-sheet-actions.test.ts`. Not verified: any hosted environment, integration and e2e suites.
