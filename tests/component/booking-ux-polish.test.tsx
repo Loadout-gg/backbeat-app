@@ -326,3 +326,17 @@ it("shows calendar times as HH:MM and marks days with more than one booking", as
   expect(screen.getByRole("gridcell", { name: /November 20.*2 bookings/ })).toBeTruthy()
   expect(screen.queryByRole("gridcell", { name: /November 25.*bookings/ })).toBeNull()
 })
+
+it("starts the payments read without waiting for the artist bookings read", async () => {
+  // A slow artist-bookings read must not delay the other reads: they run together.
+  let releaseBookings: (value: unknown[]) => void = () => {}
+  mocks.getBooking.mockResolvedValueOnce(editorBooking)
+  mocks.getBookings.mockReturnValueOnce(new Promise(resolve => { releaseBookings = resolve }))
+  mocks.getBookingPayments.mockResolvedValueOnce([])
+  const pending = EventBookingPage(editorParams)
+  await vi.waitFor(() => expect(mocks.getBookingPayments).toHaveBeenCalledWith(editorBooking.id))
+  expect(mocks.getUser).toHaveBeenCalled()
+  releaseBookings([])
+  const page = await pending
+  expect(page.props.sameDayBookingCounts).toEqual({})
+})

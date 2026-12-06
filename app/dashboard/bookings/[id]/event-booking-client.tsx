@@ -19,7 +19,7 @@ import {
   BOOKING_STATUS_LABELS, BOOKING_TRANSITION_LABELS, bookingStatusBadgeVariant,
   holdRankLabel, isHoldExpired, isPastBookingDate, sameDayWarning,
 } from "@/lib/booking-display";
-import { allowedBookingTransitions, type BookingStatus } from "@/lib/booking-status";
+import { BOOKING_COMPLETED_DELETE_MESSAGE, allowedBookingTransitions, type BookingStatus } from "@/lib/booking-status";
 import { formatArtistBaseRate } from "@/lib/artist-base-rate";
 import { BookingPromoterSelect } from "@/components/dashboard/booking-promoter-select";
 import type { PromoterOption } from "@/lib/actions/events";
@@ -228,7 +228,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const savedTaxNote = booking.tax_note ?? "";
   const [taxNote, setTaxNote] = useState(savedTaxNote);
   const hasPayments = !!payments && payments.length > 0;
-  const deleteBlocked = hasPayments || hasLinkedEvent;
+  const isCompleted = booking.status === "completed";
+  const deleteBlocked = isCompleted || hasPayments || hasLinkedEvent;
   // Owned here, not by the panel: the Financial tab content unmounts on a tab change.
   const paymentsState = useBookingPaymentsState(draftOwnerId, booking.workspace_id, booking.id, payments);
   // A payment draft restored after a reload is shown once, so it can be retried with its original
@@ -303,7 +304,10 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     const totalMins = h * 60 + m + durationMinutes;
     const endH = Math.floor((totalMins % (24 * 60)) / 60);
     const endM = totalMins % 60;
-    return `${endH.toString().padStart(2, "0")}:${endM.toString().padStart(2, "0")}`;
+    const end = `${endH.toString().padStart(2, "0")}:${endM.toString().padStart(2, "0")}`;
+    // Same wording as the bookings list and the travel sheet when the set ends after midnight.
+    const daysLater = Math.floor(totalMins / (24 * 60));
+    return daysLater === 0 ? end : daysLater === 1 ? `${end} (next day)` : `${end} (${daysLater} days later)`;
   };
 
   // Non-blocking notice for the draft date, using only server-projected counts.
@@ -1228,13 +1232,14 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
               // A booking with an event (008, BB011) or with any payment row (007 RESTRICT FK,
               // owner decision incl. voided or corrected rows) is cancelled, never deleted. The
               // database stays the authority; this only avoids a dead end.
-              <div className="flex max-w-md flex-col gap-2">
-                <Button variant="outline" disabled aria-describedby={deleteBlockedId}>
+              // On wide screens the footer is sticky: keep the reason beside the button so it stays short.
+              <div className="flex max-w-md flex-col gap-2 lg:max-w-xl lg:flex-row lg:items-center lg:gap-3">
+                <Button variant="outline" disabled aria-describedby={deleteBlockedId} className="lg:shrink-0">
                   <Trash2 aria-hidden="true" className="h-4 w-4 mr-2" />
                   Delete
                 </Button>
                 <p id={deleteBlockedId} className="text-sm text-muted-foreground">
-                  {hasLinkedEvent ? BOOKING_EVENT_COPY.bookingHasEvent : BOOKING_HAS_PAYMENTS_MESSAGE}
+                  {isCompleted ? BOOKING_COMPLETED_DELETE_MESSAGE : hasLinkedEvent ? BOOKING_EVENT_COPY.bookingHasEvent : BOOKING_HAS_PAYMENTS_MESSAGE}
                 </p>
               </div>
             ) : showDeleteConfirm ? (

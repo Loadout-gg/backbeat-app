@@ -251,3 +251,15 @@ it("says Not set and Not provided in the header instead of N/A", () => {
   expect(screen.getByText("Not provided")).toBeTruthy()
   expect(screen.queryByText(/N\/A/)).toBeNull()
 })
+
+// F27: a completed booking offers no delete, with the reason next to the disabled control.
+it("disables Delete on a completed booking and says why", () => {
+  render(<EventBookingClient booking={{ ...base, status: "completed", date: "2026-11-01" }} today={TODAY} />)
+  const del = screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement
+  expect(del.disabled).toBe(true)
+  expect(screen.getByText("A completed booking is kept as history and cannot be deleted.")).toBeTruthy()
+})
+it("keeps Delete available on an open booking with nothing attached", () => {
+  render(<EventBookingClient booking={base} today={TODAY} />)
+  expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(false)
+})
