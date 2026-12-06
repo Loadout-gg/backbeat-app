@@ -12,6 +12,8 @@ import { getBookingTravel } from "@/lib/actions/booking-travel";
 import { getArtistTravelProfile } from "@/lib/actions/artist-travel-documents";
 import { BookingTravelPanel } from "@/components/dashboard/booking-travel/booking-travel-panel";
 import { BookingStaysPanel } from "@/components/dashboard/booking-travel/booking-stays-panel";
+import { getReferenteContext } from "@/lib/actions/referente";
+import { ReferenteControl } from "@/components/dashboard/referente-control";
 import { EventBookingClient } from "./event-booking-client";
 
 interface EventBookingPageProps {
@@ -43,7 +45,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
 
   // Every read below depends only on the saved booking, so they run together: the page waits
   // for the slowest read, not for their sum. Each read keeps its own failure state.
-  const [artistBookings, promoters, linkedEvent, payments, receipts, draftOwnerId, travel, travelProfile] =
+  const [artistBookings, promoters, linkedEvent, payments, receipts, draftOwnerId, travel, travelProfile, referenteContext] =
     await Promise.all([
       readOrNull(() => getBookings({ artistId: booking.artist_id, failOnError: true })),
       // Promoter options and the linked event: a failed read is shown as such in its own
@@ -64,6 +66,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
       // Sensitive travel reads: a failed read renders "could not be loaded", never an empty list.
       readOrNull(() => getBookingTravel(booking.id)),
       readOrNull(() => getArtistTravelProfile(booking.artist_id)),
+      readOrNull(() => getReferenteContext()),
     ]);
 
   // Keep other booking records server-side; counts let the notice follow draft date changes.
@@ -110,6 +113,13 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
         />
       }
       accommodationPanel={<BookingStaysPanel bookingId={booking.id} stays={travel?.stays ?? null} />}
+      referentePanel={
+        <ReferenteControl
+          subject={{ kind: "booking", id: booking.id, status: booking.status }}
+          current={booking.referente_user_id ?? null}
+          context={referenteContext}
+        />
+      }
     />
   );
 }

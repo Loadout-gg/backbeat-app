@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import { artistDisplayName, artistRealName, filterArtistDirectory, type ArtistDirectoryEntry } from "@/lib/artist-list"
-const entry = (id: string, stage_name: string | null): ArtistDirectoryEntry => ({ id, stage_name, name: null, surname: null, genres: [], location: null, fee: null, currency: null })
+const entry = (id: string, stage_name: string | null): ArtistDirectoryEntry => ({ id, stage_name, name: null, surname: null, genres: [], location: null, fee: null, currency: null, referente_user_id: null })
 it("preserves input order, fields and displayed spelling while deriving a new sorted array", () => {
   const rows = Object.freeze([Object.freeze(entry("z", "Zulu")), Object.freeze(entry("a", "  Aurora  "))])
   expect(filterArtistDirectory(rows, "").map((row) => row.id)).toEqual(["a", "z"])

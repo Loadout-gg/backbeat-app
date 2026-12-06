@@ -60,6 +60,8 @@ interface EventBookingClientProps {
   /** Travel and Accommodation tab bodies (server-loaded, self-saving); see docs/booking-travel.md. */
   travelPanel?: ReactNode;
   accommodationPanel?: ReactNode;
+  /** Referente control (self-saving). Rendered outside the draft area: it never marks the booking draft unsaved. */
+  referentePanel?: ReactNode;
 }
 
 /** Saved values the form started from; a field is sent only when the draft differs from it. */
@@ -113,7 +115,7 @@ const TABS = [
   "Artist contacts",
 ] as const;
 
-export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel }: EventBookingClientProps) {
+export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel, referentePanel }: EventBookingClientProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlight = useRef(false);
@@ -536,6 +538,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     : artist.name || "";
 
   return (
+    <>
+    {referentePanel && <div className="mx-auto mb-4 w-full min-w-0 max-w-5xl">{referentePanel}</div>}
     <div className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={() => { draftRevision.current += 1; setIsSaved(false); }}>
       {/* Card container */}
       <div className="min-w-0 bg-card border border-border rounded-xl shadow-sm">
@@ -1429,5 +1433,6 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
         </div>
       </div>
     </div>
+    </>
   );
 }

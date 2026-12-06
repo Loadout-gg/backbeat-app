@@ -441,7 +441,7 @@ const readers = [
     run: () => getBookings(),
     order: "date.asc,id.asc",
     status: null,
-    columns: "id,artist_id,date,start_time,duration_minutes,status,hold_expires_on,created_at,venue_name,venue_address,artist:artists(stage_name,name)",
+    columns: "id,artist_id,date,start_time,duration_minutes,status,hold_expires_on,created_at,referente_user_id,venue_name,venue_address,artist:artists(stage_name,name)",
   },
   {
     name: "dashboard bookings",
@@ -490,7 +490,7 @@ const readers = [
     order: "name.asc,id.asc",
     status: null,
     // Explicit projection: never "*", never date_of_birth (migration 009, sensitive).
-    columns: "id,workspace_id,name,email,phone,notes,stage_name,surname,location,travel_fee,pricing_notes,overview,dj_equipment,sound_system,allergies,special_diet,special_needs,genres,fee,currency,social_links,documents,profile_image_url,default_commission_type,default_commission_value,default_commission_mode,default_commission_currency,tour_manager_name,tour_manager_phone,tour_manager_email,manager_name,manager_phone,manager_email,created_at,updated_at",
+    columns: "id,workspace_id,name,email,phone,notes,stage_name,surname,location,travel_fee,pricing_notes,overview,dj_equipment,sound_system,allergies,special_diet,special_needs,genres,fee,currency,social_links,documents,profile_image_url,default_commission_type,default_commission_value,default_commission_mode,default_commission_currency,referente_user_id,tour_manager_name,tour_manager_phone,tour_manager_email,manager_name,manager_phone,manager_email,created_at,updated_at",
   },
 ]
 
