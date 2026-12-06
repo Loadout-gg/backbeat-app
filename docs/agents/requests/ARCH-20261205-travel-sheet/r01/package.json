@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261205-travel-sheet",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-05 (Travel sheet ARCH); docs/BACKLOG.md F22 (2026-11-25) and new F22.2",
+  "source": {
+    "head": "aab0740a062a3d9edfd4e54ef196aa10a5e822a8",
+    "branch": "staging",
+    "worktree_state": "docs/arch-travel-sheet-r01 created from origin/staging aab0740; only documentation changed by this branch (this package, one BACKLOG row, one HANDOVER row)."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 25140,
+      "sha256": "96331c46b5ad9410f7a9b71d816179276394af0f6bf547398dc658d9c2139b3f"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 11284,
+      "sha256": "96523709fdcdcdccc09845399fdcf4503917ac7838c5c2282580c79a3b06cc21"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Simone's product decisions of 2026-12-05 (PS1-PS4) are functional needs under r03 point 3, not an access grant. B (shareable link) and C (travel-document data to external recipients) are reserved to Alberto in full and conflict with ARCH-20261127 D1 as written. No code, migration or SQL was written or run. Migration numbers and SQLSTATEs are stated, not reserved. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
