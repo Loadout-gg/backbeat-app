@@ -74,7 +74,26 @@ export const createArtistSchema = z
   .strip()
 
 // No defaults belong in this schema: omission means "leave unchanged".
-export const updateArtistSchema = createArtistSchema.partial()
+// Team contacts (migration 012; write contract in docs/booking-show-details.md). Update only:
+// limits mirror artists_team_contacts_lengths, blank is stored as NULL.
+export const ARTIST_TEAM_CONTACT_FIELDS = [
+  "tour_manager_name", "tour_manager_phone", "tour_manager_email",
+  "manager_name", "manager_phone", "manager_email",
+] as const
+export type ArtistTeamContactField = (typeof ARTIST_TEAM_CONTACT_FIELDS)[number]
+const teamText = (max: number, label: string) => z.string().trim()
+  .max(max, `${label} must be at most ${max} characters`).nullable().optional()
+const teamEmail = (label: string) => teamText(254, label)
+  .refine(value => !value || z.string().email().safeParse(value).success, `Enter a valid ${label.toLowerCase()}`)
+
+export const updateArtistSchema = createArtistSchema.partial().extend({
+  tour_manager_name: teamText(200, "Tour manager name"),
+  tour_manager_phone: teamText(100, "Tour manager phone"),
+  tour_manager_email: teamEmail("Tour manager email"),
+  manager_name: teamText(200, "Manager name"),
+  manager_phone: teamText(100, "Manager phone"),
+  manager_email: teamEmail("Manager email"),
+})
 
 export type CreateArtistInput = z.input<typeof createArtistSchema>
 export type UpdateArtistInput = z.input<typeof updateArtistSchema>

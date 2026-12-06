@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import {
+  ARTIST_TEAM_CONTACT_FIELDS,
   createArtistSchema,
   updateArtistSchema,
   parseSocialLinks,
@@ -181,4 +182,15 @@ it.each([
   ["Contact: Old", "", null],
 ] as const)("preserves note semantics for %j and contact %j", (notes, contact, expected) => {
   expect(withArtistContact(notes, contact)).toBe(expected)
+})
+
+it("accepts team contacts on update only, with the migration 012 limits", () => {
+  expect(ARTIST_TEAM_CONTACT_FIELDS).toEqual(["tour_manager_name", "tour_manager_phone", "tour_manager_email", "manager_name", "manager_phone", "manager_email"])
+  expect(updateArtistSchema.parse({ tour_manager_name: " Tina TM ", manager_email: "", manager_phone: null })).toEqual({ tour_manager_name: "Tina TM", manager_email: "", manager_phone: null })
+  expect(updateArtistSchema.parse({ stage_name: "DJ Moon" })).toEqual({ stage_name: "DJ Moon" })
+  for (const input of [
+    { tour_manager_name: "x".repeat(201) }, { manager_name: "x".repeat(201) }, { tour_manager_phone: "x".repeat(101) }, { manager_phone: "x".repeat(101) },
+    { tour_manager_email: "not-an-email" }, { manager_email: `${"x".repeat(250)}@a.io` },
+  ]) expect(updateArtistSchema.safeParse(input).success, JSON.stringify(input)).toBe(false)
+  expect(createArtistSchema.parse({ stage_name: "DJ Moon", tour_manager_name: "Tina" })).toEqual({ stage_name: "DJ Moon" })
 })

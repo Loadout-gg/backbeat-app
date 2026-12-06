@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server"
 import { getCurrentWorkspaceId } from "./workspace"
 import {
   bookingStaySchema, firstIssue, transportToCitySchema, travelLegSchema, travelRecordIdSchema,
-  type BookingStayInput, type TransportToCity, type TravelDirection, type TravelLegInput,
+  type BookingStayInput, type StayMeal, type TransportToCity, type TravelDirection, type TravelLegInput,
 } from "@/lib/booking-travel-validation"
 
 // Travel legs and stays of one booking (migration 009). Explicit projections only: these rows
@@ -43,6 +43,15 @@ export interface BookingStay {
   check_out_on: string | null
   confirmation_ref: string | null
   notes: string | null
+  /** Migration 012. */
+  phone: string | null
+  web: string | null
+  booking_name: string | null
+  early_check_in: string | null
+  late_check_out: string | null
+  breakfast_by: StayMeal | null
+  dinner_by: StayMeal | null
+  room_credit: string | null
 }
 
 export interface BookingTravel {
@@ -55,7 +64,7 @@ export interface BookingTravel {
 export type TravelActionResult = { success: true } | { success: false; error: string }
 
 const LEG_COLUMNS = "id,booking_id,direction,mode,carrier,reference,depart_place,depart_date,depart_time,depart_zone,arrive_place,arrive_date,arrive_time,arrive_zone,travellers,driver_name,driver_phone,notes"
-const STAY_COLUMNS = "id,booking_id,name,address,check_in_on,check_out_on,confirmation_ref,notes"
+const STAY_COLUMNS = "id,booking_id,name,address,check_in_on,check_out_on,confirmation_ref,notes,phone,web,booking_name,early_check_in,late_check_out,breakfast_by,dinner_by,room_credit"
 
 const BOOKING_NOT_FOUND = "Booking not found"
 const LEG_NOT_FOUND = "Travel leg not found"
@@ -148,7 +157,7 @@ export type TravelSheetStay = Omit<BookingStay, "notes" | "booking_id">
 // Travel sheet (F22, BOOKING-P4-TRAVEL-SHEET): narrower projections than the editor read, so
 // notes never leave the server through the sheet. Same order and completeness rules.
 const SHEET_LEG_COLUMNS = "id,direction,mode,carrier,reference,depart_place,depart_date,depart_time,depart_zone,arrive_place,arrive_date,arrive_time,arrive_zone,travellers,driver_name,driver_phone"
-const SHEET_STAY_COLUMNS = "id,name,address,check_in_on,check_out_on,confirmation_ref"
+const SHEET_STAY_COLUMNS = "id,name,address,check_in_on,check_out_on,confirmation_ref,phone,web,booking_name,early_check_in,late_check_out,breakfast_by,dinner_by,room_credit"
 
 /**
  * Legs and stays of one booking for the printable travel sheet. The caller has already
