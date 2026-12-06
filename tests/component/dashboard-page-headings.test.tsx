@@ -10,9 +10,12 @@ const server = vi.hoisted(() => ({
   pathname: "/dashboard/artists",
 }))
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentUser: server.getCurrentUser, signOut: server.signOut }))
+vi.mock("@/lib/actions/contract-settings", () => ({ getLegalProfile: vi.fn(async () => ({ available: false })), saveLegalProfile: vi.fn() }))
 vi.mock("@/lib/actions/artist-directory", () => ({ listArtistDirectory: server.listArtistDirectory }))
 vi.mock("next/navigation", () => ({
   usePathname: () => server.pathname,
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  unstable_rethrow: vi.fn(),
   redirect: (url: string) => { throw new Error(`redirect:${url}`) },
 }))
 
@@ -56,7 +59,10 @@ it.each(["empty", "populated"])("Artists has one page-owned primary heading in t
 
 it("Settings has one page-owned primary heading", async () => {
   server.pathname = "/dashboard/settings"
-  render(await DashboardLayout({ children: <SettingsPage /> }))
+  render(await DashboardLayout({ children: await SettingsPage() }))
   expect(expectPageHeading("Settings").className).toBe("text-2xl font-semibold mb-2")
   expect(screen.getByText("Workspace settings coming soon. You'll be able to manage your team, billing, and preferences here.")).toBeTruthy()
+  // Before migration 013 the legal profile says so and offers nothing.
+  expect(screen.getByRole("heading", { level: 2, name: "Agency legal profile" })).toBeTruthy()
+  expect(screen.getByText("Contracts are not enabled on this workspace yet.")).toBeTruthy()
 })

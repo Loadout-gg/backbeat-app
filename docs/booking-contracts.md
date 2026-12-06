@@ -73,3 +73,14 @@ The preflight shows how many active members hold each role: a workspace whose on
 - `tests/sql/booking-contracts.sql` on a throwaway local cluster: target guards; role matrix (master, admin, member, inactive admin, pending admin, master of another workspace); log rows and append-only refusals; numbering; database-owned snapshots; draft follows the account, sent does not; status graph; immutability after draft at member and owner level; delete blocks; workspace cascade; rollback. Acceptance AC1–AC4 and AC8 of the request. Auth is a stub: not proof of hosted behaviour.
 - `tests/unit/booking-contracts-migration.test.ts`: static source contracts.
 - **Not verified**: hosted staging (not applied); AC10 multi-member check on staging; AC5–AC7 and AC9 (deal name, renderer, print, no health fields: no app code yet).
+
+## App slice 1: settings (`feat/contracts-53-settings`)
+
+Legal profile and artist bank accounts. No contract page, renderer or print yet; `hotel_by` and `ground_transport_by` are not in the editor yet.
+
+- **Safe before 013**: both reads answer "Contracts are not enabled on this workspace yet." when the tables do not exist (`42P01`, `PGRST205`), and the rest of Settings and of the artist page is unchanged. Not verified on a hosted database.
+- **Settings → Agency legal profile** (`components/settings/legal-profile-section.tsx`): every member reads it; "Set up" / "Edit" is shown when `backbeat_contract_admin` answers true. The prefix is upper-cased; bank codes are stored without spaces, upper-case.
+- **Artist page → Bank accounts** (`components/dashboard/artist-bank-accounts-section.tsx`): list with full values for every active member (S1), add, edit, archive, restore; no delete. An archived account is restored before it is edited. The change history shows date, action and **which fields changed**; the app never returns the before/after values of the log, though the 013 policy lets a member read them directly (choice 1 above is still Alberto's).
+- **Actions** (`lib/actions/contract-settings.ts`): session client only, explicit columns, no privileged client. The role is decided by row-level security; the helper is used only to show or hide controls and to tell "not allowed" from "changed in the meantime". Updates carry the `updated_at` the form was loaded with, so a concurrent save is not overwritten. Only SQLSTATEs are logged, never a bank value.
+- **Definitions** (`lib/contract-settings.ts`): field lists with the 013 limits; `tests/unit/contract-settings.test.ts` checks them against the migration text.
+- Tests: `tests/unit/contract-settings.test.ts`, `tests/component/contract-settings.test.tsx`. Mocked database. **Not verified**: anything hosted; the role matrix through the app (AC10); `updated_at` equality through PostgREST.

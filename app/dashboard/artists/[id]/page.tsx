@@ -2,9 +2,12 @@ import { notFound, unstable_rethrow } from "next/navigation"
 import { getArtist } from "@/lib/actions/artists"
 import { getArtistTravelProfile, type ArtistTravelProfile } from "@/lib/actions/artist-travel-documents"
 import { ArtistTravelDocumentsSection } from "@/components/dashboard/artist-travel-documents-section"
+import { ArtistBankAccountsSection } from "@/components/dashboard/artist-bank-accounts-section"
+import { getArtistBankAccounts, type ArtistBankAccountsState } from "@/lib/actions/contract-settings"
 import { getBookings, type BookingCalendarItem } from "@/lib/actions/bookings"
 import { listEvents } from "@/lib/actions/events"
 import { ArtistProfileClient } from "./artist-profile-client"
+import { Card, CardContent } from "@/components/ui/card"
 import { configuredCalendarDay } from "@/lib/calendar-day"
 
 interface ArtistPageProps {
@@ -45,6 +48,14 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
     unstable_rethrow(error)
   }
 
+  // Bank accounts for contracts (migration 013): own read, null renders an unavailable state.
+  let bankAccounts: ArtistBankAccountsState | null = null
+  try {
+    bankAccounts = await getArtistBankAccounts(id)
+  } catch (error) {
+    unstable_rethrow(error)
+  }
+
   return (
     <ArtistProfileClient
       artist={artist}
@@ -52,7 +63,16 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
       events={events}
       calendarError={calendarError}
       calendarToday={calendarToday}
-      travelDocuments={<ArtistTravelDocumentsSection artistId={artist.id} profile={travelProfile} today={calendarToday} />}
+      travelDocuments={
+        <>
+          <ArtistTravelDocumentsSection artistId={artist.id} profile={travelProfile} today={calendarToday} />
+          <Card>
+            <CardContent className="p-4 sm:p-6">
+              <ArtistBankAccountsSection artistId={artist.id} state={bankAccounts} />
+            </CardContent>
+          </Card>
+        </>
+      }
     />
   )
 }
