@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button"
 import {
   createBookingStay, deleteBookingStay, updateBookingStay, type BookingStay,
 } from "@/lib/actions/booking-travel"
-import { bookingStaySchema, firstIssue } from "@/lib/booking-travel-validation"
+import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, useGuardedAction,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime, useGuardedAction,
 } from "./form-kit"
 
 type StayDraft = {
@@ -19,6 +19,14 @@ type StayDraft = {
   check_out_on: string
   confirmation_ref: string
   notes: string
+  phone: string
+  web: string
+  booking_name: string
+  early_check_in: string
+  late_check_out: string
+  breakfast_by: string
+  dinner_by: string
+  room_credit: string
 }
 
 function draftFrom(stay?: BookingStay): StayDraft {
@@ -29,6 +37,14 @@ function draftFrom(stay?: BookingStay): StayDraft {
     check_out_on: stay?.check_out_on ?? "",
     confirmation_ref: stay?.confirmation_ref ?? "",
     notes: stay?.notes ?? "",
+    phone: stay?.phone ?? "",
+    web: stay?.web ?? "",
+    booking_name: stay?.booking_name ?? "",
+    early_check_in: shortTime(stay?.early_check_in ?? null) ?? "",
+    late_check_out: shortTime(stay?.late_check_out ?? null) ?? "",
+    breakfast_by: stay?.breakfast_by ?? "",
+    dinner_by: stay?.dinner_by ?? "",
+    room_credit: stay?.room_credit ?? "",
   }
 }
 
@@ -87,6 +103,14 @@ function StayCard({ bookingId, stay, onEdit }: { bookingId: string; stay: Bookin
     ["Check-in", stay.check_in_on],
     ["Check-out", stay.check_out_on],
     ["Confirmation reference", stay.confirmation_ref],
+    ["Booking name", stay.booking_name],
+    ["Phone", stay.phone],
+    ["Website", stay.web],
+    ["Early check-in", shortTime(stay.early_check_in)],
+    ["Late check-out", shortTime(stay.late_check_out)],
+    ["Breakfast", stay.breakfast_by ? STAY_MEAL_LABELS[stay.breakfast_by] : null],
+    ["Dinner", stay.dinner_by ? STAY_MEAL_LABELS[stay.dinner_by] : null],
+    ["Room credit", stay.room_credit],
     ["Notes", stay.notes],
   ]
   return (
@@ -130,8 +154,10 @@ function StayForm({ bookingId, stay, onDone }: { bookingId: string; stay?: Booki
       save.setError(firstIssue(parsed.error))
       return
     }
+    // Parsed above: the meal values are the schema's vocabulary. The actions validate again.
+    const input = draft as BookingStayInput
     const ok = await save.run(
-      () => stay ? updateBookingStay(bookingId, stay.id, draft) : createBookingStay(bookingId, draft),
+      () => stay ? updateBookingStay(bookingId, stay.id, input) : createBookingStay(bookingId, input),
       "Unable to save the accommodation. Please try again.",
     )
     if (ok) {
@@ -149,11 +175,31 @@ function StayForm({ bookingId, stay, onDone }: { bookingId: string; stay?: Booki
         <TextField id={fieldId("confirmation")} label="Confirmation reference" value={draft.confirmation_ref} onChange={set("confirmation_ref")} maxLength={100} />
         <TextField id={fieldId("check-in")} label="Check-in date" type="date" value={draft.check_in_on} onChange={set("check_in_on")} />
         <TextField id={fieldId("check-out")} label="Check-out date" type="date" value={draft.check_out_on} onChange={set("check_out_on")} />
+        <TextField id={fieldId("booking-name")} label="Booking name" value={draft.booking_name} onChange={set("booking_name")} maxLength={200} />
+        <TextField id={fieldId("phone")} label="Hotel phone" type="tel" value={draft.phone} onChange={set("phone")} maxLength={100} />
+        <TextField id={fieldId("web")} label="Hotel website" value={draft.web} onChange={set("web")} maxLength={500} />
+        <TextField id={fieldId("room-credit")} label="Room credit" value={draft.room_credit} onChange={set("room_credit")} maxLength={200} />
+        <TextField id={fieldId("early-check-in")} label="Early check-in" type="time" value={draft.early_check_in} onChange={set("early_check_in")} />
+        <TextField id={fieldId("late-check-out")} label="Late check-out" type="time" value={draft.late_check_out} onChange={set("late_check_out")} />
+        <MealField id={fieldId("breakfast")} label="Breakfast" value={draft.breakfast_by} onChange={set("breakfast_by")} />
+        <MealField id={fieldId("dinner")} label="Dinner" value={draft.dinner_by} onChange={set("dinner_by")} />
         <TextAreaField id={fieldId("address")} label="Address" value={draft.address} onChange={set("address")} maxLength={1000} />
         <TextAreaField id={fieldId("notes")} label="Notes" value={draft.notes} onChange={set("notes")} maxLength={2000} />
       </div>
       </FormFields>
       <FormActions pending={save.pending} error={save.error} saveLabel={stay ? "Save accommodation" : "Add accommodation"} onCancel={onDone} />
     </form>
+  )
+}
+
+function MealField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-foreground">{label}</label>
+      <select id={id} value={value} onChange={event => onChange(event.target.value)} className={selectClass}>
+        <option value="">Not set</option>
+        {STAY_MEAL_VALUES.map(meal => <option key={meal} value={meal}>{STAY_MEAL_LABELS[meal]}</option>)}
+      </select>
+    </div>
   )
 }

@@ -129,7 +129,7 @@ it("deletes a leg only after confirmation and reports a failed delete", async ()
   expect(m.refresh).not.toHaveBeenCalled()
 })
 
-const stay: BookingStay = { id: "stay-1", booking_id: "booking-a", name: "Hotel Moon", address: "1 Orbit Rd", check_in_on: "2030-05-01", check_out_on: "2030-05-02", confirmation_ref: "HM-1", notes: null }
+const stay: BookingStay = { id: "stay-1", booking_id: "booking-a", name: "Hotel Moon", address: "1 Orbit Rd", check_in_on: "2030-05-01", check_out_on: "2030-05-02", confirmation_ref: "HM-1", notes: null, phone: null, web: null, booking_name: null, early_check_in: null, late_check_out: null, breakfast_by: null, dinner_by: null, room_credit: null }
 
 it("lists, validates and adds accommodation", async () => {
   m.createBookingStay.mockResolvedValueOnce({ success: true })

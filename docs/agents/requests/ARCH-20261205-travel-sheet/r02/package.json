@@ -1,0 +1,45 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261205-travel-sheet",
+  "revision": "r02",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-05 (Travel sheet ARCH) and follow-up of the same day (fold the print question in as part D); docs/BACKLOG.md F22 and F22.2",
+  "source": {
+    "head": "454bf96b95d74c521c2dde107a8f4f14c2e3f3c0",
+    "branch": "staging",
+    "worktree_state": "docs/arch-travel-sheet-r01 with origin/staging 454bf96 merged in (no rebase); only documentation changed by this branch; r01 files unchanged."
+  },
+  "supersedes": [
+    {
+      "request_id": "ARCH-20261205-travel-sheet",
+      "revision": "r01",
+      "manifest_sha256": "ccc1c8bb9164e8d07a20fcaba82fd5f208d161609d67893558db0d3d63411bb2",
+      "reason": "Adds part D (member print) on Simone's follow-up; A-C unchanged; r01 delivered in PR #55 and unanswered, kept frozen."
+    },
+    {
+      "request_id": "ARCH-20261205-travel-sheet-print",
+      "revision": "r01",
+      "manifest_sha256": "54401eb97bfebd3bb406a2857277ebf40d2dc3ea8abc09b8a39505a8a3bf0294",
+      "reason": "Out-of-repository package of the stopped F22 slice 1; its question is part D here; not to be answered separately."
+    }
+  ],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 34861,
+      "sha256": "2cab57c9ac6eb076c2f4e6c2227a87e724575e99c560a7870ff6c47d871a5c6e"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 14330,
+      "sha256": "cec2fc98d1fb0d7e515e93a6b495c687927dd622e87b04c2db3ed2db5ff1af15"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Simone's product decisions of 2026-12-05 (PS1-PS5) are functional needs under r03 point 3, not an access grant. B and C are reserved to Alberto in full and conflict with ARCH-20261127 D1 as written; D needs Alberto's approval of the amendment of BOOKING-P4-TRAVEL point (4) before activation. No code, migration or SQL was written or run. Migration numbers and SQLSTATEs are stated, not reserved. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}

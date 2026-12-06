@@ -123,10 +123,32 @@ it.each(["", "   ", null])("clears all explicit M2 fields set to %j", async valu
   expect(query.update).toHaveBeenCalledWith(expect.objectContaining(Object.fromEntries(Object.keys(details).map(key => [key, null]))))
 })
 it("leaves omitted M2 values untouched and never persists unsupported placeholders", async () => {
-  await updateBooking(id, { notes: "Changed note", venue_name: undefined, driver_name: "Unsupported" })
+  const stale = { notes: "Changed note", venue_name: undefined, driver_name: "Unsupported" } as Parameters<typeof updateBooking>[1]
+  await updateBooking(id, stale)
   const payload = query.update.mock.calls[0][0]
   for (const key of [...Object.keys(details), "driver_name"]) expect(payload).not.toHaveProperty(key)
   expect(payload.notes).toBe("Changed note")
+})
+
+it("persists the migration 012 show details normalized: text trimmed, blank as null, counts and times as sent", async () => {
+  expect(await updateBooking(id, {
+    event_type: " Club night ", expected_audience: 1200, capacity: null, doors_open: "23:00", doors_close: "",
+    other_acts: "  ", contact_email_secondary: " second@example.test ", emergency_contacts: " 112 ",
+  })).toEqual({ success: true })
+  expect(query.update).toHaveBeenCalledWith(expect.objectContaining({
+    event_type: "Club night", expected_audience: 1200, capacity: null, doors_open: "23:00", doors_close: null,
+    other_acts: null, contact_email_secondary: "second@example.test", emergency_contacts: "112",
+  }))
+  const payload = query.update.mock.calls[0][0]
+  for (const key of ["billing", "stage", "venue_web", "lineup_open"]) expect(payload).not.toHaveProperty(key)
+})
+it.each([
+  { event_type: "x".repeat(201) }, { other_acts: "x".repeat(2001) }, { venue_web: "x".repeat(501) },
+  { expected_audience: -1 }, { capacity: 1.5 }, { capacity: 10_000_001 }, { doors_open: "25:00" },
+  { contact_email_secondary: "not-an-email" }, { emergency_contacts: "x".repeat(2001) },
+])("rejects invalid show details before backend access: %j", async input => {
+  expect((await updateBooking(id, input)).success).toBe(false)
+  expect(db.from).not.toHaveBeenCalled()
 })
 
 it.each([

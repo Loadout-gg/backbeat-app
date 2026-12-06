@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261123-promoter-portal",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the functional requirements)",
+  "task_reference": "Simone's task brief 2026-12-05; PDR v0.1 2026-11-27 https://claude.ai/artifact/P2DHXpZo63obETd3B8MvsF; BACKLOG F15, F16",
+  "source": {
+    "head": "aab0740a062a3d9edfd4e54ef196aa10a5e822a8",
+    "branch": "staging",
+    "worktree_state": "docs/arch-promoter-portal-r01 from origin/staging aab0740; only this package, docs/BACKLOG.md (F15, F16) and docs/HANDOVER.md (log row) changed."
+  },
+  "prior_private_drafts": {
+    "revisions": "r01-r06 (2026-11-23, outside the repository, never delivered, not attached)",
+    "r06_manifest_sha256": "1bff7b67ecadb0e2f0a9b7bca162f5f2469f5a514ee626602d8609be075428a1"
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 32899,
+      "sha256": "5f73639fb4fb82e325d8be5e13f538c3534facd8ef86ef0f5683d9330a827ef5"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 12926,
+      "sha256": "c2340f49e65f4c51a705b09accbc8f4fdc360f9f33fb09ebf77b58210fbfa099"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Functional requirements are Simone's (r03 point 3) and are not an access grant; external access, storage, uploads, retention and email are reserved for Alberto. No code, migration or SQL was written or run. Migration numbers 013-018 are stated, not reserved. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
