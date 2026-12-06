@@ -134,9 +134,11 @@ it("saves only the edited show details, converted to stored values; driver place
   })
   // The confirmed values are the new baseline: an unchanged second save sends none of them again.
   fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "Main room" } })
-  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  // The button reads "Saving..." until the first save settles.
+  fireEvent.click(await screen.findByRole("button", { name: "Update booking" }))
   await waitFor(() => expect(updateBooking).toHaveBeenCalledTimes(2))
   expect(updateBooking).toHaveBeenLastCalledWith("booking-a", { stage: "Main room" })
+  await screen.findByRole("button", { name: "Update booking" })
   for (const placeholder of ["Driver name", "Driver phone number", "Distance"]) expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
   expect(screen.queryByRole("checkbox", { name: "Same driver Inbound/Outbound" })).toBeNull()
   expect(screen.getByText("Drivers are recorded per travel leg in the Travel tab.")).toBeTruthy()

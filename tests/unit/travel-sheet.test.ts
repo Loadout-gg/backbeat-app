@@ -106,6 +106,14 @@ describe("travel sheet field map", () => {
     expect(rows(sheet, "emergency")).toEqual({ "Emergency contacts": EMPTY })
     expect(rows(sheet, "artistContact")).toEqual({ Artist: "Claude Tester", Phone: "+39 333 0002", "Tour manager": EMPTY, Manager: EMPTY })
     expect(sheet.footer).toBe("Backbeat Agency • 04/12/2026")
+    // Each row is printed once per block (a label/value map above would hide a repeated row).
+    for (const section of [sheet.promoter, sheet.hotel, sheet.club, sheet.performance, sheet.emergency, sheet.artistContact]) {
+      for (const block of section.blocks) {
+        const labels = block.rows.map(row => row.label)
+        expect(new Set(labels).size, `${section.title}: ${labels.join(", ")}`).toBe(labels.length)
+      }
+    }
+    expect(sheet.hotel.blocks[0].rows).toHaveLength(14)
   })
 
   it("uses the linked event title when there is one", () => {
