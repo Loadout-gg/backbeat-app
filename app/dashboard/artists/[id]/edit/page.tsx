@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { X, Plus, ChevronRight, FileText, Upload, Trash2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { getArtist, updateArtist, type SocialLink, type UpdateArtistInput } from "@/lib/actions/artists"
-import { parseSocialLinks, parseDocuments } from "@/lib/artist-validation"
+import { ARTIST_TEAM_CONTACT_FIELDS, parseSocialLinks, parseDocuments, type ArtistTeamContactField } from "@/lib/artist-validation"
 
 const STEPS = [
   { number: 1, label: "General info" },
@@ -62,7 +62,16 @@ type FormData = {
   allergies: string
   special_diet: string
   special_needs: string
-}
+} & Record<ArtistTeamContactField, string>
+
+const TEAM_CONTACT_INPUTS: { field: ArtistTeamContactField; label: string; type?: "email" }[] = [
+  { field: "tour_manager_name", label: "Tour manager name" },
+  { field: "tour_manager_phone", label: "Tour manager phone" },
+  { field: "tour_manager_email", label: "Tour manager email", type: "email" },
+  { field: "manager_name", label: "Manager name" },
+  { field: "manager_phone", label: "Manager phone" },
+  { field: "manager_email", label: "Manager email", type: "email" },
+]
 
 interface EditArtistPageProps {
   params: Promise<{ id: string }>
@@ -73,6 +82,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
   const [artistId, setArtistId] = useState<string | null>(null)
   const [currentStep, setCurrentStep] = useState(1)
   const [formData, setFormData] = useState<FormData | null>(null)
+  const savedTeamContacts = useRef<Record<ArtistTeamContactField, string> | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isFetching, setIsFetching] = useState(true)
   const [socialLinksDirty, setSocialLinksDirty] = useState(false)
@@ -101,6 +111,10 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
         : ""
 
       const socialLinks = parseSocialLinks(artist.social_links)
+      const teamContacts = Object.fromEntries(
+        ARTIST_TEAM_CONTACT_FIELDS.map(field => [field, artist[field] ?? ""]),
+      ) as Record<ArtistTeamContactField, string>
+      savedTeamContacts.current = teamContacts
 
       setFormData({
         stage_name: artist.stage_name || artist.name || "",
@@ -123,6 +137,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
         allergies: artist.allergies || "",
         special_diet: artist.special_diet || "",
         special_needs: artist.special_needs || "",
+        ...teamContacts,
       })
       setCurrencyDirty(false)
       setIsFetching(false)
@@ -211,6 +226,10 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
       allergies: formData.allergies,
       special_diet: formData.special_diet,
       special_needs: formData.special_needs,
+      // Sent only when edited, so a concurrent change to another contact is not overwritten.
+      ...Object.fromEntries(ARTIST_TEAM_CONTACT_FIELDS
+        .filter(field => formData[field].trim() !== (savedTeamContacts.current?.[field] ?? "").trim())
+        .map(field => [field, formData[field]])),
     }
 
     try {
@@ -375,6 +394,26 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                           onChange={(e) => updateField("email", e.target.value)}
                         />
                       </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section>
+                  <h2 className="text-lg font-medium mb-4">Team contacts</h2>
+                  <div className="border rounded-lg p-4 sm:p-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      {TEAM_CONTACT_INPUTS.map(({ field, label, type }) => (
+                        <div key={field}>
+                          <Label htmlFor={field}>{label}</Label>
+                          <Input
+                            id={field}
+                            type={type}
+                            placeholder={label}
+                            value={formData[field]}
+                            onChange={(e) => updateField(field, e.target.value)}
+                          />
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </section>
