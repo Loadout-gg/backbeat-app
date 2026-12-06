@@ -1,6 +1,6 @@
-# Payment receipts, agency side: database (migration 014)
+# Payment receipts, agency side (migration 014 and app slice)
 
-Status: **candidate, database slice only**. Migration 014 and the bucket provisioning file are not applied anywhere; no app code uses them. Alberto approves the exact bytes, the staging target and the order, applies 014, and separately provisions the bucket.
+Status: **candidate**. Migration 014 and the bucket provisioning file are not applied anywhere. The app slice (below) is written and inert: it does nothing until the server flag `PAYMENT_RECEIPTS_ENABLED` is `"true"`. Alberto approves the exact bytes, the staging target and the order, applies 014, and separately provisions the bucket.
 
 Authority: request [ARCH-20261123-promoter-portal r01](https://github.com/Loadout-gg/backbeat-app/pull/56), phase 1, options **D2-A** (private Storage, server-only) and **D3-A** (derived "paid"), approved by Alberto on Telegram on 2026-12-05, point 4 ([record](agents/decisions/GOV-20261205-ALBERTO-TELEGRAM-DECISIONS.md)): start from the agency-side receipts; keep payment date and history; a payment without a valid receipt goes back into what is due, with the recorded date and the missing receipt both explicit. Product rules: Simone, request R1.1–R1.5 and his answers on #56 of 2026-12-05 (void by master and admin only).
 
@@ -70,3 +70,36 @@ Rollback (`rollback.sql`) drops the gate and the hand-over trigger, closes the e
 - `tests/sql/payment-receipts.sql` on a throwaway local cluster: target guards; legacy rows untouched; gate on update and insert; browser session and server role limits; non-member, inactive and cross-workspace actors; reserve, finalize (type, size, wrong actor, twice); member read scope; void (role, reason, kept row, kept paid date); corrections with and without receipts; no delete; bucket provisioning against a stand-in catalog; workspace cascade; rollback. Auth and Storage are stubs: not proof of hosted behaviour.
 - `tests/unit/payment-receipts-migration.test.ts`: static source contracts.
 - **Not verified**: hosted staging; real Storage behaviour (signed upload with the restrictive policy, HEIC content type, `nosniff`); AC2 upload path and the derived totals (no app code yet).
+
+## App slice (`feat/receipts-56-app`, stacked on the database candidate)
+
+**Proposed patch for Alberto's verification** (r03 point 3: reserved security effect). Nothing in it is active until he applies 014, provisions the bucket and sets the flag on the target.
+
+| Variable (server only) | Default | Effect |
+|---|---|---|
+| `PAYMENT_RECEIPTS_ENABLED` | unset = off | Only `"true"` turns receipts on. Off: no read of the receipts table, no upload, download or void, no privileged client; "paid" is the paid date alone, exactly as before |
+| `SUPABASE_SERVICE_ROLE_KEY` | as for scans | Needed by the upload and download path. Missing with the flag on: fixed "unavailable" copy |
+
+Because the flag is off by default, merging the app slice changes nothing by itself. **Activation order: apply 014 → provision the bucket → set the flag → redeploy.** The flag must not be on without 014 (the receipts read would fail and no payment would show as paid); 014 should not be applied long before the flag is on (the old flow cannot mark a payment paid).
+
+### Second use of the server credential (for Alberto)
+
+`lib/supabase/privileged.ts` was "travel-document scans ONLY" (D2 on #36). This slice adds a second factory, `createReceiptsPrivilegedClient`, behind its own flag, imported only by `lib/payment-receipts/receipt-service.ts`. The scan factory, its flag and its single importer are unchanged. `tests/unit/travel-documents-static.test.ts` (ACL-04, BOOK-01) now admits the two receipts modules by exact path and asserts they never reach the scan client, flag, bucket or functions; `tests/unit/payment-receipts-app-static.test.ts` asserts the same boundary for receipts. Basis: request question 2 ("new import-bounded module per feature, flag default off") and D2-A, approved on Telegram 2026-12-05 point 4. If the approval did not extend to this, the slice waits.
+
+### Paths
+
+- **Upload**: the browser checks type and size for early feedback, asks the server to reserve (`backbeat_receipt_reserve`), PUTs the file to the one-time signed upload URL without the member's session, then asks the server to finalize. The server reads the stored bytes itself, observes type (content, never the declared type or name), size and SHA-256, and calls `backbeat_receipt_finalize`. Invalid or absent bytes are never finalized: the reservation stays pending and never counts.
+- **Download**: same-origin POST `/api/payment-receipts/<receipt id>/download`. The row is read with the **session client**, so the 014 read policy (active member) decides; only a `stored` receipt gets a 60-second attachment link named by file type only. **Open for Alberto**: 014 has no download function, so there is no audit row per download (the scans have one). Adding one means new 014 bytes.
+- **Void**: `backbeat_receipt_void` through the session client; the database allows an active master or admin. The control is shown to every member and the server's refusal is displayed, because the app does not project the member role to this page.
+- **Read**: `id, payment_id, original_name, state, mime, size_bytes, stored_at, voided_at, void_reason` of stored and voided receipts. Never the key, the digest or a user id.
+
+### What the member sees (Financial tab, flag on)
+
+- A payment is **Paid** with a paid date and a stored receipt. With a paid date and no stored receipt it shows **Paid date recorded, receipt missing**, counts as outstanding, and Totals shows that amount on its own line.
+- "Mark as paid today" appears once the payment has a stored receipt; before that the row says to attach the receipt first.
+- A new payment has no paid-date field (014 refuses a payment created already paid); a correction keeps it. Correcting a legacy paid payment without a receipt answers "Attach a receipt to the payment before correcting it, or clear the paid date of the correction."
+- If the receipts read fails, no payment is shown as paid and Totals is replaced by an error.
+
+### Tests
+
+`tests/unit/payment-receipt-file.test.ts`, `tests/unit/payment-receipt-service.test.ts`, `tests/unit/payment-receipts-app-static.test.ts`, `tests/component/booking-payment-receipts.test.tsx`. All with mocked Auth, database and Storage. **Not verified**: anything hosted; the signed upload against the real bucket policy; HEIC and WebP content types in Storage; the 014 functions called through PostgREST with the service role.

@@ -61,7 +61,7 @@ describe("booking totals (decision 3)", () => {
   it("without commission: promoter total and artist net are the fee", () => {
     expect(bookingFinanceTotals({ ...base, commission: null })).toEqual({
       currency: "EUR", feeMinor: 100000, commissionMinor: 0, promoterTotalMinor: 100000,
-      paidTotalMinor: 0, outstandingMinor: 100000, artistNetMinor: 100000, ignoredPayments: 0,
+      paidTotalMinor: 0, receiptMissingMinor: 0, outstandingMinor: 100000, artistNetMinor: 100000, ignoredPayments: 0,
     })
   })
   it("on top: the promoter pays fee + commission, the artist keeps the fee", () => {
@@ -101,7 +101,7 @@ describe("booking totals (decision 3)", () => {
       payments: [paid(100000, "JPY"), paid(50000, "JPY", null)],
     })).toEqual({
       currency: "JPY", feeMinor: 333333, commissionMinor: 41667, promoterTotalMinor: 333333,
-      paidTotalMinor: 100000, outstandingMinor: 233333, artistNetMinor: 291666, ignoredPayments: 0,
+      paidTotalMinor: 100000, receiptMissingMinor: 0, outstandingMinor: 233333, artistNetMinor: 291666, ignoredPayments: 0,
     })
   })
   it("never sums a payment in another currency (no FX)", () => {

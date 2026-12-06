@@ -88,8 +88,13 @@ export type BookingFinanceTotals = {
   commissionMinor: number
   /** fee + commission when the commission is on top, otherwise the fee. */
   promoterTotalMinor: number
-  /** Sum of the payments that have a paid date and are not voided or corrected. */
+  /**
+   * Sum of the payments that count as paid and are not voided or corrected: a paid date, and,
+   * when receipts are in force (migration 014, D3-A), at least one stored receipt.
+   */
   paidTotalMinor: number
+  /** Payments with a paid date but no stored receipt: still outstanding. Always 0 without receipts in force. */
+  receiptMissingMinor: number
   /** promoter total − paid total. Negative when more was paid than is due. */
   outstandingMinor: number
   /** fee − commission when the commission is included, otherwise the fee. */
@@ -102,17 +107,28 @@ type TotalsInput = {
   feeMinor: number | null
   currency: BookingFeeCurrency | null
   commission: BookingCommission | null
-  payments: readonly (Pick<BookingPayment, "amount_minor" | "currency" | "paid_on"> & Partial<Pick<BookingPayment, "void_kind">>)[]
+  payments: readonly (Pick<BookingPayment, "amount_minor" | "currency" | "paid_on"> & Partial<Pick<BookingPayment, "void_kind" | "id">>)[]
+  /** Ids of the payments with a stored receipt. Omitted = receipts not in force: the paid date alone counts. */
+  receiptedPaymentIds?: ReadonlySet<string>
+}
+
+/** D3-A: paid = paid date, plus a stored receipt when receipts are in force. */
+export function paymentCountsAsPaid(
+  payment: Pick<BookingPayment, "paid_on"> & Partial<Pick<BookingPayment, "id">>, receiptedPaymentIds?: ReadonlySet<string>,
+): boolean {
+  if (!payment.paid_on) return false
+  return receiptedPaymentIds === undefined || (payment.id !== undefined && receiptedPaymentIds.has(payment.id))
 }
 
 /** Null when the booking has no fee: there is nothing to derive totals from. */
-export function bookingFinanceTotals({ feeMinor, currency, commission, payments }: TotalsInput): BookingFinanceTotals | null {
+export function bookingFinanceTotals({ feeMinor, currency, commission, payments, receiptedPaymentIds }: TotalsInput): BookingFinanceTotals | null {
   if (feeMinor === null || currency === null) return null
   const commissionMinor = commissionAmountMinor(feeMinor, commission)
   // Voided and corrected payments stay in the history but never count.
   const current = payments.filter((payment) => payment.void_kind == null)
   const sameCurrency = current.filter((payment) => payment.currency === currency)
-  const paidTotalMinor = sameCurrency.reduce((sum, payment) => payment.paid_on ? sum + payment.amount_minor : sum, 0)
+  const paidTotalMinor = sameCurrency.reduce((sum, payment) => paymentCountsAsPaid(payment, receiptedPaymentIds) ? sum + payment.amount_minor : sum, 0)
+  const datedTotalMinor = sameCurrency.reduce((sum, payment) => payment.paid_on ? sum + payment.amount_minor : sum, 0)
   const promoterTotalMinor = commission?.mode === "on_top" ? feeMinor + commissionMinor : feeMinor
   return {
     currency,
@@ -120,6 +136,7 @@ export function bookingFinanceTotals({ feeMinor, currency, commission, payments 
     commissionMinor,
     promoterTotalMinor,
     paidTotalMinor,
+    receiptMissingMinor: datedTotalMinor - paidTotalMinor,
     outstandingMinor: promoterTotalMinor - paidTotalMinor,
     artistNetMinor: commission?.mode === "included" ? feeMinor - commissionMinor : feeMinor,
     ignoredPayments: current.length - sameCurrency.length,

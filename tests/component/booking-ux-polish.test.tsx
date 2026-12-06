@@ -20,6 +20,7 @@ vi.mock("@/lib/actions/artists", () => ({ getArtist: mocks.getArtist, getArtists
 vi.mock("@/lib/actions/events", () => ({ listEvents: mocks.listEvents, listPromoters: vi.fn(async () => []) }))
 vi.mock("@/lib/actions/booking-events", () => ({ getBookingEventLink: vi.fn(async () => null), createEventFromBooking: vi.fn() }))
 vi.mock("@/lib/actions/booking-payments", () => ({ getBookingPayments: mocks.getBookingPayments }))
+vi.mock("@/lib/actions/booking-payment-receipts", () => ({ getBookingPaymentReceipts: vi.fn(async () => ({ enabled: false })) }))
 vi.mock("@/lib/actions/booking-travel", () => ({ getBookingTravel: vi.fn(async () => ({ legs: [], stays: [] })) }))
 vi.mock("@/lib/actions/artist-travel-documents", () => ({ getArtistTravelProfile: vi.fn(async () => null) }))
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -183,6 +184,7 @@ it("passes only the selected booking, its payments and exact date counts, rank a
     holdPosition: null,
     today: "2026-11-14",
     payments,
+    receipts: { enabled: false },
     promoters: [],
     linkedEvent: null,
   })
@@ -226,7 +228,7 @@ it("says the same-day check could not run when the artist read failed, without b
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
   expect(draftOwnerId).toBe("server-member")
-  expect(previousProps).toStrictEqual({ booking: editorBooking, sameDayBookingCounts: null, holdPosition: null, today: "2026-11-14", payments: [], promoters: [], linkedEvent: null })
+  expect(previousProps).toStrictEqual({ booking: editorBooking, sameDayBookingCounts: null, holdPosition: null, today: "2026-11-14", payments: [], receipts: { enabled: false }, promoters: [], linkedEvent: null })
   render(page)
   expect(mocks.getBookings).toHaveBeenCalledWith({ artistId, failOnError: true })
   expect(screen.getByText("Other bookings for this date could not be checked.")).toBeTruthy()
@@ -259,7 +261,7 @@ it("keeps date counts after a payment read failure and passes unavailable, not e
   expect(draftOwnerId).toBe("server-member")
   expect(previousProps).toStrictEqual({
     booking: editorBooking, sameDayBookingCounts: { "2026-11-20": 1, "2026-11-21": 2 },
-    holdPosition: null, today: "2026-11-14", payments: null, promoters: [], linkedEvent: null,
+    holdPosition: null, today: "2026-11-14", payments: null, receipts: { enabled: false }, promoters: [], linkedEvent: null,
   })
 })
 
