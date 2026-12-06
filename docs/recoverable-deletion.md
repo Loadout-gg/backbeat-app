@@ -41,6 +41,8 @@ The row stays in its own table with the same id and relations. Retention state i
 
 - **No hard delete for members**: `DELETE` on `promoters`, `bookings`, `events` is revoked from `authenticated`. The missing button is not the control.
 - **`BB031`**: a row in the trash cannot be written by anyone at statement level (including existing SECURITY DEFINER paths such as the booking status transition), and an API role can never write the four retention columns.
+- **Artist cascade**: deleting an artist is refused (`BB031`) while one of its bookings is in the trash, so the 001 cascade cannot remove a trashed booking before its cutoff. Removing the whole workspace still cascades.
+- **Deadline clock**: restore compares the stored cutoff with the database clock read after the row lock, so a restore that waited past the cutoff is refused.
 - **`BB033`**: nothing is attached to, changed under or removed from a row in the trash: promoter on a booking or event, event created from a booking, payment, travel leg, stay.
 - **Races**: move takes the row lock; a link in flight takes a key-share lock on the same row, so either the move sees the link (blocked) or the link sees the trash (refused). Restore and purge take the same row lock and compare the same stored cutoff: exactly one wins.
 - **RLS policies are unchanged.** A row in the trash stays readable by the active members of its workspace (the trash view needs it). Hiding it from operational screens is the app's job, reader by reader (below), not a blanket `trashed_at IS NULL` in RLS, which would break history and detail pages (plan, section 3 point 5).

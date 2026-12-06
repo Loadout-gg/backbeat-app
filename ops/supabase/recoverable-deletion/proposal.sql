@@ -178,6 +178,26 @@ CREATE TRIGGER bookings_trash_guard BEFORE INSERT OR UPDATE ON public.bookings
 CREATE TRIGGER events_trash_guard BEFORE INSERT OR UPDATE ON public.events
   FOR EACH ROW EXECUTE FUNCTION public.backbeat_trash_guard();
 
+-- BB031 also covers the one cascade that could remove a booking in the trash behind the
+-- member's back: deleting its artist (001 bookings_artist_id_fkey ON DELETE CASCADE; members
+-- hold DELETE on artists). The artist delete is refused while one of its bookings is in the
+-- trash. Removing the whole workspace still cascades: by then the workspace row is gone. The
+-- operator purge deletes at depth 1 and is not affected.
+CREATE FUNCTION public.backbeat_trash_keep_booking()
+RETURNS trigger LANGUAGE plpgsql SET search_path = ''
+AS $function$
+BEGIN
+  IF OLD.trashed_at IS NOT NULL AND pg_catalog.pg_trigger_depth() > 1
+     AND EXISTS (SELECT 1 FROM public.workspaces WHERE id = OLD.workspace_id) THEN
+    RAISE EXCEPTION 'RECORD_TRASH_STATE_IS_PROTECTED' USING ERRCODE = 'BB031';
+  END IF;
+  RETURN OLD;
+END
+$function$;
+REVOKE ALL ON FUNCTION public.backbeat_trash_keep_booking() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER bookings_trash_keep BEFORE DELETE ON public.bookings
+  FOR EACH ROW EXECUTE FUNCTION public.backbeat_trash_keep_booking();
+
 -- BB033: nothing is attached to, changed under or removed from a row in the trash. The KEY SHARE
 -- lock on the parent serializes with "move to trash" (FOR UPDATE on the same row): either the
 -- link is seen by the eligibility test, or the parent is already in the trash and the write is
@@ -327,7 +347,9 @@ BEGIN
     RAISE EXCEPTION 'RECORD_NOT_FOUND' USING ERRCODE = 'BB030';
   END IF;
   IF was_trashed IS NULL THEN RETURN 'already_active'; END IF;
-  IF NOT (pg_catalog.now() < cutoff) THEN
+  -- The clock is read after the row lock: a restore that waited past the cutoff, or runs in a
+  -- long transaction, is refused (now() would still be the transaction start).
+  IF NOT (pg_catalog.clock_timestamp() < cutoff) THEN
     RAISE EXCEPTION 'RECORD_RESTORE_WINDOW_CLOSED' USING ERRCODE = 'BB032';
   END IF;
   EXECUTE pg_catalog.format(

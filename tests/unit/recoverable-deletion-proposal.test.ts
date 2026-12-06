@@ -30,6 +30,8 @@ it("STATIC: proposal and rollback need an explicit development or staging target
 
 it("STATIC: thirty periods of 24 hours, one place", () => {
   expect(proposal.match(/INTERVAL '[^']+'/g)).toEqual(["INTERVAL '720 hours'"])
+  // The restore deadline is read from the clock after the row lock, not the transaction start.
+  expect(proposal).toContain("IF NOT (pg_catalog.clock_timestamp() < cutoff) THEN")
 })
 
 it("STATIC: members get move and restore only; purge and helpers stay closed; hard delete is revoked", () => {

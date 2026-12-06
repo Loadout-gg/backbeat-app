@@ -35,6 +35,9 @@ INSERT INTO public.workspace_members (workspace_id, user_id, role, status) VALUE
   (:wa, 'c0000000-0000-4000-8000-000000000001', 'member', 'inactive');
 INSERT INTO public.artists (id, workspace_id, name) VALUES
   ('a0000000-0000-4000-8000-00000000a471', :wa, 'Artist A');
+INSERT INTO public.artists (id, workspace_id, name) VALUES
+  ('a0000000-0000-4000-8000-00000000a472', :wa, 'Artist with a trashed booking'),
+  ('b0000000-0000-4000-8000-00000000b471', :wb, 'Artist B');
 INSERT INTO public.promoters (id, workspace_id, name) VALUES
   ('a0000000-0000-4000-8000-0000000900f1', :wa, 'Free promoter'),
   ('a0000000-0000-4000-8000-0000000900f2', :wa, 'Promoter with booking'),
@@ -49,12 +52,16 @@ INSERT INTO public.bookings (id, workspace_id, artist_id, date, start_time, prom
   ('a0000000-0000-4000-8000-0000000b0004', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-05-04', '21:00', NULL),
   ('a0000000-0000-4000-8000-0000000b0005', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-05-05', '21:00', NULL),
   ('a0000000-0000-4000-8000-0000000b0006', :wa, 'a0000000-0000-4000-8000-00000000a471', '2030-05-06', '21:00', 'a0000000-0000-4000-8000-0000000900f2');
+INSERT INTO public.bookings (id, workspace_id, artist_id, date, start_time) VALUES
+  ('a0000000-0000-4000-8000-0000000b0007', :wa, 'a0000000-0000-4000-8000-00000000a472', '2030-05-07', '21:00'),
+  ('b0000000-0000-4000-8000-0000000b00b1', :wb, 'b0000000-0000-4000-8000-00000000b471', '2030-05-01', '21:00');
 UPDATE public.bookings SET status = 'confirmed' WHERE id IN ('a0000000-0000-4000-8000-0000000b0002', 'a0000000-0000-4000-8000-0000000b0003');
 UPDATE public.bookings SET status = 'completed' WHERE id = 'a0000000-0000-4000-8000-0000000b0002';
 INSERT INTO public.events (id, workspace_id, title, date, status, booking_id, promoter_id) VALUES
   ('a0000000-0000-4000-8000-0000000e0001', :wa, 'Standalone', '2030-06-01', 'in_progress', NULL, NULL),
   ('a0000000-0000-4000-8000-0000000e0002', :wa, 'From booking', '2030-05-03', 'confirmed', 'a0000000-0000-4000-8000-0000000b0003', NULL),
-  ('a0000000-0000-4000-8000-0000000e0003', :wa, 'With promoter', '2030-06-03', 'in_progress', NULL, 'a0000000-0000-4000-8000-0000000900f3');
+  ('a0000000-0000-4000-8000-0000000e0003', :wa, 'With promoter', '2030-06-03', 'in_progress', NULL, 'a0000000-0000-4000-8000-0000000900f3'),
+  ('a0000000-0000-4000-8000-0000000e0004', :wa, 'Deadline', '2030-06-04', 'in_progress', NULL, NULL);
 UPDATE public.bookings SET fee_amount_minor = 100000, fee_currency = 'EUR'
   WHERE id IN ('a0000000-0000-4000-8000-0000000b0001', 'a0000000-0000-4000-8000-0000000b0004');
 INSERT INTO public.booking_payments (workspace_id, booking_id, kind, amount_minor, currency) VALUES
@@ -177,6 +184,17 @@ SELECT bb_test.eq('P8 no stay of a trashed booking is edited or removed',
 SELECT bb_test.eq('P9 no event is created from a trashed booking',
   bb_test.apply($$INSERT INTO public.events (workspace_id, title, date, status, booking_id) VALUES ('a0000000-0000-4000-8000-0000000000aa', 'x', '2030-05-01', 'confirmed', 'a0000000-0000-4000-8000-0000000b0001')$$), 'BB033');
 
+-- K: cascades. Deleting an artist never removes a booking that is in the trash; removing the
+-- whole workspace still does.
+SELECT bb_test.eq('K1 booking of a second artist moves to the trash', bb_test.call_as(:ua, $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'booking', 'a0000000-0000-4000-8000-0000000b0007')$$), 'trashed');
+SELECT bb_test.eq('K2 member cannot delete the artist of a trashed booking', bb_test.run_as(:ua, $$DELETE FROM public.artists WHERE id = 'a0000000-0000-4000-8000-00000000a472'$$), 'BB031');
+SELECT bb_test.eq('K3 artist and trashed booking are both still there',
+  (SELECT count(*)::text FROM public.artists WHERE id = 'a0000000-0000-4000-8000-00000000a472') ||
+  (SELECT count(*)::text FROM public.bookings WHERE id = 'a0000000-0000-4000-8000-0000000b0007'), '11');
+SELECT bb_test.eq('K4 booking in workspace B moves to the trash', bb_test.call_as(:ub, $$public.backbeat_trash_move('b0000000-0000-4000-8000-0000000000bb', 'booking', 'b0000000-0000-4000-8000-0000000b00b1')$$), 'trashed');
+SELECT bb_test.eq('K5 removing the whole workspace still cascades', bb_test.apply($$DELETE FROM public.workspaces WHERE id = 'b0000000-0000-4000-8000-0000000000bb'$$), 'OK');
+SELECT bb_test.eq('K6 its trashed booking went with it', (SELECT count(*)::text FROM public.bookings WHERE workspace_id = 'b0000000-0000-4000-8000-0000000000bb'), '0');
+
 -- R: restore.
 SELECT bb_test.eq('R1 other workspace cannot restore', bb_test.call_as(:ub, $$public.backbeat_trash_restore('a0000000-0000-4000-8000-0000000000aa', 'promoter', 'a0000000-0000-4000-8000-0000000900f1')$$), 'BB030');
 SELECT bb_test.eq('R2 member restores the same promoter', bb_test.call_as(:ua, $$public.backbeat_trash_restore('a0000000-0000-4000-8000-0000000000aa', 'promoter', 'a0000000-0000-4000-8000-0000000900f1')$$), 'restored');
@@ -207,10 +225,26 @@ SELECT bb_test.eq('C5 purged rows are gone, a booking takes its own stays with i
   (SELECT count(*)::text FROM public.events WHERE id = 'a0000000-0000-4000-8000-0000000e0001') ||
   (SELECT count(*)::text FROM public.bookings WHERE id = 'a0000000-0000-4000-8000-0000000b0005') ||
   (SELECT count(*)::text FROM public.booking_stays WHERE booking_id = 'a0000000-0000-4000-8000-0000000b0005'), '0000');
-SELECT bb_test.eq('C6 operational rows are untouched by the purge', (SELECT count(*)::text FROM public.bookings), '5');
+SELECT bb_test.eq('C6 the other bookings are untouched by the purge', (SELECT count(*)::text FROM public.bookings), '6');
 SELECT bb_test.eq('C7 the log keeps the purge, without an actor', (SELECT count(*)::text FROM public.recoverable_deletion_log WHERE action = 'purged' AND actor_id IS NULL), '3');
 SELECT bb_test.eq('C8 a second purge finds nothing', (SELECT sum(purged)::text FROM public.backbeat_trash_purge(10)), '0');
 SELECT bb_test.eq('C9 purge limit is validated', bb_test.apply($$SELECT * FROM public.backbeat_trash_purge(0)$$), 'P0001');
+
+-- The restore deadline is read from the clock after the row lock, not from the transaction start.
+SELECT bb_test.call_as(:ua, $$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'event', 'a0000000-0000-4000-8000-0000000e0004')$$);
+DO $$
+DECLARE outcome text;
+BEGIN
+  SET LOCAL session_replication_role = replica;
+  UPDATE public.events SET restore_until = pg_catalog.now() + interval '1 second' WHERE id = 'a0000000-0000-4000-8000-0000000e0004';
+  SET LOCAL session_replication_role = origin;
+  PERFORM pg_catalog.pg_sleep(1.3);
+  outcome := bb_test.call_as('a0000000-0000-4000-8000-000000000001', $x$public.backbeat_trash_restore('a0000000-0000-4000-8000-0000000000aa', 'event', 'a0000000-0000-4000-8000-0000000e0004')$x$);
+  PERFORM bb_test.eq('C10 a restore that reaches the row after the cutoff is refused even in an older transaction', outcome, 'BB032');
+END
+$$;
+
+SELECT bb_test.eq('C11 the purge then removes that expired event', (SELECT string_agg(kind || ':' || purged, ',' ORDER BY kind) FROM public.backbeat_trash_purge(10)), 'booking:0,event:1,promoter:0');
 
 -- T: two sessions. A link in flight and a move to trash never both win.
 CREATE EXTENSION IF NOT EXISTS dblink SCHEMA bb_test;
