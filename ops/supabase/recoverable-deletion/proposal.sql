@@ -295,7 +295,7 @@ DECLARE
   was_trashed timestamptz;
   generation bigint;
   blocker text;
-  moved timestamptz := pg_catalog.now();
+  moved timestamptz;
   cutoff timestamptz;
 BEGIN
   IF p_kind IS NULL OR p_kind NOT IN ('promoter', 'booking', 'event')
@@ -312,6 +312,9 @@ BEGIN
   IF was_trashed IS NOT NULL THEN RETURN 'already_trashed'; END IF;
   blocker := public.backbeat_trash_blocker(p_kind, p_workspace_id, p_id);
   IF blocker IS NOT NULL THEN RETURN blocker; END IF;
+  -- Read after the row lock and the eligibility test: a move that waited, or runs in a long
+  -- transaction, still gets its full window (now() would be the transaction start).
+  moved := pg_catalog.clock_timestamp();
   cutoff := public.backbeat_trash_cutoff(moved);
   EXECUTE pg_catalog.format(
     'UPDATE public.%I SET trashed_at = $1, trashed_by = $2, restore_until = $3,

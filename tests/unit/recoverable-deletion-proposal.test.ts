@@ -32,6 +32,9 @@ it("STATIC: thirty periods of 24 hours, one place", () => {
   expect(proposal.match(/INTERVAL '[^']+'/g)).toEqual(["INTERVAL '720 hours'"])
   // The restore deadline is read from the clock after the row lock, not the transaction start.
   expect(proposal).toContain("IF NOT (pg_catalog.clock_timestamp() < cutoff) THEN")
+  // And the window starts at the real move instant, read after the lock and the eligibility test.
+  expect(proposal).toContain("moved := pg_catalog.clock_timestamp();\n  cutoff := public.backbeat_trash_cutoff(moved);")
+  expect(proposal).not.toContain("moved timestamptz := pg_catalog.now()")
 })
 
 it("STATIC: members get move and restore only; purge and helpers stay closed; hard delete is revoked", () => {

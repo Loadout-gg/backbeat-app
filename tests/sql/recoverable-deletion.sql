@@ -61,7 +61,8 @@ INSERT INTO public.events (id, workspace_id, title, date, status, booking_id, pr
   ('a0000000-0000-4000-8000-0000000e0001', :wa, 'Standalone', '2030-06-01', 'in_progress', NULL, NULL),
   ('a0000000-0000-4000-8000-0000000e0002', :wa, 'From booking', '2030-05-03', 'confirmed', 'a0000000-0000-4000-8000-0000000b0003', NULL),
   ('a0000000-0000-4000-8000-0000000e0003', :wa, 'With promoter', '2030-06-03', 'in_progress', NULL, 'a0000000-0000-4000-8000-0000000900f3'),
-  ('a0000000-0000-4000-8000-0000000e0004', :wa, 'Deadline', '2030-06-04', 'in_progress', NULL, NULL);
+  ('a0000000-0000-4000-8000-0000000e0004', :wa, 'Deadline', '2030-06-04', 'in_progress', NULL, NULL),
+  ('a0000000-0000-4000-8000-0000000e0005', :wa, 'Late move', '2030-06-05', 'in_progress', NULL, NULL);
 UPDATE public.bookings SET fee_amount_minor = 100000, fee_currency = 'EUR'
   WHERE id IN ('a0000000-0000-4000-8000-0000000b0001', 'a0000000-0000-4000-8000-0000000b0004');
 INSERT INTO public.booking_payments (workspace_id, booking_id, kind, amount_minor, currency) VALUES
@@ -167,6 +168,17 @@ SELECT bb_test.eq('M10 other workspace reads neither the row nor the log',
   bb_test.call_as(:ub, $$(SELECT count(*) FROM public.promoters)$$) || '/' || bb_test.call_as(:ub, $$(SELECT count(*) FROM public.recoverable_deletion_log)$$), '0/0');
 SELECT bb_test.eq('M11 member reads the log of its workspace', bb_test.call_as(:ua, $$(SELECT count(*) FROM public.recoverable_deletion_log WHERE action = 'trashed')$$), '4');
 SELECT bb_test.eq('M12 member cannot write the log', bb_test.run_as(:ua, $$DELETE FROM public.recoverable_deletion_log$$), '42501');
+
+DO $$
+DECLARE started timestamptz := pg_catalog.now(); outcome text; window_start timestamptz;
+BEGIN
+  PERFORM pg_catalog.pg_sleep(1.2);
+  outcome := bb_test.call_as('a0000000-0000-4000-8000-000000000001', $x$public.backbeat_trash_move('a0000000-0000-4000-8000-0000000000aa', 'event', 'a0000000-0000-4000-8000-0000000e0005')$x$);
+  SELECT trashed_at INTO window_start FROM public.events WHERE id = 'a0000000-0000-4000-8000-0000000e0005';
+  PERFORM bb_test.eq('M13 the window starts at the real move instant, not at the transaction start',
+    outcome || ':' || (window_start >= started + interval '1 second')::text, 'trashed:true');
+END
+$$;
 
 -- P: a row in the trash is protected.
 SELECT bb_test.eq('P1 member cannot edit a promoter in the trash', bb_test.run_as(:ua, $$UPDATE public.promoters SET name = 'x' WHERE id = 'a0000000-0000-4000-8000-0000000900f1'$$), 'BB031');
