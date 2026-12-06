@@ -32,7 +32,7 @@ function builder(name: string) {
     return Promise.resolve(pending.shift())
   }
   const query: Record<string, ReturnType<typeof vi.fn>> = {}
-  for (const method of ["select", "insert", "update", "delete", "eq", "is", "order"]) query[method] = vi.fn(() => query)
+  for (const method of ["select", "insert", "update", "delete", "eq", "neq", "is", "order"]) query[method] = vi.fn(() => query)
   for (const method of ["maybeSingle", "single", "range"]) query[method] = vi.fn(next)
   Object.assign(query, { then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => next().then(resolve, reject) })
   return query
