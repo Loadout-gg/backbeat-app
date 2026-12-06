@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { readCompleteCollection } from "@/lib/read-complete-collection";
 import { getCurrentWorkspaceId } from "./workspace";
 import { bookingIdSchema } from "@/lib/booking-validation";
+import { RECEIPT_REQUIRED_MESSAGE } from "@/lib/payment-receipt-file";
 import {
   PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CORRECT_INSTEAD_MESSAGE, PAYMENT_CURRENCY_MESSAGE, PAYMENT_HISTORY_RESERVED_MESSAGE,
   PAYMENT_NEEDS_FEE_MESSAGE, createPaymentSchema, updatePaymentSchema, voidPaymentReasonSchema,
@@ -20,6 +21,7 @@ const BOOKING_NOT_FOUND = "Booking not found";
 const PAYMENT_NOT_FOUND = "Payment not found";
 const INVALID_PAYMENT_ID = "Invalid payment ID";
 const SAVE_FAILED = "Unable to save the payment. Please try again.";
+const RECEIPT_BEFORE_CORRECTION_MESSAGE = "Attach a receipt to the payment before correcting it, or clear the paid date of the correction.";
 const RETRY_UNCONFIRMED = "Unable to confirm this payment. Check the booking before starting another payment.";
 
 type Result = { success: boolean; error?: string };
@@ -126,6 +128,8 @@ export async function createBookingPayment(bookingId: string, input: CreatePayme
   if (error) {
     console.error("Error creating booking payment:", error);
     if (error.code === "BB004") return { success: false, error: PAYMENT_CURRENCY_MESSAGE };
+    // 014 gate: a payment is created paid only as the correction of a payment with a stored receipt.
+    if (error.code === "BB050") return { success: false, error: replacesPaymentId !== undefined ? RECEIPT_BEFORE_CORRECTION_MESSAGE : RECEIPT_REQUIRED_MESSAGE };
     if (error.code === "23503") return { success: false, error: replacesPaymentId !== undefined ? PAYMENT_NOT_FOUND : BOOKING_NOT_FOUND };
     if (error.code === "BB007") return { success: false, error: PAYMENT_ALREADY_CLOSED_MESSAGE };
     return { success: false, error: SAVE_FAILED };
@@ -165,6 +169,7 @@ export async function updateBookingPayment(paymentId: string, patch: UpdatePayme
   if (error) {
     console.error("Error updating booking payment:", error);
     return { success: false, error: error.code === "BB006" ? PAYMENT_HISTORY_RESERVED_MESSAGE
+      : error.code === "BB050" ? RECEIPT_REQUIRED_MESSAGE
       : error.code === "BB004" ? PAYMENT_CURRENCY_MESSAGE : SAVE_FAILED };
   }
   if (!changed) return { success: false, error: PAYMENT_NOT_FOUND };
