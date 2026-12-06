@@ -17,14 +17,19 @@ interface EventBookingPageProps {
   params: Promise<{ id: string }>;
 }
 
-/** A failed optional read becomes null, rendered as an explicit unavailable state. */
-async function readOrNull<T>(read: () => Promise<T>): Promise<T | null> {
+/** A failed optional read becomes `fallback`, rendered as an explicit unavailable state. */
+async function readOr<T, F>(read: () => Promise<T>, fallback: F): Promise<T | F> {
   try {
     return await read();
   } catch (error) {
     unstable_rethrow(error);
-    return null;
+    return fallback;
   }
+}
+
+/** A failed optional read becomes null, rendered as an explicit unavailable state. */
+function readOrNull<T>(read: () => Promise<T>): Promise<T | null> {
+  return readOr(read, null);
 }
 
 export default async function EventBookingPage({ params }: EventBookingPageProps) {
@@ -35,11 +40,33 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
     notFound();
   }
 
+  // Every read below depends only on the saved booking, so they run together: the page waits
+  // for the slowest read, not for their sum. Each read keeps its own failure state.
+  const [artistBookings, promoters, linkedEvent, payments, draftOwnerId, travel, travelProfile] =
+    await Promise.all([
+      readOrNull(() => getBookings({ artistId: booking.artist_id, failOnError: true })),
+      // Promoter options and the linked event: a failed read is shown as such in its own
+      // control, never as "no promoters" or "no event".
+      readOrNull<PromoterOption[]>(() => listPromoters()),
+      readOr<BookingEventLink | null, "unavailable">(() => getBookingEventLink(booking.id), "unavailable"),
+      // A failed payments read is reported in the Financial tab, never shown as "no payments".
+      readOrNull<BookingPayment[]>(() => getBookingPayments(booking.id)),
+      // Only the verified request user can own a browser payment draft. A failed lookup
+      // leaves recovery off; it never supplies ownership from the browser or booking row.
+      readOrNull(async () => {
+        const supabase = await createClient();
+        const { data: { user }, error } = await supabase.auth.getUser();
+        return !error && user ? user.id : null;
+      }),
+      // Sensitive travel reads: a failed read renders "could not be loaded", never an empty list.
+      readOrNull(() => getBookingTravel(booking.id)),
+      readOrNull(() => getArtistTravelProfile(booking.artist_id)),
+    ]);
+
   // Keep other booking records server-side; counts let the notice follow draft date changes.
   let sameDayBookingCounts: Record<string, number> | null = null;
   let holdPosition: ReturnType<typeof holdRank> = null;
-  try {
-    const artistBookings = await getBookings({ artistId: booking.artist_id, failOnError: true });
+  if (artistBookings) {
     const counts = new Map<string, number>();
     for (const other of artistBookings) {
       if (
@@ -53,49 +80,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
     sameDayBookingCounts = Object.fromEntries(counts);
     // Rank follows the saved booking's artist, date and status, not the draft date.
     holdPosition = holdRank(artistBookings, booking);
-  } catch (error) {
-    unstable_rethrow(error);
   }
-
-  // Promoter options and the linked event: a failed read is shown as such in its own
-  // control, never as "no promoters" or "no event".
-  let promoters: PromoterOption[] | null = null;
-  try {
-    promoters = await listPromoters();
-  } catch (error) {
-    unstable_rethrow(error);
-  }
-  let linkedEvent: BookingEventLink | null | "unavailable" = "unavailable";
-  try {
-    linkedEvent = await getBookingEventLink(booking.id);
-  } catch (error) {
-    unstable_rethrow(error);
-  }
-
-  // A failed payments read is reported in the Financial tab, never shown as "no payments".
-  let payments: BookingPayment[] | null = null;
-  try {
-    payments = await getBookingPayments(booking.id);
-  } catch (error) {
-    unstable_rethrow(error);
-  }
-
-  // Only the verified request user can own a browser payment draft. A failed lookup
-  // leaves recovery off; it never supplies ownership from the browser or booking row.
-  let draftOwnerId: string | null = null;
-  try {
-    const supabase = await createClient();
-    const { data: { user }, error } = await supabase.auth.getUser();
-    if (!error && user) draftOwnerId = user.id;
-  } catch (error) {
-    unstable_rethrow(error);
-  }
-
-  // Sensitive travel reads: a failed read renders "could not be loaded", never an empty list.
-  const [travel, travelProfile] = await Promise.all([
-    readOrNull(() => getBookingTravel(booking.id)),
-    readOrNull(() => getArtistTravelProfile(booking.artist_id)),
-  ]);
   const artistName = booking.artist.stage_name || booking.artist.name || "Unknown";
 
   return (
