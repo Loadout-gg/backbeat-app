@@ -53,6 +53,13 @@ it("STATIC: a client can set neither the number nor a snapshot nor an instant on
   ])
 })
 
+it("STATIC: the rollback revokes every column grant that 013 gave", () => {
+  const columnGrants = (sql: string, verb: string) => [...code(sql).matchAll(new RegExp(`${verb} (INSERT|UPDATE) \\(([^)]*)\\)\\s+ON public\\.(\\w+)`, "g"))]
+    .map(match => `${match[3]}:${match[1]}:${match[2].replace(/\s+/g, " ")}`).sort()
+  expect(columnGrants(migration, "GRANT")).toHaveLength(8)
+  expect(columnGrants(rollback, "REVOKE")).toEqual(columnGrants(migration, "GRANT"))
+})
+
 it("STATIC: deal conditions use the 009 vocabulary and bank currencies are EUR, USD, GBP", () => {
   expect(migration.match(/IN \('promoter', 'artist', 'not_needed'\)/g)).toHaveLength(2)
   expect(migration).toContain("CHECK (currency IN ('EUR', 'USD', 'GBP'))")

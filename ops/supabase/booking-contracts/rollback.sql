@@ -40,6 +40,23 @@ $guard$;
 REVOKE ALL ON TABLE public.workspace_legal_profiles, public.artist_bank_accounts,
   public.artist_bank_account_changes, public.contract_templates, public.contract_counters,
   public.contracts FROM PUBLIC, anon, authenticated;
+-- A table-level REVOKE leaves column-level grants in place: name them, exactly as 013 granted them.
+REVOKE INSERT (workspace_id, legal_name, trading_name, address, vat_id, signatory_name, signatory_role,
+  contact_email, governing_law, court_seat, contract_prefix, bank_holder, bank_name, bank_address,
+  bank_iban, bank_account_number, bank_routing_code, bank_bic) ON public.workspace_legal_profiles FROM authenticated;
+REVOKE UPDATE (legal_name, trading_name, address, vat_id, signatory_name, signatory_role,
+  contact_email, governing_law, court_seat, contract_prefix, bank_holder, bank_name, bank_address,
+  bank_iban, bank_account_number, bank_routing_code, bank_bic) ON public.workspace_legal_profiles FROM authenticated;
+REVOKE INSERT (id, workspace_id, artist_id, label, currency, holder, bank_name, bank_address, iban,
+  account_number, routing_code, bic, notes) ON public.artist_bank_accounts FROM authenticated;
+REVOKE UPDATE (label, currency, holder, bank_name, bank_address, iban, account_number, routing_code,
+  bic, notes, archived_at) ON public.artist_bank_accounts FROM authenticated;
+REVOKE INSERT (workspace_id, template_version, parameters) ON public.contract_templates FROM authenticated;
+REVOKE UPDATE (template_version, parameters) ON public.contract_templates FROM authenticated;
+REVOKE INSERT (id, workspace_id, booking_id, template_version, terms, parameter_overrides, bank_account_id)
+  ON public.contracts FROM authenticated;
+REVOKE UPDATE (status, template_version, terms, parameter_overrides, bank_account_id)
+  ON public.contracts FROM authenticated;
 REVOKE ALL ON FUNCTION public.backbeat_contract_admin(uuid) FROM PUBLIC, anon, authenticated;
 
 NOTIFY pgrst, 'reload schema';

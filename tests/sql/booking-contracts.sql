@@ -187,6 +187,11 @@ SELECT bb_test.eq('AC3 its number is new: a cancelled number is never reused', (
 SELECT bb_test.eq('AC3 nobody deletes a contract', bb_test.run_as(:master, $$DELETE FROM public.contracts$$), '42501');
 SELECT bb_test.eq('AC3 a draft can be cancelled directly', bb_test.run_as(:member, $$UPDATE public.contracts SET status = 'cancelled' WHERE id = 'a0000000-0000-4000-8000-0000000c0002'$$), 'OK:1');
 
+-- The sequence keeps every digit past 999 (three digits is a minimum width).
+UPDATE public.contract_counters SET last_seq = 999 WHERE workspace_id = :wa;
+SELECT bb_test.eq('C13 the 1000th contract of the year is created', bb_test.run_as(:member, $$INSERT INTO public.contracts (id, workspace_id, booking_id, template_version) VALUES ('a0000000-0000-4000-8000-0000000c0004', 'a0000000-0000-4000-8000-0000000000aa', 'a0000000-0000-4000-8000-0000000b0002', 'v1')$$), 'OK:1');
+SELECT bb_test.eq('C14 and its number keeps four digits', (SELECT right(number, 5) FROM public.contracts WHERE id = 'a0000000-0000-4000-8000-0000000c0004'), '-1000');
+
 -- AC8: delete blocks; deal conditions.
 SELECT bb_test.eq('AC8 a booking with a contract cannot be deleted', bb_test.run_as(:member, $$DELETE FROM public.bookings WHERE id = 'a0000000-0000-4000-8000-0000000b0001'$$), '23503');
 SELECT bb_test.eq('AC8 an artist with bank accounts cannot be deleted', bb_test.run_as(:member, $$DELETE FROM public.artists WHERE id = 'a0000000-0000-4000-8000-00000000a472'$$), '23503');
@@ -205,5 +210,13 @@ SELECT bb_test.eq('W2 nothing of that workspace is left',
 INSERT INTO public.workspace_legal_profiles (workspace_id, legal_name, contract_prefix) VALUES (:wb, 'B Ltd', 'BB');
 \ir ../../ops/supabase/booking-contracts/rollback.sql
 SELECT bb_test.eq('R1 after rollback members read nothing', bb_test.call_as(:other, $$(SELECT count(*) FROM public.workspace_legal_profiles)$$), '42501');
+SELECT bb_test.eq('R1b after rollback a member can create no contract', bb_test.run_as(:other, $$INSERT INTO public.contracts (workspace_id, booking_id, template_version) VALUES ('b0000000-0000-4000-8000-0000000000bb', 'b0000000-0000-4000-8000-0000000b00b1', 'v1')$$), '42501');
+SELECT bb_test.eq('R1c nor write the legal profile', bb_test.run_as(:other, $$UPDATE public.workspace_legal_profiles SET legal_name = 'x'$$), '42501');
+SELECT bb_test.eq('R1d nor add a bank account', bb_test.run_as(:other, $$INSERT INTO public.artist_bank_accounts (workspace_id, artist_id, currency, holder, iban) VALUES ('b0000000-0000-4000-8000-0000000000bb', 'b0000000-0000-4000-8000-00000000b471', 'EUR', 'x', 'XX')$$), '42501');
+SELECT bb_test.eq('R1e no member privilege of any kind is left on the six tables',
+  ((SELECT count(*) FROM information_schema.column_privileges WHERE grantee = 'authenticated' AND table_schema = 'public'
+      AND table_name IN ('workspace_legal_profiles', 'artist_bank_accounts', 'artist_bank_account_changes', 'contract_templates', 'contract_counters', 'contracts'))
+   + (SELECT count(*) FROM information_schema.table_privileges WHERE grantee = 'authenticated' AND table_schema = 'public'
+      AND table_name IN ('workspace_legal_profiles', 'artist_bank_accounts', 'artist_bank_account_changes', 'contract_templates', 'contract_counters', 'contracts')))::text, '0');
 SELECT bb_test.eq('R2 after rollback the data is still there', (SELECT count(*)::text FROM public.workspace_legal_profiles), '1');
 \echo BOOKING_CONTRACTS_SQL_PASS

@@ -415,7 +415,9 @@ BEGIN
     NEW.status := 'draft';
     NEW.number_year := issue_year;
     NEW.number_seq := next_seq;
-    NEW.number := prefix || '-' || issue_year::text || '-' || pg_catalog.lpad(next_seq::text, 3, '0');
+    -- Three digits is the minimum width: lpad would cut 1000 down to 100.
+    NEW.number := prefix || '-' || issue_year::text || '-'
+      || pg_catalog.lpad(next_seq::text, GREATEST(3, pg_catalog.char_length(next_seq::text)), '0');
     NEW.created_by := auth.uid();
     NEW.created_at := pg_catalog.now();
     NEW.updated_at := NEW.created_at;
