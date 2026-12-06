@@ -11,7 +11,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 suites=${*:-booking-lifecycle booking-finance booking-payment-history}
 for suite in $suites; do
   case $suite in
-    booking-lifecycle|booking-finance|booking-payment-history|booking-travel|travel-documents|booking-show-details) ;;
+    booking-lifecycle|booking-finance|booking-payment-history|booking-travel|travel-documents|booking-show-details|booking-contracts) ;;
     *) echo "unknown suite: $suite" >&2; exit 2 ;;
   esac
 done
