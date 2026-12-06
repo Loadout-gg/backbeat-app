@@ -4,7 +4,7 @@ import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 import { getCurrentWorkspaceId } from "./workspace"
 import { getBookingTravelSheet } from "./booking-travel"
-import { TRAVEL_SHEET_LOAD_FAILED, type TravelSheetSource } from "@/lib/travel-sheet"
+import { SHEET_BOOKING_DETAILS, TRAVEL_SHEET_LOAD_FAILED, type TravelSheetSource } from "@/lib/travel-sheet"
 
 // Printable travel sheet (F22 slice 1, decision BOOKING-P4-TRAVEL-SHEET). Same audience as the
 // booking detail: the session user's selected workspace with an active membership. Every read
@@ -12,8 +12,9 @@ import { TRAVEL_SHEET_LOAD_FAILED, type TravelSheetSource } from "@/lib/travel-s
 // needs, travel documents or date of birth. A failed read rejects with fixed copy: the sheet
 // is never printed with silently missing sections.
 
-const BOOKING_COLUMNS = "id,artist_id,promoter_id,date,start_time,duration_minutes,status,venue_name,venue_address,contact_name_main,contact_phone_main"
-const ARTIST_COLUMNS = "id,stage_name,name,surname,phone,dj_equipment,sound_system"
+// Literal on purpose: tests/unit/bookings-read-projection.test.ts pins this read to its exact columns.
+const BOOKING_COLUMNS = "id,artist_id,promoter_id,date,start_time,duration_minutes,status,venue_name,venue_address,contact_name_main,contact_phone_main,contact_name_secondary,contact_phone_secondary,lineup_open,other_acts,lineup_close,billing,venue_web,doors_open,doors_close,capacity,stage,visuals,hospitality,distance_airport_hotel,distance_hotel_club,emergency_contacts"
+const ARTIST_COLUMNS = "id,stage_name,name,surname,phone,dj_equipment,sound_system,tour_manager_name,tour_manager_phone,manager_name,manager_phone"
 const PROMOTER_COLUMNS = "id,name,phone"
 const EVENT_COLUMNS = "id,title"
 const WORKSPACE_COLUMNS = "id,name"
@@ -78,10 +79,13 @@ export async function getTravelSheetSource(bookingId: string): Promise<TravelShe
         venue_address: booking.venue_address,
         contact_name_main: booking.contact_name_main,
         contact_phone_main: booking.contact_phone_main,
+        ...Object.fromEntries(SHEET_BOOKING_DETAILS.map(key => [key, booking[key]])) as Pick<BookingRow, (typeof SHEET_BOOKING_DETAILS)[number]>,
       },
       artist: artist ? {
         stage_name: artist.stage_name, name: artist.name, surname: artist.surname, phone: artist.phone,
         dj_equipment: artist.dj_equipment, sound_system: artist.sound_system,
+        tour_manager_name: artist.tour_manager_name, tour_manager_phone: artist.tour_manager_phone,
+        manager_name: artist.manager_name, manager_phone: artist.manager_phone,
       } : null,
       promoter: promoter ? { name: promoter.name, phone: promoter.phone } : null,
       eventTitle: event?.title ?? null,

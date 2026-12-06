@@ -182,9 +182,13 @@ it("BOOK-01 no booking, event, promoter, email or export path reads, attaches or
   expect(controls.match(/travel-documents\/files/g)).toHaveLength(1)
   expect(controls).toContain('onClick={download}')
   // Only #36's logistics exist: the withdrawn ARCH-20261125 path is not in the tree.
+  // 012 is the show-details migration (F6 + travel-sheet A1), which touches no travel-document object.
+  // 013 is booking contracts (ARCH-20261123-contracts-email r01), which touches no travel object.
   // 014 is payment receipts (ARCH-20261123-promoter-portal r01, phase 1): no travel object.
-  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["014_payment_receipts.sql"])
+  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["012_booking_show_details.sql", "013_booking_contracts.sql", "014_payment_receipts.sql"])
   expect(read("migrations/014_payment_receipts.sql")).not.toMatch(/travel_document|date_of_birth|artist_travel/i)
+  expect(read("migrations/013_booking_contracts.sql")).not.toMatch(/travel_document|date_of_birth|scan/i)
+  expect(read("migrations/012_booking_show_details.sql")).not.toMatch(/travel_document|date_of_birth|scan/i)
 })
 
 it("URL-01 / FILE-01 fixed parameters live in one place and match the database and the bucket", () => {
