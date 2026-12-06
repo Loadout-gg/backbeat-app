@@ -28,6 +28,9 @@ export function ArtistBankAccountsSection({ artistId, state }: { artistId: strin
   /** "new", an account id, or null when no form is open. */
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState<BankAccountDraft>(() => bankAccountDraft(null))
+  // Version of the account the draft was filled from. Kept for the whole edit: a page refresh
+  // that brings a newer account must not make this stale draft look current.
+  const [draftVersion, setDraftVersion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
@@ -49,6 +52,7 @@ export function ArtistBankAccountsSection({ artistId, state }: { artistId: strin
   const open = (account: ArtistBankAccount | null) => {
     if (inFlight.current) return
     setDraft(bankAccountDraft(account))
+    setDraftVersion(account?.updated_at ?? null)
     setError(null)
     setNotice("")
     setEditing(account?.id ?? "new")
@@ -85,9 +89,9 @@ export function ArtistBankAccountsSection({ artistId, state }: { artistId: strin
       return
     }
     const input = parsed.data as unknown as BankAccountInput
-    const current = accounts.find(account => account.id === editing)
-    const saved = current
-      ? await run("form", () => updateArtistBankAccount(artistId, current.id, input, current.updated_at), "Bank account saved.")
+    const accountId = editing
+    const saved = accountId !== null && accountId !== "new" && draftVersion !== null
+      ? await run("form", () => updateArtistBankAccount(artistId, accountId, input, draftVersion), "Bank account saved.")
       : await run("form", () => createArtistBankAccount(artistId, input), "Bank account added.")
     if (saved) setEditing(null)
   }

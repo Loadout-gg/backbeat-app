@@ -23,6 +23,9 @@ export function LegalProfileSection({ state }: { state: LegalProfileState | null
   const profile = state?.available ? state.profile : null
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<LegalProfileDraft>(() => legalProfileDraft(profile))
+  // Version of the profile the draft was filled from (null = none existed). Kept for the whole
+  // edit: a page refresh that brings a newer profile must not make this stale draft look current.
+  const [draftVersion, setDraftVersion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState("")
   const [saving, setSaving] = useState(false)
@@ -48,6 +51,7 @@ export function LegalProfileSection({ state }: { state: LegalProfileState | null
 
   const startEdit = () => {
     setDraft(legalProfileDraft(profile))
+    setDraftVersion(profile?.updated_at ?? null)
     setError(null)
     setNotice("")
     setEditing(true)
@@ -64,7 +68,7 @@ export function LegalProfileSection({ state }: { state: LegalProfileState | null
     setSaving(true)
     setError(null)
     try {
-      const result = await saveLegalProfile(parsed.data as unknown as LegalProfileInput, profile?.updated_at ?? null)
+      const result = await saveLegalProfile(parsed.data as unknown as LegalProfileInput, draftVersion)
       if (!result.success) {
         setError(result.error || "Unable to save. Please try again.")
         return

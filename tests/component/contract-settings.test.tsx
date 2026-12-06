@@ -71,6 +71,26 @@ it("legal profile: an update carries the loaded version", async () => {
   await waitFor(() => expect(mocks.saveLegalProfile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ court_seat: "Ibiza" }), "t1"))
 })
 
+it("a refresh that brings a newer version does not make an open draft look current", async () => {
+  mocks.saveLegalProfile.mockResolvedValue({ success: false, error: "This was changed in the meantime. Reload the page and try again." })
+  mocks.updateArtistBankAccount.mockResolvedValue({ success: false, error: "This was changed in the meantime. Reload the page and try again." })
+  const legal = render(<LegalProfileSection state={{ available: true, canEdit: true, profile }} />)
+  await click("Edit legal profile")
+  legal.rerender(<LegalProfileSection state={{ available: true, canEdit: true, profile: { ...profile, legal_name: "Changed by another admin", updated_at: "t2" } }} />)
+  expect((screen.getByLabelText("Legal name") as HTMLInputElement).value).toBe("Agency TEST S.L.")
+  await click("Save legal profile")
+  expect(mocks.saveLegalProfile).toHaveBeenCalledExactlyOnceWith(expect.anything(), "t1")
+  expect(await screen.findByText("This was changed in the meantime. Reload the page and try again.")).toBeTruthy()
+  legal.unmount()
+
+  const state = { available: true as const, canEdit: true, accounts: [account], changes: [] }
+  const bank = render(<ArtistBankAccountsSection artistId="artist-a" state={state} />)
+  await click("Edit Main TEST")
+  bank.rerender(<ArtistBankAccountsSection artistId="artist-a" state={{ ...state, accounts: [{ ...account, iban: "IT00NEWERVALUE", updated_at: "t2" }] }} />)
+  await click("Save bank account")
+  expect(mocks.updateArtistBankAccount).toHaveBeenCalledExactlyOnceWith("artist-a", "acc-1", expect.objectContaining({ iban: "IT60X0542811101000000123456" }), "t1")
+})
+
 it("bank accounts: members read everything and get no write control", () => {
   const { rerender } = render(<ArtistBankAccountsSection artistId="artist-a" state={{ available: false }} />)
   expect(screen.getByText("Contracts are not enabled on this workspace yet.")).toBeTruthy()
