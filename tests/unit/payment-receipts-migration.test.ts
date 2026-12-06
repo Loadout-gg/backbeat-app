@@ -43,6 +43,8 @@ it("STATIC: types and size match between the table and the bucket; the bucket is
   const types = "'application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/webp'"
   expect(migration).toContain(`mime IN (${types})`)
   expect(migration).toContain("size_bytes BETWEEN 1 AND 10485760")
+  // A stored receipt always has its three observed facts (a NULL would slip through a CHECK).
+  expect(migration).toContain("AND mime IS NOT NULL AND size_bytes IS NOT NULL AND sha256 IS NOT NULL")
   expect(storage.match(new RegExp(`ARRAY\\[${types.replace(/[/]/g, "\\/")}\\]`, "g"))).toHaveLength(2)
   expect(storage).toContain("VALUES ('payment-receipts', 'payment-receipts', false, 10485760,")
   expect(storage).toContain("AS RESTRICTIVE FOR ALL TO anon, authenticated")

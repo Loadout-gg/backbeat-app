@@ -103,11 +103,14 @@ CREATE TABLE public.booking_payment_receipts (
   CONSTRAINT booking_payment_receipts_facts_check CHECK (
     (state = 'pending' AND mime IS NULL AND size_bytes IS NULL AND sha256 IS NULL AND stored_at IS NULL)
     OR (state IN ('stored', 'voided') AND stored_at IS NOT NULL
+        -- Explicit: a NULL fact would make the tests below unknown, which a CHECK accepts.
+        AND mime IS NOT NULL AND size_bytes IS NOT NULL AND sha256 IS NOT NULL
         AND mime IN ('application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/webp')
         AND size_bytes BETWEEN 1 AND 10485760 AND sha256 ~ '^[0-9a-f]{64}$')),
   CONSTRAINT booking_payment_receipts_void_check CHECK (
     (state = 'voided') = (voided_at IS NOT NULL)
-    AND (state <> 'voided' OR (voided_by IS NOT NULL AND pg_catalog.char_length(void_reason) BETWEEN 1 AND 500))
+    AND (state <> 'voided' OR (voided_by IS NOT NULL AND void_reason IS NOT NULL
+         AND pg_catalog.char_length(void_reason) BETWEEN 1 AND 500))
     AND (state = 'voided' OR (voided_by IS NULL AND void_reason IS NULL)))
 );
 CREATE INDEX booking_payment_receipts_payment_idx
