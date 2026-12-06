@@ -1,0 +1,51 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261205-travel-sheet",
+  "revision": "r03",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-05 (Travel sheet ARCH), follow-up of the same day, and Simone's answers QS1-QS10 of 2026-12-05; Codex P1 on PR #55 head 1146650 (reconcile part D with the recorded staging approval); docs/BACKLOG.md F22 and F22.2",
+  "source": {
+    "head": "27eb6f2de774a835506db7324a65021f2a0c79c9",
+    "branch": "staging",
+    "worktree_state": "docs/arch-travel-sheet-r01 with origin/staging merged in (no rebase); only documentation changed by this branch; r01 and r02 files unchanged."
+  },
+  "supersedes": [
+    {
+      "request_id": "ARCH-20261205-travel-sheet",
+      "revision": "r02",
+      "manifest_sha256": "5d3887afdbbf6ab9b1df907f3a66e66a1d66005a84450d24d3f9f3430f33dde6",
+      "reason": "Part D was approved for staging by Alberto on Telegram (register BOOKING-P4-TRAVEL-SHEET) and implemented in #59; r03 stops asking it, keeps QA12-QA13 for production, adds Simone's QS answers. r02 delivered in PR #55 and unanswered, kept frozen."
+    },
+    {
+      "request_id": "ARCH-20261205-travel-sheet",
+      "revision": "r01",
+      "manifest_sha256": "ccc1c8bb9164e8d07a20fcaba82fd5f208d161609d67893558db0d3d63411bb2",
+      "reason": "Adds part D (member print) on Simone's follow-up; A-C unchanged; r01 delivered in PR #55 and unanswered, kept frozen."
+    },
+    {
+      "request_id": "ARCH-20261205-travel-sheet-print",
+      "revision": "r01",
+      "manifest_sha256": "54401eb97bfebd3bb406a2857277ebf40d2dc3ea8abc09b8a39505a8a3bf0294",
+      "reason": "Out-of-repository package of the stopped F22 slice 1; its question is part D here; not to be answered separately."
+    }
+  ],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 37073,
+      "sha256": "c3c259c5135943df671b6de73a502401799b6319d366ce33f3b579bf19555581"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 14624,
+      "sha256": "31d250f068f432f35600d60be9eaf943ecc34815aeb48c5141c4867fd7354313"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Part D: decided for staging (Alberto, Telegram 2026-12-05, relayed by Simone; register BOOKING-P4-TRAVEL-SHEET) and implemented in #59; QA12-QA13 open for production only. Simone's product answers QS1-QS10 of 2026-12-05 are functional needs under r03 point 3, not an access grant. A awaits QA1; B and C are reserved to Alberto in full and C conflicts with ARCH-20261127 D1 as written. No code, migration or SQL was written or run. Migration numbers and SQLSTATEs are stated, not reserved."
+}
