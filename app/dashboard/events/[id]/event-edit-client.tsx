@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { updateEvent, type EventDetail, type EventUpdateInput, type PromoterOption } from "@/lib/actions/events"
 import { BOOKING_FEE_CURRENCIES, formatBookingFeeInput, parseBookingFee } from "@/lib/booking-fee"
-import { BOOKING_EVENT_COPY } from "@/lib/booking-event"
+import { BOOKING_EVENT_COPY, eventFromBookingDeleteCopy } from "@/lib/booking-event"
 import { DeleteEvent } from "./delete-event"
 
 type Option = { id: string; label: string }
@@ -87,6 +87,7 @@ export function EventEditClient({ event, bookingStatus = null, linkedPromoter, a
   const knownStatus = STATUSES.some(item => item.value === status)
   // The event of a cancelled booking stays cancelled (008 BB010): the status is shown read-only.
   const statusLocked = event.booking_id !== null && bookingStatus === "cancelled"
+  const fromBookingCopy = eventFromBookingDeleteCopy(bookingStatus === "unavailable" ? null : bookingStatus)
 
   async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault()
@@ -246,11 +247,11 @@ export function EventEditClient({ event, bookingStatus = null, linkedPromoter, a
         <Card className="max-w-2xl">
           <CardHeader>
             <CardTitle>Delete event</CardTitle>
-            <CardDescription>{BOOKING_EVENT_COPY.eventFromBookingNotice}</CardDescription>
+            <CardDescription>{fromBookingCopy.notice}</CardDescription>
           </CardHeader>
           <CardContent>
             <Link href={`/dashboard/bookings/${event.booking_id}`} className="text-sm font-medium text-foreground underline underline-offset-4">
-              Open the booking to cancel it
+              {fromBookingCopy.link}
             </Link>
           </CardContent>
         </Card>

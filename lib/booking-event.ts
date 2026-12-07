@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { BOOKING_HAS_PAYMENTS_MESSAGE } from "@/lib/booking-finance"
+import { BOOKING_COMPLETED_DELETE_MESSAGE } from "@/lib/booking-status"
 
 /**
  * Booking -> event conversion (P5) and the optional promoter of a booking.
@@ -74,6 +76,40 @@ export function cancelBookingConfirmCopy(linkedEvent: boolean | "unknown"): stri
     return `The event of this booking could not be checked. If it has one, cancelling cannot be undone: the event is cancelled with it and the booking cannot be reopened. ${payments}`
   }
   return `The booking moves to cancelled. It has no event, so it can be reopened as in progress later. ${payments}`
+}
+
+const isStatus = (status: string | null | undefined, ...wanted: string[]) => !!status && wanted.includes(status)
+
+/**
+ * Why Delete is disabled on a booking that has payments and/or an event. "Cancel instead" is
+ * offered only where cancelling is allowed (not Completed, not already Cancelled). Copy only:
+ * the rule itself is enforced by the database.
+ */
+export function bookingDeleteBlockedHint(
+  status: string | null | undefined,
+  blocks: { hasLinkedEvent: boolean; hasPayments: boolean },
+): string {
+  if (status === "completed") return BOOKING_COMPLETED_DELETE_MESSAGE
+  if (status === "cancelled") {
+    return blocks.hasLinkedEvent
+      ? "This booking has an event, so it cannot be deleted. It is already cancelled and is kept as history."
+      : "This booking has recorded payments, so it cannot be deleted. It is already cancelled and its payments are kept."
+  }
+  if (!isStatus(status, "in_progress", "hold", "option", "confirmed")) {
+    return blocks.hasLinkedEvent
+      ? "This booking has an event, so it cannot be deleted."
+      : "This booking has recorded payments, so it cannot be deleted."
+  }
+  return blocks.hasLinkedEvent ? BOOKING_EVENT_COPY.bookingHasEvent : BOOKING_HAS_PAYMENTS_MESSAGE
+}
+
+/** Event created from a booking is never deleted: the note and link text follow the booking's known status. */
+export function eventFromBookingDeleteCopy(bookingStatus: string | null | undefined): { notice: string; link: string } {
+  if (bookingStatus === "confirmed") return { notice: BOOKING_EVENT_COPY.eventFromBookingNotice, link: "Open the booking to cancel it" }
+  if (bookingStatus === "cancelled") {
+    return { notice: "Created from a booking and cancelled with it: it is kept as history and cannot be deleted.", link: "Open booking" }
+  }
+  return { notice: "Created from a booking: it is kept as history and cannot be deleted.", link: "Open booking" }
 }
 
 /** "<stage name, else name> @ <venue>"; without a venue the title is the artist name alone. */

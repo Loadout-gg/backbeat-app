@@ -246,7 +246,7 @@ it("deletes a promoter only after confirmation, then returns to the directory", 
   mocks.getPromoter.mockResolvedValue(marta)
   mocks.deletePromoter.mockResolvedValue({ success: true })
   render(await EditPromoterPage({ params: Promise.resolve({ id: ID }) }))
-  expect(screen.getByText(/Events linked to this promoter are kept/)).toBeTruthy()
+  expect(screen.getByText(/Events and bookings linked to this promoter are kept/)).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Delete promoter" }))
   expect(mocks.deletePromoter).not.toHaveBeenCalled()
   expect(screen.getByText("Delete Marta Rossi?")).toBeTruthy()
@@ -254,6 +254,19 @@ it("deletes a promoter only after confirmation, then returns to the directory", 
   await waitFor(() => expect(mocks.router.push).toHaveBeenCalledWith("/dashboard/promoters"))
   expect(mocks.deletePromoter).toHaveBeenCalledWith(ID)
   expect(mocks.updatePromoter).not.toHaveBeenCalled()
+})
+
+it("the delete confirmation names both effects: events and bookings lose the link, none is deleted (review R05)", async () => {
+  mocks.getPromoter.mockResolvedValue(marta)
+  render(await EditPromoterPage({ params: Promise.resolve({ id: ID }) }))
+  fireEvent.click(screen.getByRole("button", { name: "Delete promoter" }))
+  const confirm = screen.getByText("Delete Marta Rossi?").parentElement as HTMLElement
+  const text = confirm.textContent ?? ""
+  expect(text).toContain("Events and bookings linked to this promoter are kept, but they lose the link to this promoter.")
+  expect(text).toContain("Creating the contact again does not restore those links.")
+  expect(text).toContain("A booking keeps the contact details typed on it.")
+  expect(text).not.toMatch(/deleted with|are deleted/i)
+  expect(mocks.deletePromoter).not.toHaveBeenCalled()
 })
 
 it("cancelling the confirmation deletes nothing", async () => {
