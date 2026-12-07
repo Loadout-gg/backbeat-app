@@ -44,10 +44,8 @@ it("submits an explicit empty email when the existing email is cleared in the ed
   }
   fireEvent.click(screen.getByRole("button", { name: "Save and complete" }))
   await waitFor(() => expect(updateArtist).toHaveBeenCalledOnce())
-  expect(updateArtist).toHaveBeenCalledWith("artist-a", expect.objectContaining({
-    email: "", stage_name: "DJ Moon", name: "Luna", phone: "",
-    location: "", fee: null,
-  }))
+  // Review EVENT-01: the explicit clear is sent; untouched fields are not (omitted = unchanged).
+  expect(updateArtist).toHaveBeenCalledWith("artist-a", { email: "" })
   expect(await screen.findByText("Synthetic save denied")).toBeTruthy()
   expect((screen.getByRole("button", { name: "Save and complete" }) as HTMLButtonElement).disabled).toBe(false)
   expect(router.push).not.toHaveBeenCalled()
@@ -122,7 +120,8 @@ it.each([null, "", "   ", "$", "USD", "CHF", "credits"])(
     await waitFor(() => expect(updateArtist).toHaveBeenCalledOnce())
     const payload = updateArtist.mock.calls[0][1]
     expect(payload.name).toBe("Changed name only")
-    expect(payload.fee).toBe(400)
+    // Review EVENT-01: the untouched rate is omitted as well, not resent.
+    expect(Object.prototype.hasOwnProperty.call(payload, "fee")).toBe(false)
     expect(Object.prototype.hasOwnProperty.call(payload, "currency")).toBe(false)
   },
 )
@@ -159,9 +158,7 @@ it.each([null, "credits"])(
       }
       fireEvent.click(screen.getByRole("button", { name: "Save and complete" }))
       await waitFor(() => expect(updateArtist).toHaveBeenCalledOnce())
-      expect(updateArtist.mock.calls[0][1]).toEqual(
-        expect.objectContaining({ currency: "€", fee: 400 }),
-      )
+      expect(updateArtist.mock.calls[0][1]).toEqual({ currency: "€" })
     } finally {
       if (original) {
         Object.defineProperty(HTMLElement.prototype, "scrollIntoView", original)
