@@ -12,8 +12,14 @@ import { NewBookingModal } from "@/components/dashboard/new-booking-modal"
 import { type BookingDashboardItem } from "@/lib/actions/bookings"
 import { bookingArtistName, compareBookingSchedule, formatBookingTimeRange } from "@/lib/booking-display"
 
-/** The events panel is a short preview, not the full schedule. */
+/** Each block of the events panel is a short preview, not the full schedule. */
 export const DASHBOARD_EVENTS_LIMIT = 6
+
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+/** Calendar day of an event date, which may carry a time ("2030-01-02T15:30:00"). */
+const eventDay = (date: string) => date.slice(0, 10)
+const byDate = (a: Event, b: Event) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
+const eventsNoun = (count: number, adjective: string) => `${adjective} event${count === 1 ? "" : "s"}`
 
 interface DashboardStats {
   eventsInProgress: number
@@ -25,6 +31,8 @@ interface DashboardStats {
 interface Event {
   id: string
   date: string
+  /** When present, only "in_progress" events are listed here. */
+  status?: string
   title: string
   location: string | null
   artists?: { name: string; stage_name?: string | null } | null
@@ -52,7 +60,25 @@ export function DashboardContent({
   const bookingsInProgress = bookings
     .filter((b) => b.status === "in_progress")
     .sort(compareBookingSchedule)
-  const shownEvents = eventsInProgress.slice(0, DASHBOARD_EVENTS_LIMIT)
+  const inProgressEvents = eventsInProgress.filter((e) => e.status === undefined || e.status === "in_progress")
+  // Split on the configured calendar day already used by the booking dialog. If that day or an
+  // event day is unreadable, do not claim "overdue"/"upcoming": show one honest list instead.
+  const canSplit =
+    DAY_PATTERN.test(calendarToday) && inProgressEvents.every((e) => DAY_PATTERN.test(eventDay(e.date)))
+  const overdueEvents = canSplit
+    ? inProgressEvents.filter((e) => eventDay(e.date) < calendarToday).sort(byDate)
+    : []
+  const upcomingEvents = canSplit
+    ? inProgressEvents.filter((e) => eventDay(e.date) >= calendarToday).sort(byDate)
+    : []
+  const eventBlocks = canSplit
+    ? [
+        { key: "overdue", title: "Overdue", noun: "overdue", note: "dated before today, oldest first", events: overdueEvents },
+        { key: "upcoming", title: "Upcoming", noun: "upcoming", note: "dated today or later, soonest first", events: upcomingEvents },
+      ].filter((block) => block.events.length > 0)
+    : [
+        { key: "all", title: null, noun: "in-progress", note: "in date order", events: [...inProgressEvents].sort(byDate) },
+      ]
   const hasArtists = stats.totalArtists > 0
 
   return (
@@ -91,45 +117,60 @@ export function DashboardContent({
                   View all events
                 </Link>
               </div>
-              <p id="dashboard-events-scope" className="mb-3 text-sm text-muted-foreground">
-                {eventsInProgress.length > DASHBOARD_EVENTS_LIMIT
-                  ? `Showing the next ${DASHBOARD_EVENTS_LIMIT} of ${eventsInProgress.length} events in progress. `
-                  : `Shows at most ${DASHBOARD_EVENTS_LIMIT} events in progress, soonest first. `}
+              <p className="mb-3 text-sm text-muted-foreground">
                 Confirmed events and other commitments are not listed here.
               </p>
-              {eventsInProgress.length === 0 ? (
+              {inProgressEvents.length === 0 ? (
                 <p className="rounded-xl bg-muted/60 px-4 py-6 text-sm text-muted-foreground">
                   No events in progress at the moment
                 </p>
               ) : (
-                <ul aria-describedby="dashboard-events-scope" className="space-y-2 rounded-xl bg-muted/60 p-2">
-                  {shownEvents.map((event) => {
-                    const hasTime = /[T ]\d{2}:\d{2}/.test(event.date)
-                    const date = new Date(hasTime ? event.date : `${event.date}T00:00:00`)
+                <div className="space-y-4">
+                  {eventBlocks.map((block) => {
+                    const shown = block.events.slice(0, DASHBOARD_EVENTS_LIMIT)
+                    const scopeId = `dashboard-events-${block.key}-scope`
                     return (
-                      <li key={event.id}>
-                        <EventCard
-                          month={date
-                            .toLocaleDateString("en-US", { month: "short" })
-                            .toUpperCase()}
-                          day={String(date.getDate())}
-                          artistName={event.artists?.stage_name || event.artists?.name || event.title}
-                          location={event.location || "TBD"}
-                          venue={
-                            event.promoters?.company_name ||
-                            event.promoters?.name ||
-                            ""
-                          }
-                          time={hasTime ? date.toLocaleTimeString("en-US", {
-                            hour: "numeric",
-                            minute: "2-digit",
-                            hour12: true,
-                          }) : undefined}
-                        />
-                      </li>
+                      <div key={block.key} className="min-w-0">
+                        {block.title && (
+                          <h3 id={`dashboard-events-${block.key}`} className="mb-1 text-sm font-semibold">
+                            {block.title}
+                          </h3>
+                        )}
+                        <p id={scopeId} className="mb-2 text-sm text-muted-foreground">
+                          {`Showing ${shown.length} of ${block.events.length} ${eventsNoun(block.events.length, block.noun)} (${block.note}).`}
+                        </p>
+                        <ul aria-describedby={scopeId} className="space-y-2 rounded-xl bg-muted/60 p-2">
+                          {shown.map((event) => {
+                            const hasTime = /[T ]\d{2}:\d{2}/.test(event.date)
+                            const date = new Date(hasTime ? event.date : `${event.date}T00:00:00`)
+                            return (
+                              <li key={event.id}>
+                                <EventCard
+                                  month={date
+                                    .toLocaleDateString("en-US", { month: "short" })
+                                    .toUpperCase()}
+                                  day={String(date.getDate())}
+                                  artistName={event.artists?.stage_name || event.artists?.name || event.title}
+                                  location={event.location || "TBD"}
+                                  venue={
+                                    event.promoters?.company_name ||
+                                    event.promoters?.name ||
+                                    ""
+                                  }
+                                  time={hasTime ? date.toLocaleTimeString("en-US", {
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                    hour12: true,
+                                  }) : undefined}
+                                />
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </div>
                     )
                   })}
-                </ul>
+                </div>
               )}
             </section>
 
