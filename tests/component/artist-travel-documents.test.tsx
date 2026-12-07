@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 const m = vi.hoisted(() => ({
   refresh: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), dob: vi.fn(), restore: vi.fn(),
   end: vi.fn(), resume: vi.fn(), reserve: vi.fn(), finalize: vi.fn(),
@@ -336,4 +336,30 @@ it("keeps what the member typed: fields are locked while the submitted draft is 
   expect(await within(form).findByText("Unable to save the travel document. Please try again.")).toBeTruthy()
   expect(number.matches(":disabled")).toBe(false)
   expect(number.value).toBe("CA00001")
+})
+
+it("R10: the date of birth is locked while it saves, so the confirmed value is the visible one", async () => {
+  let finish!: (result: { success: boolean }) => void
+  m.dob.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  renderSection()
+  const form = screen.getByRole("form", { name: "Artist date of birth" })
+  const input = within(form).getByLabelText("Date of birth") as HTMLInputElement
+  fireEvent.change(input, { target: { value: "1991-04-05" } })
+  fireEvent.click(within(form).getByRole("button", { name: "Save date of birth" }))
+  await waitFor(() => expect(m.dob).toHaveBeenCalledExactlyOnceWith("artist-a", "1991-04-05"))
+  expect(input.matches(":disabled")).toBe(true)
+  await act(async () => finish({ success: true }))
+  expect(await within(form).findByText("Date of birth saved.")).toBeTruthy()
+  expect(input.matches(":disabled")).toBe(false)
+  expect(input.value).toBe("1991-04-05")
+})
+
+it("R10: an untouched date of birth follows a re-read, an edited one is kept", () => {
+  const view = renderSection({ ...profile, dateOfBirth: "1990-02-03" })
+  const input = () => screen.getByLabelText("Date of birth") as HTMLInputElement
+  view.rerender(<ArtistTravelDocumentsSection artistId="artist-a" profile={{ ...profile, dateOfBirth: "1992-06-07" }} today="2026-11-23" />)
+  expect(input().value).toBe("1992-06-07")
+  fireEvent.change(input(), { target: { value: "1999-01-01" } })
+  view.rerender(<ArtistTravelDocumentsSection artistId="artist-a" profile={{ ...profile, dateOfBirth: "1993-08-09" }} today="2026-11-23" />)
+  expect(input().value).toBe("1999-01-01")
 })

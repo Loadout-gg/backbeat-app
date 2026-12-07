@@ -244,8 +244,15 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
   const router = useRouter()
   const id = useId()
   const [value, setValue] = useState<string>(saved ?? "")
+  // Review R10: a re-read that brings a colleague's choice replaces the one on screen. A selection
+  // being saved right now is left alone; it settles on its own result.
+  const [seenSaved, setSeenSaved] = useState(saved)
   const [notice, setNotice] = useState("")
   const save = useGuardedAction()
+  if (saved !== seenSaved) {
+    setSeenSaved(saved)
+    if (!save.pending && value === (seenSaved ?? "")) setValue(saved ?? "")
+  }
 
   const change = async (next: string) => {
     const previous = value

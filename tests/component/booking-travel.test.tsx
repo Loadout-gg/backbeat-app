@@ -346,3 +346,13 @@ it.each([
   expect(status.getAttribute("role")).toBe("status")
   if (openForm) expect(screen.queryByText("Booking saved.")).toBeNull()
 })
+
+it("R10: transport to the city follows a choice saved by a colleague after a re-read", () => {
+  const view = render(travelPanel({ transportToCity: "promoter" }))
+  const select = screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement
+  expect(select.value).toBe("promoter")
+  view.rerender(travelPanel({ transportToCity: "artist" }))
+  expect(select.value).toBe("artist")
+  view.rerender(travelPanel({ transportToCity: null }))
+  expect(select.value).toBe("")
+})

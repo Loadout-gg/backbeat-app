@@ -106,8 +106,14 @@ function DateOfBirthForm({ artistId, saved, today }: { artistId: string; saved: 
   const router = useRouter()
   const id = useId()
   const [value, setValue] = useState(saved ?? "")
+  // Review R10: an untouched field follows a date of birth saved elsewhere; an edited one is kept.
+  const [seenSaved, setSeenSaved] = useState(saved)
   const [notice, setNotice] = useState("")
   const save = useGuardedAction()
+  if (saved !== seenSaved) {
+    setSeenSaved(saved)
+    if (value === (seenSaved ?? "")) setValue(saved ?? "")
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -132,8 +138,11 @@ function DateOfBirthForm({ artistId, saved, today }: { artistId: string; saved: 
 
   return (
     <form onSubmit={submit} noValidate aria-label="Artist date of birth" className="flex min-w-0 flex-wrap items-end gap-3">
-      <TextField id={`${id}-dob`} label="Date of birth" type="date" value={value}
-        onChange={next => { setValue(next); setNotice("") }} className="w-full max-w-xs" />
+      {/* Review R10: locked while saving, so the confirmed value is the one on screen. */}
+      <FormFields pending={save.pending}>
+        <TextField id={`${id}-dob`} label="Date of birth" type="date" value={value}
+          onChange={next => { setValue(next); setNotice("") }} className="w-full max-w-xs" />
+      </FormFields>
       <Button type="submit" size="sm" variant="outline" aria-disabled={save.pending} className="aria-disabled:cursor-wait aria-disabled:opacity-50">
         {save.pending ? "Saving..." : "Save date of birth"}
       </Button>
