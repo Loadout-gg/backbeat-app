@@ -257,3 +257,28 @@ it("requires the currency and does not submit an invalid fee", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("amount and currency")
   expect(updateBooking).not.toHaveBeenCalled()
 })
+
+it("TIME-01: a stored 25-hour duration is shown as a duration and an unrelated save does not resend it", async () => {
+  updateBooking.mockResolvedValueOnce({ success: true })
+  render(<EventBookingClient booking={{ ...booking, duration_minutes: 1500 }} />)
+  const duration = screen.getByLabelText("Duration") as HTMLInputElement
+  expect(duration.getAttribute("type")).toBe("text")
+  expect(duration.value).toBe("25:00")
+  fireEvent.change(screen.getAllByPlaceholderText("Venue name")[0], { target: { value: "Moon Hall" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { venue_name: "Moon Hall" }))
+})
+
+it("TIME-01: a long duration can be edited, and text that is not hours:minutes is refused", async () => {
+  updateBooking.mockResolvedValue({ success: true })
+  render(<EventBookingClient booking={{ ...booking, duration_minutes: 1500 }} />)
+  const duration = screen.getByLabelText("Duration") as HTMLInputElement
+  fireEvent.change(duration, { target: { value: "26:30" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { duration_minutes: 1590 }))
+  updateBooking.mockClear()
+  fireEvent.change(duration, { target: { value: "abc" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  expect((await screen.findByRole("alert")).textContent).toBe("Enter the duration as hours and minutes, like 25:00.")
+  expect(updateBooking).not.toHaveBeenCalled()
+})

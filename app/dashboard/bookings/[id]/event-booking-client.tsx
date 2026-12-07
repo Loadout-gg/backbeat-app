@@ -118,6 +118,14 @@ const TABS = [
   "Artist contacts",
 ] as const;
 
+const LONG_DURATION_MINUTES = 24 * 60;
+const formatLongDuration = (mins: number) => `${Math.floor(mins / 60).toString().padStart(2, "0")}:${(mins % 60).toString().padStart(2, "0")}`;
+/** "25:00" or "100:30" to minutes; null for anything that is not hours:minutes. */
+const parseLongDuration = (text: string): number | null => {
+  const match = /^(\d{1,4}):([0-5]\d)$/.exec(text.trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+};
+
 export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel, referentePanel }: EventBookingClientProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -301,6 +309,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const [durationMinutes, setDurationMinutes] = useState(
     booking.duration_minutes || 0
   );
+  // Review TIME-01: a time control cannot show 24 hours or more (the browser blanks "25:00"), so a
+  // stored long duration is edited as "hours:minutes" text. Shorter ones keep the time control.
+  const [durationText, setDurationText] = useState<string | null>(
+    (booking.duration_minutes ?? 0) >= LONG_DURATION_MINUTES ? formatLongDuration(booking.duration_minutes ?? 0) : null
+  );
   const [notes, setNotes] = useState(booking.notes || "");
 
   // Venue fields
@@ -422,6 +435,10 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     );
     if (incomplete) {
       setSaveError(incompleteDateTimeMessage(incomplete));
+      return;
+    }
+    if (durationText !== null && durationText.trim() !== "" && parseLongDuration(durationText) === null) {
+      setSaveError("Enter the duration as hours and minutes, like 25:00.");
       return;
     }
     if (!createBookingSchema.shape.date.safeParse(bookingDate).success) {
@@ -856,9 +873,20 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                         </label>
                         <Input
                           id="booking-duration"
-                          type="time"
-                          value={formatDuration(durationMinutes)}
+                          type={durationText === null ? "time" : "text"}
+                          inputMode={durationText === null ? undefined : "numeric"}
+                          placeholder={durationText === null ? undefined : "hh:mm"}
+                          value={durationText ?? formatDuration(durationMinutes)}
                           onChange={(e) => {
+                            if (durationText !== null) {
+                              setDurationText(e.target.value);
+                              if (e.target.value.trim() === "") setDurationMinutes(0);
+                              else {
+                                const parsed = parseLongDuration(e.target.value);
+                                if (parsed !== null) setDurationMinutes(parsed);
+                              }
+                              return;
+                            }
                             const [h, m] = e.target.value
                               .split(":")
                               .map(Number);
