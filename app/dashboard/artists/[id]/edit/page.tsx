@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { X, Plus, ChevronRight, FileText, Upload, Trash2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { getArtist, updateArtist, type SocialLink, type UpdateArtistInput } from "@/lib/actions/artists"
-import { parseSocialLinks, parseDocuments } from "@/lib/artist-validation"
+import { ARTIST_TEAM_CONTACT_FIELDS, parseSocialLinks, parseDocuments, type ArtistTeamContactField } from "@/lib/artist-validation"
 
 const STEPS = [
   { number: 1, label: "General info" },
@@ -62,7 +62,16 @@ type FormData = {
   allergies: string
   special_diet: string
   special_needs: string
-}
+} & Record<ArtistTeamContactField, string>
+
+const TEAM_CONTACT_INPUTS: { field: ArtistTeamContactField; label: string; type?: "email" }[] = [
+  { field: "tour_manager_name", label: "Tour manager name" },
+  { field: "tour_manager_phone", label: "Tour manager phone" },
+  { field: "tour_manager_email", label: "Tour manager email", type: "email" },
+  { field: "manager_name", label: "Manager name" },
+  { field: "manager_phone", label: "Manager phone" },
+  { field: "manager_email", label: "Manager email", type: "email" },
+]
 
 interface EditArtistPageProps {
   params: Promise<{ id: string }>
@@ -73,6 +82,12 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
   const [artistId, setArtistId] = useState<string | null>(null)
   const [currentStep, setCurrentStep] = useState(1)
   const [formData, setFormData] = useState<FormData | null>(null)
+  const savedTeamContacts = useRef<Record<ArtistTeamContactField, string> | null>(null)
+  // Values this editor loaded: a field is sent only when the draft differs from them (review EVENT-01).
+  const savedForm = useRef<FormData | null>(null)
+  // Fields sent by a save whose outcome was not confirmed: their stored value is unknown, so they are
+  // resent with the current draft until a save is confirmed.
+  const uncertainFields = useRef(new Set<string>())
   const [isLoading, setIsLoading] = useState(false)
   const [isFetching, setIsFetching] = useState(true)
   const [socialLinksDirty, setSocialLinksDirty] = useState(false)
@@ -101,8 +116,12 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
         : ""
 
       const socialLinks = parseSocialLinks(artist.social_links)
+      const teamContacts = Object.fromEntries(
+        ARTIST_TEAM_CONTACT_FIELDS.map(field => [field, artist[field] ?? ""]),
+      ) as Record<ArtistTeamContactField, string>
+      savedTeamContacts.current = teamContacts
 
-      setFormData({
+      const loaded: FormData = {
         stage_name: artist.stage_name || artist.name || "",
         name: artist.name || "",
         surname: artist.surname || "",
@@ -123,7 +142,10 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
         allergies: artist.allergies || "",
         special_diet: artist.special_diet || "",
         special_needs: artist.special_needs || "",
-      })
+        ...teamContacts,
+      }
+      savedForm.current = loaded
+      setFormData(loaded)
       setCurrencyDirty(false)
       setIsFetching(false)
     }
@@ -190,34 +212,63 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
     setIsLoading(true)
     setError(null)
 
+    // Send only what this editor changed since it loaded the artist, so a stale tab cannot overwrite
+    // a colleague's change to another field. Omitted = unchanged (updateArtist), "" or null = cleared.
+    const saved = savedForm.current
+    const uncertain = uncertainFields.current
+    const changed = (field: keyof FormData) => !saved || formData[field] !== saved[field] || uncertain.has(field)
+    const text = (field: "stage_name" | "name" | "surname" | "location" | "contact_name" | "phone" | "email"
+      | "pricing_notes" | "overview" | "dj_equipment" | "sound_system" | "allergies" | "special_diet" | "special_needs") =>
+      changed(field) ? { [field]: formData[field] } : {}
     const input: UpdateArtistInput = {
-      stage_name: formData.stage_name,
-      name: formData.name,
-      surname: formData.surname,
-      location: formData.location,
-      contact_name: formData.contact_name,
-      phone: formData.phone,
-      email: formData.email,
-      fee: formData.fee.trim() ? Number(formData.fee) : null,
+      ...text("stage_name"),
+      ...text("name"),
+      ...text("surname"),
+      ...text("location"),
+      ...text("contact_name"),
+      ...text("phone"),
+      ...text("email"),
+      ...(!saved || formData.fee.trim() !== saved.fee.trim() || uncertain.has("fee") ? { fee: formData.fee.trim() ? Number(formData.fee) : null } : {}),
       ...(currencyDirty ? { currency: formData.currency } : {}),
-      travel_fee: formData.travel_fee || undefined,
-      pricing_notes: formData.pricing_notes,
+      // An empty travel fee has always meant "omit", never "clear": unchanged.
+      ...(changed("travel_fee") && formData.travel_fee ? { travel_fee: formData.travel_fee } : {}),
+      ...text("pricing_notes"),
       ...(socialLinksDirty ? { social_links: formData.social_links } : {}),
-      overview: formData.overview,
-      genres: formData.genres,
-      dj_equipment: formData.dj_equipment,
-      sound_system: formData.sound_system,
+      ...text("overview"),
+      ...(!saved || JSON.stringify(formData.genres) !== JSON.stringify(saved.genres) || uncertain.has("genres") ? { genres: formData.genres } : {}),
+      ...text("dj_equipment"),
+      ...text("sound_system"),
       // Document editing is disabled. Never persist a filtered read projection here.
-      allergies: formData.allergies,
-      special_diet: formData.special_diet,
-      special_needs: formData.special_needs,
+      ...text("allergies"),
+      ...text("special_diet"),
+      ...text("special_needs"),
+      // Sent only when edited, so a concurrent change to another contact is not overwritten.
+      ...Object.fromEntries(ARTIST_TEAM_CONTACT_FIELDS
+        .filter(field => formData[field].trim() !== (savedTeamContacts.current?.[field] ?? "").trim() || uncertain.has(field))
+        .map(field => [field, formData[field]])),
     }
 
     try {
+      // Nothing changed: there is nothing to write (an empty patch is not a valid update).
+      if (Object.keys(input).length === 0) {
+        setShowSuccess(true)
+        return
+      }
       const result = await updateArtist(artistId, input)
-      if (result.success) setShowSuccess(true)
-      else setError(result.error || "Failed to update artist")
+      if (result.success) {
+        // The dialog can be dismissed without leaving: later edits compare with what was just saved.
+        savedForm.current = formData
+        savedTeamContacts.current = Object.fromEntries(
+          ARTIST_TEAM_CONTACT_FIELDS.map(field => [field, formData[field]]),
+        ) as Record<ArtistTeamContactField, string>
+        uncertain.clear()
+        setSocialLinksDirty(false)
+        setCurrencyDirty(false)
+        setShowSuccess(true)
+      } else setError(result.error || "Failed to update artist")
     } catch {
+      // The write may have committed: keep these fields in every later save until one is confirmed.
+      for (const field of Object.keys(input)) uncertain.add(field)
       setError("Unable to save artist. Please try again.")
     } finally {
       setIsLoading(false)
@@ -245,16 +296,16 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
       <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
         <div className="bg-card text-card-foreground rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b">
+          <div className="flex items-center justify-between gap-3 p-4 border-b sm:p-6">
             <h1 className="text-2xl font-semibold">Edit artist</h1>
-            <Button variant="ghost" size="icon" onClick={handleClose}>
-              <X className="h-5 w-5" />
+            <Button variant="ghost" size="icon" onClick={handleClose} aria-label="Close without saving, back to artist profile">
+              <X aria-hidden="true" className="h-5 w-5" />
             </Button>
           </div>
 
           {/* Stepper */}
-          <div className="bg-muted px-6 py-4">
-            <div className="flex items-center gap-2">
+          <div className="bg-muted px-4 py-4 sm:px-6">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
               {STEPS.map((step, idx) => (
                 <div key={step.number} className="flex items-center">
                   <div
@@ -282,7 +333,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             {error && (
               <div role="alert" className="mb-4 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md">{error}</div>
             )}
@@ -292,8 +343,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
               <div className="space-y-6">
                 <section>
                   <h2 className="text-lg font-medium mb-4">Artist info</h2>
-                  <div className="border rounded-lg p-6">
-                    <div className="flex gap-6">
+                  <div className="border rounded-lg p-4 sm:p-6">
+                    <div className="flex flex-col gap-6 sm:flex-row">
                       <div className="flex-shrink-0">
                         <div className="w-40 h-40 rounded-full bg-border flex items-center justify-center text-4xl font-semibold">
                           {formData.stage_name.charAt(0).toUpperCase() || "A"}
@@ -309,7 +360,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                             onChange={(e) => updateField("stage_name", e.target.value)}
                           />
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div>
                             <Label htmlFor="name">Name</Label>
                             <Input
@@ -345,8 +396,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
 
                 <section>
                   <h2 className="text-lg font-medium mb-4">Contact info</h2>
-                  <div className="border rounded-lg p-6">
-                    <div className="grid grid-cols-3 gap-4">
+                  <div className="border rounded-lg p-4 sm:p-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                       <div>
                         <Label htmlFor="contact_name">Contact name</Label>
                         <Input
@@ -380,9 +431,29 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                 </section>
 
                 <section>
+                  <h2 className="text-lg font-medium mb-4">Team contacts</h2>
+                  <div className="border rounded-lg p-4 sm:p-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      {TEAM_CONTACT_INPUTS.map(({ field, label, type }) => (
+                        <div key={field}>
+                          <Label htmlFor={field}>{label}</Label>
+                          <Input
+                            id={field}
+                            type={type}
+                            placeholder={label}
+                            value={formData[field]}
+                            onChange={(e) => updateField(field, e.target.value)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                <section>
                   <h2 className="text-lg font-medium mb-4">Pricing</h2>
-                  <div className="border rounded-lg p-6">
-                    <div className="grid grid-cols-3 gap-4">
+                  <div className="border rounded-lg p-4 sm:p-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                       <div>
                         <Label htmlFor="fee">Base rate</Label>
                         <div className="flex gap-2">
@@ -393,7 +464,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                               updateField("currency", value)
                             }}
                           >
-                            <SelectTrigger aria-label="Artist currency" className="w-36">
+                            <SelectTrigger id="currency" aria-label="Artist currency" className="w-36">
                               <SelectValue placeholder="Currency unavailable" />
                             </SelectTrigger>
                             <SelectContent>
@@ -420,7 +491,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                       <div>
                         <Label htmlFor="travel_fee">Travel fee</Label>
                         <Select value={formData.travel_fee} onValueChange={(value) => updateField("travel_fee", value)}>
-                          <SelectTrigger>
+                          <SelectTrigger id="travel_fee">
                             <SelectValue placeholder="Select an option" />
                           </SelectTrigger>
                           <SelectContent>
@@ -445,12 +516,12 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
 
                 <section>
                   <h2 className="text-lg font-medium mb-4">Social media and website</h2>
-                  <div className="border rounded-lg p-6 space-y-4">
-                    <div className="grid grid-cols-3 gap-4 items-end">
+                  <div className="border rounded-lg p-4 sm:p-6 space-y-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 items-end">
                       <div>
-                        <Label>Type of link</Label>
+                        <Label htmlFor="social_link_type">Type of link</Label>
                         <Select value={newLinkType} onValueChange={setNewLinkType}>
-                          <SelectTrigger>
+                          <SelectTrigger id="social_link_type">
                             <SelectValue placeholder="Select an option" />
                           </SelectTrigger>
                           <SelectContent>
@@ -461,8 +532,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                         </Select>
                       </div>
                       <div>
-                        <Label>Link</Label>
-                        <Input placeholder="Link" value={newLinkUrl} onChange={(e) => setNewLinkUrl(e.target.value)} />
+                        <Label htmlFor="social_link_url">Link</Label>
+                        <Input id="social_link_url" placeholder="Link" value={newLinkUrl} onChange={(e) => setNewLinkUrl(e.target.value)} />
                       </div>
                       <div />
                     </div>
@@ -475,8 +546,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                         {formData.social_links.map((link, idx) => (
                           <div key={idx} className="flex items-center justify-between p-2 bg-muted/50 rounded">
                             <span className="text-sm">{link.type}: {link.url}</span>
-                            <Button variant="ghost" size="icon" onClick={() => removeSocialLink(idx)}>
-                              <Trash2 className="h-4 w-4" />
+                            <Button variant="ghost" size="icon" onClick={() => removeSocialLink(idx)} aria-label={`Remove ${link.type} link`}>
+                              <Trash2 aria-hidden="true" className="h-4 w-4" />
                             </Button>
                           </div>
                         ))}
@@ -492,7 +563,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
               <div className="space-y-6">
                 <section>
                   <h2 className="text-lg font-medium mb-4">Artist details</h2>
-                  <div className="border rounded-lg p-6 space-y-6">
+                  <div className="border rounded-lg p-4 sm:p-6 space-y-6">
                     <div>
                       <Label htmlFor="overview">About artist</Label>
                       <Textarea
@@ -504,8 +575,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                       />
                     </div>
                     <div>
-                      <Label className="mb-3 block">Music genres</Label>
-                      <div className="grid grid-cols-5 gap-3">
+                      <Label id="genres-label" className="mb-3 block">Music genres</Label>
+                      <div role="group" aria-labelledby="genres-label" className="grid grid-cols-5 gap-3">
                         {MUSIC_GENRES.map((genre) => (
                           <div key={genre} className="flex items-center gap-2 border rounded-lg px-3 py-2">
                             <Checkbox
@@ -525,8 +596,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
 
                 <section>
                   <h2 className="text-lg font-medium mb-4">Equipment</h2>
-                  <div className="border rounded-lg p-6">
-                    <div className="grid grid-cols-2 gap-4">
+                  <div className="border rounded-lg p-4 sm:p-6">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <Label htmlFor="dj_equipment">DJ equipment</Label>
                         <Textarea
@@ -558,7 +629,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
               <div className="space-y-6">
                 <section>
                   <h2 className="text-lg font-medium mb-4">Documents</h2>
-                  <div className="border rounded-lg p-6">
+                  <div className="border rounded-lg p-4 sm:p-6">
                     <div className="bg-muted/50 border-2 border-dashed rounded-lg p-12 text-center">
                       <FileText className="h-10 w-10 mx-auto mb-4 text-muted-foreground" />
                       <p className="text-sm font-medium mb-1">Drag and drop documents here or click to upload</p>
@@ -579,8 +650,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                               <FileText className="h-4 w-4 text-muted-foreground" />
                               <span className="text-sm">{doc.name}</span>
                             </div>
-                            <Button variant="ghost" size="icon">
-                              <Trash2 className="h-4 w-4" />
+                            <Button variant="ghost" size="icon" disabled aria-label={`Remove ${doc.name} (not available yet)`}>
+                              <Trash2 aria-hidden="true" className="h-4 w-4" />
                             </Button>
                           </div>
                         ))}
@@ -635,7 +706,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
 
                 <section>
                   <h2 className="text-lg font-medium mb-4">Supporting documentation</h2>
-                  <div className="border rounded-lg p-6">
+                  <div className="border rounded-lg p-4 sm:p-6">
                     <div className="bg-muted/50 border-2 border-dashed rounded-lg p-12 text-center">
                       <FileText className="h-10 w-10 mx-auto mb-4 text-muted-foreground" />
                       <p className="text-sm font-medium mb-1">Drag and drop documents here or click to upload</p>
@@ -655,7 +726,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-3 p-6 border-t bg-muted/50">
+          <div className="flex flex-wrap items-center justify-end gap-3 p-4 border-t bg-muted/50 sm:p-6">
             {currentStep > 1 && (
               <Button variant="outline" onClick={handlePrevious} disabled={isLoading}>
                 Previous

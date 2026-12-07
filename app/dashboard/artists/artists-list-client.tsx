@@ -7,17 +7,61 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useMemo, useRef, useState } from "react"
+import { exportArtistsCsv } from "@/lib/actions/artist-export"
+import { ARTIST_EXPORT_ERROR } from "@/lib/artist-csv"
+import { RetryButton } from "@/components/retry-button"
 import { artistDisplayName, artistRealName, filterArtistDirectory, type ArtistDirectoryEntry } from "@/lib/artist-list"
+import { matchesArtistReferenteFilter, referenteLabel, type ReferenteContext, type ReferenteFilter } from "@/lib/referente"
+
+const REFERENTE_FILTER_OPTIONS: { value: ReferenteFilter; label: string }[] = [
+  { value: "all", label: "All artists" },
+  { value: "mine", label: "My artists" },
+  { value: "unassigned", label: "To assign" },
+]
 
 const PAGE_SIZE = 20
 
 // Operate: the existing shell frames one readable, bounded directory panel.
-export default function ArtistsListClient({ artists }: { artists: ArtistDirectoryEntry[] }) {
+export default function ArtistsListClient({ artists, loadError = false, referenteContext = null }: { artists: ArtistDirectoryEntry[]; loadError?: boolean; referenteContext?: ReferenteContext | null }) {
+  const [referenteFilter, setReferenteFilter] = useState<ReferenteFilter>("all")
   const [query, setQuery] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
 
+  const [exporting, setExporting] = useState(false)
+  const [exportMessage, setExportMessage] = useState<{ kind: "error" | "status"; text: string } | null>(null)
+
+  async function exportCsv() {
+    setExporting(true)
+    setExportMessage(null)
+    try {
+      const result = await exportArtistsCsv()
+      if (!result.success) {
+        setExportMessage({ kind: "error", text: ARTIST_EXPORT_ERROR })
+      } else if (result.count === 0) {
+        setExportMessage({ kind: "status", text: "There are no artists to export." })
+      } else {
+        const url = URL.createObjectURL(new Blob([result.csv], { type: "text/csv;charset=utf-8" }))
+        const link = document.createElement("a")
+        link.href = url
+        link.download = result.fileName
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        URL.revokeObjectURL(url)
+        setExportMessage({ kind: "status", text: `Exported ${result.count} ${result.count === 1 ? "artist" : "artists"}.` })
+      }
+    } catch {
+      // Network or runtime failure: same fixed copy, never the raw message.
+      setExportMessage({ kind: "error", text: ARTIST_EXPORT_ERROR })
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const [requestedPage, setPage] = useState(1)
-  const filtered = useMemo(() => filterArtistDirectory(artists, query), [artists, query])
+  const filtered = useMemo(() => filterArtistDirectory(artists, query)
+    .filter((artist) => matchesArtistReferenteFilter(artist, referenteFilter, referenteContext?.currentUserId ?? null)),
+  [artists, query, referenteFilter, referenteContext])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(requestedPage, pageCount)
   // Clamp before paint when refreshed data shrinks.
@@ -28,15 +72,18 @@ export default function ArtistsListClient({ artists }: { artists: ArtistDirector
     realName: artistRealName(artist),
     displayGenres: artist.genres.length > 0 ? artist.genres.join(" / ") : "-",
     displayLocation: artist.location || "-",
-    events: "Unavailable",
+    referente: referenteLabel(artist.referente_user_id, referenteContext),
     displayFee: artist.fee === null ? "Not provided" : artist.currency?.trim()
       ? `${artist.currency} ${artist.fee.toLocaleString("en")}`
       : `${artist.fee.toLocaleString("en")} (currency unavailable)`,
   }))
 
   return (
-    <div className="mx-auto w-full max-w-[100rem] min-w-0 p-4 sm:p-6">
-      <h1 className="sr-only">Artists</h1>
+    <div className="mx-auto w-full max-w-[100rem] min-w-0 space-y-6 p-4 sm:p-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Artists</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Your roster.</p>
+      </div>
       <div className="min-w-0 space-y-4 rounded-xl bg-muted/50 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2">
@@ -48,6 +95,7 @@ export default function ArtistsListClient({ artists }: { artists: ArtistDirector
                 aria-label="Search artists"
                 value={query}
                 onChange={(event) => { setQuery(event.target.value); setPage(1) }}
+                disabled={loadError}
                 placeholder="Search by name, genre or location"
                 className="bg-background pl-9"
               />
@@ -55,9 +103,9 @@ export default function ArtistsListClient({ artists }: { artists: ArtistDirector
             {query && <Button variant="ghost" size="sm" onClick={() => { setQuery(""); setPage(1); searchRef.current?.focus() }}>Clear search</Button>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" disabled title="CSV export is unavailable">
+            <Button variant="outline" size="sm" onClick={exportCsv} disabled={exporting || loadError || artists.length === 0} aria-describedby={exportMessage ? "artists-export-message" : undefined}>
               <Download aria-hidden="true" className="mr-2 h-4 w-4" />
-              Download CSV (unavailable)
+              {exporting ? "Exporting…" : "Export CSV"}
             </Button>
             <Button size="sm" asChild>
               <Link href="/dashboard/artists/new">
@@ -68,29 +116,61 @@ export default function ArtistsListClient({ artists }: { artists: ArtistDirector
           </div>
         </div>
 
+        {exportMessage && (
+          <p id="artists-export-message" role={exportMessage.kind === "error" ? "alert" : "status"} className={exportMessage.kind === "error" ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+            {exportMessage.text}
+          </p>
+        )}
+
+        {referenteContext && !loadError && artists.length > 0 && (
+          <nav aria-label="Filter artists by referente" className="flex flex-wrap gap-2">
+            {REFERENTE_FILTER_OPTIONS.map((option) => (
+              <Button
+                key={option.value}
+                size="sm"
+                variant={option.value === referenteFilter ? "secondary" : "outline"}
+                aria-pressed={option.value === referenteFilter}
+                onClick={() => { setReferenteFilter(option.value); setPage(1) }}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </nav>
+        )}
+
         <p className="text-sm text-muted-foreground">Artists · A–Z</p>
 
-        {artists.length === 0 ? (
+        {loadError ? (
+          <div className="space-y-4 rounded-xl bg-background px-4 py-12 text-center">
+            <p role="alert" className="text-sm text-destructive">Unable to load artists. Your roster was not changed; please try again.</p>
+            <RetryButton label="Retry loading artists" />
+          </div>
+        ) : artists.length === 0 ? (
           <div className="rounded-xl bg-background px-4 py-12 text-center">
             <p className="text-muted-foreground mb-4">No artists yet. Add your first artist to get started.</p>
             <Button asChild>
               <Link href="/dashboard/artists/new">
                 <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
-                Add artist
+                Add first artist
               </Link>
             </Button>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-xl bg-background px-4 py-12 text-center text-sm">No artists match your search.</div>
+          <div className="space-y-3 rounded-xl bg-background px-4 py-12 text-center text-sm">
+            <p>{referenteFilter === "all" ? "No artists match your search." : "No artists match this search and filter."}</p>
+            <p className="text-muted-foreground">Try another name, genre or location, or clear the search to see all {artists.length} {artists.length === 1 ? "artist" : "artists"}.</p>
+            <Button variant="outline" size="sm" onClick={() => { setQuery(""); setReferenteFilter("all"); setPage(1); searchRef.current?.focus() }}>Show all artists</Button>
+          </div>
         ) : (
           <div role="region" aria-label="Artists table" tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl bg-background focus-visible:outline-2 focus-visible:outline-ring [&_[data-slot=table-container]]:overflow-visible">
-            <Table className="min-w-[56rem] table-fixed [&_td]:whitespace-normal [&_td]:break-words [&_td]:py-3 [&_td]:leading-5">
+            <Table className="min-w-[64rem] table-fixed [&_td]:whitespace-normal [&_td]:break-words [&_td]:py-3 [&_td]:leading-5">
               <colgroup>
                 <col className="w-12" />
                 <col className="w-[25%]" />
                 <col className="w-[17%]" />
                 <col className="w-[20%]" />
                 <col className="w-28" />
+                <col className="w-36" />
                 <col />
                 <col className="w-20" />
               </colgroup>
@@ -100,7 +180,7 @@ export default function ArtistsListClient({ artists }: { artists: ArtistDirector
                   <TableHead aria-sort="ascending">Artist</TableHead>
                   <TableHead>Genres</TableHead>
                   <TableHead>Location</TableHead>
-                  <TableHead className="text-center">Events</TableHead>
+                  <TableHead>Referente</TableHead>
                   <TableHead className="text-center">Fee</TableHead>
                   <TableHead className="text-center">Actions</TableHead>
                 </TableRow>
@@ -123,7 +203,7 @@ export default function ArtistsListClient({ artists }: { artists: ArtistDirector
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{artist.displayGenres}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{artist.displayLocation}</TableCell>
-                    <TableCell className="text-center text-sm">{artist.events}</TableCell>
+                    <TableCell className="text-sm">{artist.referente}</TableCell>
                     <TableCell className="text-center text-sm">{artist.displayFee}</TableCell>
                     <TableCell>
                       <DropdownMenu>

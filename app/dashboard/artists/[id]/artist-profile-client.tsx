@@ -1,11 +1,11 @@
 "use client"
 
-import { useEffect, useState, useCallback, type ComponentProps } from "react"
+import { useEffect, useState, useCallback, type ComponentProps, type ReactNode } from "react"
 import { useSearchParams, useRouter, usePathname } from "next/navigation"
 import Link from "next/link"
 import { parseISO } from "date-fns"
 import { Day, labelGridcell } from "react-day-picker"
-import type { Booking } from "@/lib/actions/bookings"
+import type { BookingCalendarItem } from "@/lib/actions/bookings"
 import type { EventWithRelations } from "@/lib/actions/events"
 import {
   ChevronRight,
@@ -25,8 +25,12 @@ import { type Artist } from "@/lib/actions/artists"
 import { parseSocialLinks, parseDocuments, artistMetadataHref } from "@/lib/artist-validation"
 import { NewBookingModal } from "@/components/dashboard/new-booking-modal"
 import { RetryButton } from "@/components/retry-button"
+import { ArtistDefaultCommission } from "./artist-default-commission"
 import { formatArtistBaseRate } from "@/lib/artist-base-rate"
-import { formatBookingTime } from "@/lib/booking-display"
+import { bookingTimeSortKey, formatBookingTimeRange } from "@/lib/booking-display"
+import { eventDateParts } from "@/lib/event-date-display"
+
+const UPCOMING_EVENTS_LIMIT = 5
 
 // Social icon mapping
 function getSocialIcon(type: string) {
@@ -62,13 +66,17 @@ function ArtistCalendarDay({ modifiers, ...props }: ComponentProps<typeof Day>) 
 
 interface ArtistProfileClientProps {
   artist: Artist
-  bookings: Booking[]
+  bookings: BookingCalendarItem[]
   events: EventWithRelations[]
   calendarError?: boolean
   calendarToday: string
+  /** Travel documents section (server-loaded, self-saving); kept outside the tabs so drafts survive. */
+  travelDocuments?: ReactNode
+  /** Referente (work owner) control, rendered under the header. */
+  referentePanel?: ReactNode
 }
 
-export function ArtistProfileClient({ artist, bookings, events, calendarError = false, calendarToday }: ArtistProfileClientProps) {
+export function ArtistProfileClient({ artist, bookings, events, calendarError = false, calendarToday, travelDocuments, referentePanel }: ArtistProfileClientProps) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
@@ -126,9 +134,9 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
 
   // One server-selected date-only reference is shared with hydration and the day picker.
   const today = parseISO(calendarToday)
-  const isUpcomingActive = (item: Booking | EventWithRelations) =>
+  const isUpcomingActive = (item: BookingCalendarItem | EventWithRelations) =>
     item.artist_id === artist.id &&
-    (item.status === "in_progress" || item.status === "confirmed") &&
+    (item.status === "in_progress" || item.status === "hold" || item.status === "option" || item.status === "confirmed") &&
     parseISO(item.date) >= today
 
   const calendarBookings = bookings.filter(isUpcomingActive)
@@ -145,16 +153,27 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
   const calendarEvents = [
     ...calendarBookings.map((booking) => ({
       id: `booking-${booking.id}`, date: parseISO(booking.date),
-      title: `${displayName} · Booking`, location: "", time: formatBookingTime(booking.start_time),
+      title: `${displayName} · Booking`, location: "",
+      time: formatBookingTimeRange(booking.start_time, booking.duration_minutes),
+      sortTime: bookingTimeSortKey(booking.start_time),
       href: `/dashboard/bookings/${booking.id}`,
       sameDayCount: bookingsPerDay.get(booking.date) ?? 1,
     })),
+    // Events store a date only: on a shared day they follow the timed bookings.
     ...events.filter(isUpcomingActive).map((event) => ({
       id: `event-${event.id}`, date: parseISO(event.date), title: event.title,
-      location: event.location || "", time: "", href: null, sameDayCount: 0,
+      location: event.location || "", time: "", sortTime: bookingTimeSortKey(null),
+      href: `/dashboard/events/${event.id}`, sameDayCount: 0,
     })),
-  ].sort((a, b) => a.date.getTime() - b.date.getTime() || a.time.localeCompare(b.time))
+  ].sort((a, b) =>
+    a.date.getTime() - b.date.getTime() || a.sortTime - b.sortTime || a.id.localeCompare(b.id))
   const hasCalendarItems = calendarEvents.length > 0
+
+  // Overview: the artist's next active events (events only, not bookings), soonest first.
+  const upcomingEvents = events
+    .filter(isUpcomingActive)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+  const shownUpcomingEvents = upcomingEvents.slice(0, UPCOMING_EVENTS_LIMIT)
 
   return (
     <div className="min-w-0 space-y-6 p-4 sm:p-6 [overflow-wrap:anywhere]">
@@ -202,6 +221,8 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
           </Button>
         </div>
       </div>
+
+      {referentePanel}
 
       {/* Two-column info cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -283,7 +304,7 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
         </Card>
 
         {/* Pricing Card */}
-        <Card className="bg-[#f9fafb]">
+        <Card className="bg-[#f9fafb] dark:bg-muted">
           <CardContent className="p-4 sm:p-6">
             <h3 className="text-lg font-semibold mb-4">Pricing</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
@@ -315,6 +336,13 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
                   <p className="text-sm mt-1">{artist.pricing_notes}</p>
                 </div>
               )}
+              <ArtistDefaultCommission
+                artistId={artist.id}
+                type={artist.default_commission_type}
+                value={artist.default_commission_value}
+                mode={artist.default_commission_mode}
+                currency={artist.default_commission_currency}
+              />
             </div>
           </CardContent>
         </Card>
@@ -434,10 +462,64 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
                 </div>
               </section>
 
-              {/* Latest Events Section */}
-              <section>
-                <h3 className="text-xl font-semibold mb-3">Latest events</h3>
-                <p className="text-muted-foreground italic">No events yet.</p>
+              {/* Upcoming Events Section */}
+              <section aria-labelledby="upcoming-events-heading">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 id="upcoming-events-heading" className="text-xl font-semibold">Upcoming events</h3>
+                  {!calendarError && upcomingEvents.length > 0 && (
+                    <Link
+                      href={`${pathname}?tab=calendar`}
+                      scroll={false}
+                      className="rounded-sm text-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    >
+                      View all in calendar
+                    </Link>
+                  )}
+                </div>
+                {calendarError ? (
+                  <div className="space-y-3">
+                    <p role="alert" className="text-sm text-destructive">
+                      Unable to load this artist’s events. Please refresh to try again.
+                    </p>
+                    <RetryButton label="Retry loading events" />
+                  </div>
+                ) : shownUpcomingEvents.length === 0 ? (
+                  <p className="text-muted-foreground italic">No upcoming events.</p>
+                ) : (
+                  <>
+                    <ul className="space-y-3">
+                      {shownUpcomingEvents.map((event) => {
+                        const { month, day } = eventDateParts(event.date)
+                        return (
+                          <li key={event.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+                            <div className="flex min-w-0 items-center gap-4">
+                              <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded bg-muted text-center">
+                                <span className="text-xs font-medium uppercase text-muted-foreground">{month}</span>
+                                <span className="text-lg font-semibold">{day}</span>
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-medium">
+                                  <Link href={`/dashboard/events/${event.id}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                                    {event.title}
+                                  </Link>
+                                </p>
+                                {event.location && <p className="text-sm text-muted-foreground">{event.location}</p>}
+                              </div>
+                            </div>
+                            <Badge variant={event.status === "confirmed" ? "default" : "secondary"}>
+                              {event.status === "confirmed" ? "Confirmed" : "In progress"}
+                            </Badge>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {upcomingEvents.length > shownUpcomingEvents.length && (
+                      <p className="mt-3 text-sm text-muted-foreground">
+                        Showing the next {shownUpcomingEvents.length} of {upcomingEvents.length} upcoming events.
+                      </p>
+                    )}
+                  </>
+                )}
               </section>
             </TabsContent>
 
@@ -481,7 +563,7 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
                             </div>
                             <div className="min-w-0">
                               <p className="font-medium">
-                                {event.href ? <Link href={event.href} className="hover:underline">{event.title}</Link> : event.title}
+                                <Link href={event.href} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">{event.title}</Link>
                               </p>
                               <p className="text-sm text-muted-foreground">
                                 {[event.location, event.time].filter(Boolean).join(" • ")}
@@ -598,8 +680,9 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
                           size="icon"
                           className="text-destructive"
                           disabled
+                          aria-label={`Delete ${doc.name} (not available yet)`}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 aria-hidden="true" className="h-4 w-4" />
                         </Button>
                       </div>
                     </div>
@@ -668,6 +751,8 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
         </CardContent>
       </Card>
 
+      {travelDocuments}
+
       {/* New Booking Modal */}
       <NewBookingModal
         open={isBookingModalOpen}
@@ -675,11 +760,13 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
         preselectedArtist={artist}
         existingBookings={calendarError ? null : bookings}
         calendarToday={calendarToday}
+        returnTo="artist"
       />
 
       {/* Footer */}
       <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 px-4 py-4 text-xs text-muted-foreground">
-        <span>© 2025 Backbeat. All rights reserved.</span>
+        {/* Year of the configured calendar day (server zone policy), not the viewer clock. */}
+        <span>© {calendarToday.slice(0, 4)} Backbeat. All rights reserved.</span>
         <span>Terms, Privacy, Help and Contact are currently unavailable.</span>
       </footer>
     </div>

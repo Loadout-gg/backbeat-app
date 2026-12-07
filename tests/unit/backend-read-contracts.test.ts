@@ -117,7 +117,7 @@ function makeRow(table: Table, index: number): Row {
       title: "Synthetic event",
       location: null,
       promoter_id: null,
-      artists: { id: ARTIST, name: "Artist" },
+      artists: { id: ARTIST, name: "Artist", stage_name: null },
       promoters: null,
     }
   }
@@ -441,7 +441,23 @@ const readers = [
     run: () => getBookings(),
     order: "date.asc,id.asc",
     status: null,
-    columns: "*,artist:artists(id,stage_name,name,surname,location,fee,currency,profile_image_url)",
+    columns: "id,artist_id,date,start_time,duration_minutes,status,hold_expires_on,created_at,referente_user_id,venue_name,venue_address,artist:artists(stage_name,name)",
+  },
+  {
+    name: "dashboard bookings",
+    table: "bookings" as Table,
+    run: () => getBookings({ fields: "dashboard" }),
+    order: "date.asc,id.asc",
+    status: null,
+    columns: "id,artist_id,date,start_time,duration_minutes,status,venue_name,venue_address,artist:artists(stage_name,name)",
+  },
+  {
+    name: "artist calendar bookings",
+    table: "bookings" as Table,
+    run: () => getBookings({ fields: "calendar" }),
+    order: "date.asc,id.asc",
+    status: null,
+    columns: "id,artist_id,date,start_time,duration_minutes,status",
   },
   {
     name: "events",
@@ -449,7 +465,7 @@ const readers = [
     run: () => listEvents(),
     order: "date.desc,created_at.desc,id.asc",
     status: null,
-    columns: "*,artists:artist_id(id,name),promoters:promoter_id(id,name,company_name)",
+    columns: "id,title,date,location,status,artist_id,artists:artist_id(id,name,stage_name),promoters:promoter_id(id,name,company_name)",
   },
   {
     name: "events in progress",
@@ -457,7 +473,7 @@ const readers = [
     run: () => listEventsInProgress(),
     order: "date.asc,created_at.desc,id.asc",
     status: "eq.in_progress",
-    columns: "*,artists:artist_id(id,name),promoters:promoter_id(id,name,company_name)",
+    columns: "id,title,date,location,status,artist_id,artists:artist_id(id,name,stage_name),promoters:promoter_id(id,name,company_name)",
   },
   {
     name: "promoters",
@@ -473,7 +489,8 @@ const readers = [
     run: () => listArtists(),
     order: "name.asc,id.asc",
     status: null,
-    columns: "*",
+    // Explicit projection: never "*", never date_of_birth (migration 009, sensitive).
+    columns: "id,workspace_id,name,email,phone,notes,stage_name,surname,location,travel_fee,pricing_notes,overview,dj_equipment,sound_system,allergies,special_diet,special_needs,genres,fee,currency,social_links,documents,profile_image_url,default_commission_type,default_commission_value,default_commission_mode,default_commission_currency,referente_user_id,tour_manager_name,tour_manager_phone,tour_manager_email,manager_name,manager_phone,manager_email,created_at,updated_at",
   },
 ]
 

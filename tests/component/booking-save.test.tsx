@@ -7,6 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), 
 vi.mock("@/lib/actions/bookings", () => ({ updateBooking, deleteBooking: vi.fn() }))
 import { EventBookingClient } from "@/app/dashboard/bookings/[id]/event-booking-client"
 import type { BookingWithArtist } from "@/lib/actions/bookings"
+import { BOOKING_DETAIL_FIELDS } from "@/lib/booking-show-details"
 const booking: BookingWithArtist = {
   fee_amount_minor: null, fee_currency: null,
   id: "booking-a", workspace_id: "workspace-a", artist_id: "artist-a", date: "2026-10-12", start_time: "19:00:00",
@@ -47,7 +48,9 @@ it("enables the date and five approved venue/contact fields with unique labels a
   }
   expect(screen.getByLabelText("Email").getAttribute("type")).toBe("email")
   const enabled = Array.from(container.querySelectorAll("input:not([type=time]):not([readonly])")).filter(input => !input.matches(":disabled"))
-  expect(enabled).toEqual([screen.getByLabelText("Booking date"), ...approved])
+  const details = BOOKING_DETAIL_FIELDS.map(field => container.querySelector(`#booking-${field.key.replaceAll("_", "-")}`))
+  expect(details).not.toContain(null)
+  expect(new Set(enabled)).toEqual(new Set([screen.getByLabelText("Booking date"), ...approved, ...details.filter(input => input?.matches("input:not([type=time])"))]))
 })
 it.each(["edited", "blank"])("submits explicit %s venue and main contact strings", async (mode) => {
   updateBooking.mockResolvedValueOnce({ success: true })
@@ -57,9 +60,8 @@ it.each(["edited", "blank"])("submits explicit %s venue and main contact strings
     fireEvent.change(screen.getByLabelText(label), { target: { value: draft[key] } })
   }
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, {
-    start_time: "19:00", duration_minutes: 60, notes: "Original note", ...draft,
-  }))
+  // Only the changed venue/contact fields are sent; unchanged time, duration and note are not rewritten.
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, draft))
   expect(refresh).toHaveBeenCalledOnce()
 })
 it.each(["returned", "thrown"])("preserves the new-field draft across %s failure and retry", async (failure) => {
@@ -72,12 +74,12 @@ it.each(["returned", "thrown"])("preserves the new-field draft across %s failure
     fireEvent.change(screen.getByLabelText(label), { target: { value: draft[key as keyof typeof draft] } })
   }
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  expect((await screen.findByRole("alert")).textContent).toContain(failure === "returned" ? "Save denied" : "Unable to save booking. Please try again.")
+  expect((await screen.findByRole("alert")).textContent).toContain(failure === "returned" ? "Save denied" : "The result could not be confirmed")
   expect(refresh).not.toHaveBeenCalled()
   for (const [key, label] of Object.entries(fieldLabels)) {
     expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(draft[key as keyof typeof draft])
   }
-  const payload = { start_time: "19:00", duration_minutes: 60, notes: "Original note", ...draft }
+  const payload = draft
   expect(updateBooking).toHaveBeenNthCalledWith(1, booking.id, payload)
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
@@ -95,47 +97,51 @@ it.each([
   ["09:00:00", "19:00", "20:00"],
   ["19:00:00", "00:00", "01:00"],
   ["09:00:00", "12:00", "13:00"],
-  ["09:00:00", "23:30", "00:30"],
+  ["09:00:00", "23:30", "00:30 (next day)"],
 ])("saves a 24-hour edit from %s to %s with a matching 24-hour end time", async (initial, edited, end) => {
   updateBooking.mockResolvedValueOnce({ success: true })
   render(<EventBookingClient booking={{ ...booking, start_time: initial }} />)
   fireEvent.change(screen.getByDisplayValue(initial.slice(0, 5)), { target: { value: edited } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, {
-    start_time: edited, duration_minutes: 60, notes: "Original note",
-    venue_name: "", venue_address: "", contact_name_main: "", contact_phone_main: "", contact_email_main: "",
-  }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, { start_time: edited }))
   expect((screen.getByLabelText("End time") as HTMLInputElement).value).toBe(end)
   expect(screen.queryByText(/^(AM|PM)$/)).toBeNull()
   expect(screen.queryByRole("combobox")).toBeNull()
 })
-it("disables unsaved placeholder inputs, nested buttons and the driver checkbox", () => {
-  render(<EventBookingClient booking={booking} />)
-  const placeholders = ["Event type", "Expected audience", "Artist name", "Driver name", "Driver phone number", "Distance"]
-  for (const placeholder of placeholders) {
-    for (const input of screen.getAllByPlaceholderText(placeholder)) {
-      expect(input.matches(":disabled"), placeholder).toBe(true)
-      input.focus()
-      expect(document.activeElement).not.toBe(input)
-      expect((input as HTMLInputElement).value).toBe("")
-    }
-  }
-  for (const placeholder of ["Contact name", "Phone number", "Email"]) {
-    const secondary = screen.getAllByPlaceholderText(placeholder)[1]
-    expect(secondary.matches(":disabled")).toBe(true)
-    secondary.focus()
-    expect(document.activeElement).not.toBe(secondary)
-    expect((secondary as HTMLInputElement).value).toBe("")
-  }
-  const addArtist = screen.getByRole("button", { name: "Add artist" })
-  expect(addArtist.matches(":disabled")).toBe(true)
-  addArtist.focus()
-  expect(document.activeElement).not.toBe(addArtist)
-  const checkbox = screen.getByRole("checkbox", { name: "Same driver Inbound/Outbound" })
-  expect(checkbox.matches(":disabled")).toBe(true)
-  fireEvent.click(checkbox)
-  expect(checkbox.getAttribute("aria-checked")).toBe("true")
-  expect(screen.getByText("Not available yet: event type, expected audience, lineup, driver and secondary contact fields are not saved.")).toBeTruthy()
+it("saves only the edited show details, converted to stored values; driver placeholders moved to travel legs", async () => {
+  updateBooking.mockResolvedValue({ success: true })
+  render(<EventBookingClient booking={{ ...booking, event_type: "Festival", capacity: 500, doors_open: "22:00:00" }} />)
+  expect((screen.getByLabelText("Event type") as HTMLInputElement).value).toBe("Festival")
+  expect((screen.getByLabelText("Capacity") as HTMLInputElement).value).toBe("500")
+  expect((screen.getByLabelText("Doors open") as HTMLInputElement).value).toBe("22:00")
+  for (const field of BOOKING_DETAIL_FIELDS) expect(screen.getByLabelText(field.label).matches(":disabled"), field.label).toBe(false)
+  expect(screen.queryByText(/Not available yet/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Add artist" })).toBeNull()
+  fireEvent.change(screen.getByLabelText("Expected audience"), { target: { value: "12 hundred" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  expect(await screen.findByText("Expected audience must be a whole number")).toBeTruthy()
+  expect(updateBooking).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText("Expected audience"), { target: { value: " 1200 " } })
+  fireEvent.change(screen.getByLabelText("Capacity"), { target: { value: "" } })
+  fireEvent.change(screen.getByLabelText("Doors close"), { target: { value: "05:00" } })
+  fireEvent.change(screen.getByLabelText("Other acts"), { target: { value: "Act A\nAct B" } })
+  fireEvent.change(screen.getByLabelText("Email (secondary)"), { target: { value: "second@example.test" } })
+  fireEvent.change(screen.getByLabelText("Event type"), { target: { value: " Festival " } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledTimes(1))
+  expect(updateBooking).toHaveBeenCalledWith("booking-a", {
+    expected_audience: 1200, capacity: null, doors_close: "05:00", other_acts: "Act A\nAct B", contact_email_secondary: "second@example.test",
+  })
+  // The confirmed values are the new baseline: an unchanged second save sends none of them again.
+  fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "Main room" } })
+  // The button reads "Saving..." until the first save settles.
+  fireEvent.click(await screen.findByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledTimes(2))
+  expect(updateBooking).toHaveBeenLastCalledWith("booking-a", { stage: "Main room" })
+  await screen.findByRole("button", { name: "Update booking" })
+  for (const placeholder of ["Driver name", "Driver phone number", "Distance"]) expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
+  expect(screen.queryByRole("checkbox", { name: "Same driver Inbound/Outbound" })).toBeNull()
+  expect(screen.getByText("Drivers are recorded per travel leg in the Travel tab.")).toBeTruthy()
   expect(screen.getByDisplayValue("19:00").matches(":disabled")).toBe(false)
   expect(screen.getByDisplayValue("Original note").matches(":disabled")).toBe(false)
   expect(screen.getByRole("button", { name: "Update booking" }).matches(":disabled")).toBe(false)
@@ -156,7 +162,9 @@ it("recovers from a thrown save promise and retains user input", async () => {
   render(<EventBookingClient booking={booking} />)
   fireEvent.change(screen.getByDisplayValue("Original note"), { target: { value: "Keep this edit" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  expect((await screen.findByRole("alert")).textContent).toContain("Unable to save booking. Please try again.")
+  const alert = await screen.findByRole("alert")
+  expect(alert.textContent).toContain("The result could not be confirmed")
+  expect(alert.textContent).toContain("Your changes are still on this page")
   expect((screen.getByRole("button", { name: "Update booking" }) as HTMLButtonElement).disabled).toBe(false)
   expect(screen.getByDisplayValue("Keep this edit")).toBeTruthy()
   expect(refresh).not.toHaveBeenCalled()
@@ -170,11 +178,7 @@ it("edits a booking date without changing other supported values", async () => {
   expect(date.value).toBe(booking.date)
   fireEvent.change(date, { target: { value: "2026-10-26" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, {
-    date: "2026-10-26", start_time: "19:00", duration_minutes: 60,
-    notes: "Original note", venue_name: "", venue_address: "",
-    contact_name_main: "", contact_phone_main: "", contact_email_main: "",
-  }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, { date: "2026-10-26" }))
   expect(refresh).toHaveBeenCalledOnce()
 })
 it("rejects an empty date before calling the action", async () => {
@@ -212,7 +216,7 @@ it("records a booking fee without changing the artist rate or the note", async (
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
   const payload = updateBooking.mock.calls[0][1]
-  expect(payload).toMatchObject({ fee_amount_minor: 105000, fee_currency: "EUR", notes: "Original note" })
+  expect(payload).toEqual({ fee_amount_minor: 105000, fee_currency: "EUR" })
   expect(payload).not.toHaveProperty("artist")
   expect(payload).not.toHaveProperty("fee")
   expect(payload).not.toHaveProperty("status")

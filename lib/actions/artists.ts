@@ -7,12 +7,16 @@ import { getCurrentWorkspaceId } from "./workspace"
 import { revalidatePath } from "next/cache"
 import {
   createArtistSchema,
+  ARTIST_TEAM_CONTACT_FIELDS,
   updateArtistSchema,
   withArtistContact,
   type CreateArtistInput,
   type UpdateArtistInput,
   type SocialLink,
 } from "@/lib/artist-validation"
+import { artistDefaultCommissionSchema, type ArtistDefaultCommissionInput, type CommissionMode, type CommissionType } from "@/lib/booking-finance"
+import type { BookingFeeCurrency } from "@/lib/booking-fee"
+import { bookingIdSchema } from "@/lib/booking-validation"
 
 export type {
   CreateArtistInput,
@@ -50,8 +54,27 @@ export type Artist = {
   documents: { name: string; url: string }[]
   updated_at: string | null
   profile_image_url: string | null
+  /** Present after migration 007. Percent in basis points; all-or-none with the mode. */
+  default_commission_type?: CommissionType | null
+  default_commission_value?: number | null
+  default_commission_mode?: CommissionMode | null
+  /** Set exactly when the default type is fixed; the value is in minor units of this currency. */
+  default_commission_currency?: BookingFeeCurrency | null
+  /** Present after migration 011. User id of the referente (work owner); null = to assign. */
+  referente_user_id?: string | null
+  /** Present after migration 012. */
+  tour_manager_name?: string | null
+  tour_manager_phone?: string | null
+  tour_manager_email?: string | null
+  manager_name?: string | null
+  manager_phone?: string | null
+  manager_email?: string | null
 }
 
+
+// Explicit profile/list projection. artists.date_of_birth (migration 009) is sensitive and is
+// read only by lib/actions/artist-travel-documents.ts: never add it here, never select "*".
+const ARTIST_COLUMNS = "id,workspace_id,name,email,phone,notes,stage_name,surname,location,travel_fee,pricing_notes,overview,dj_equipment,sound_system,allergies,special_diet,special_needs,genres,fee,currency,social_links,documents,profile_image_url,default_commission_type,default_commission_value,default_commission_mode,default_commission_currency,referente_user_id,tour_manager_name,tour_manager_phone,tour_manager_email,manager_name,manager_phone,manager_email,created_at,updated_at"
 
 export async function listArtists(): Promise<Artist[]> {
   const supabase = await createClient()
@@ -60,7 +83,7 @@ export async function listArtists(): Promise<Artist[]> {
   const data = await readCompleteCollection<Artist>(async (from, to) => {
     const { data, error, count } = await supabase
       .from("artists")
-      .select("*", { count: "exact" })
+      .select(ARTIST_COLUMNS, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("name", { ascending: true })
       .order("id", { ascending: true })
@@ -141,7 +164,7 @@ export async function getArtist(id: string): Promise<Artist | null> {
 
   const { data, error } = await supabase
     .from("artists")
-    .select("*")
+    .select(ARTIST_COLUMNS)
     .eq("id", id)
     .eq("workspace_id", workspaceId)
     .single()
@@ -274,6 +297,9 @@ export async function updateArtist(
   if (input.allergies !== undefined) updateData.allergies = input.allergies || null
   if (input.special_diet !== undefined) updateData.special_diet = input.special_diet || null
   if (input.special_needs !== undefined) updateData.special_needs = input.special_needs || null
+  for (const field of ARTIST_TEAM_CONTACT_FIELDS) {
+    if (input[field] !== undefined) updateData[field] = input[field] || null
+  }
 
   const { data: updated, error } = await supabase
     .from("artists")
@@ -293,5 +319,43 @@ export async function updateArtist(
   revalidatePath(`/dashboard/artists/${id}`)
   revalidatePath("/dashboard")
 
+  return { success: true }
+}
+
+/**
+ * Default agency commission of an artist (type, value, mode, and a currency when fixed),
+ * prefilled on new bookings.
+ * Null clears it. Workspace-scoped, affected-row witness, fixed error copy.
+ */
+export async function updateArtistDefaultCommission(
+  id: string,
+  input: ArtistDefaultCommissionInput,
+): Promise<{ success: boolean; error?: string }> {
+  if (!bookingIdSchema.safeParse(id).success) return { success: false, error: "Invalid artist ID" }
+  const validated = artistDefaultCommissionSchema.safeParse(input)
+  if (!validated.success) return { success: false, error: validated.error.issues[0].message }
+  const supabase = await createClient()
+  const workspaceId = await getCurrentWorkspaceId()
+
+  const { data: updated, error } = await supabase
+    .from("artists")
+    .update({
+      default_commission_type: validated.data?.type ?? null,
+      default_commission_value: validated.data?.value ?? null,
+      default_commission_mode: validated.data?.mode ?? null,
+      default_commission_currency: validated.data?.currency ?? null,
+    })
+    .eq("id", id)
+    .eq("workspace_id", workspaceId)
+    .select("id")
+    .maybeSingle()
+
+  if (error) {
+    console.error("Error updating the artist default commission:", error)
+    return { success: false, error: "Unable to save the default commission. Please try again." }
+  }
+  if (!updated) return { success: false, error: "Artist not found" }
+
+  revalidatePath(`/dashboard/artists/${id}`)
   return { success: true }
 }

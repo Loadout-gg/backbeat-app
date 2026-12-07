@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261202-referente",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-02; PDR v0.1 2026-11-27 https://claude.ai/artifact/P2DHXpZo63obETd3B8MvsF (not opened by the agent)",
+  "source": {
+    "head": "87b499833dc1c38586a7090b9e6cb6dc1b200cfc",
+    "branch": "staging",
+    "worktree_state": "Clean worktree from origin/staging; PR #36 read at 054696cbc63861d554668d10f1410df2b5c66392 via Git objects only."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 16304,
+      "sha256": "8512a871bf6de18d80a0324bbb712874b49cb69ed6089472cd4c43fbbdcb137b"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 10183,
+      "sha256": "f3a324741d29c3d2d360b8c342e35f6dc4a37c2628e84f6b2aad2a01b0204aeb"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Product requirements are Simone's (PDR v0.1) and are not an access grant. No code, migration or SQL was written or run. Migration number 011 is stated, not reserved. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}

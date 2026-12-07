@@ -33,7 +33,7 @@ it("preserves the named API on the security-patched 11.x parser edge", () => {
   const parserRequire = createRequire(tsRequire.resolve("@typescript-eslint/parser"))
   const estreeRequire = createRequire(parserRequire.resolve("@typescript-eslint/typescript-estree"))
   const { minimatch, Minimatch } = estreeRequire("minimatch")
-  expect(estreeRequire("minimatch/package.json").version).toBe("11.0.9")
+  expect(estreeRequire("minimatch/package.json").version).toBe("11.0.10")
   expect(minimatch("src/file.ts", "**/*.ts")).toBe(true)
   expect(new Minimatch("**/*.ts").match("src/file.js")).toBe(false)
 })

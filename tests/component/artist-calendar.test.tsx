@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({ getArtist: vi.fn(), getBookings: vi.fn(), list
 vi.mock("@/lib/actions/artists", () => ({ getArtist: mocks.getArtist }))
 vi.mock("@/lib/actions/bookings", () => ({ getBookings: mocks.getBookings }))
 vi.mock("@/lib/actions/events", () => ({ listEvents: mocks.listEvents }))
+vi.mock("@/lib/actions/artist-travel-documents", () => ({ getArtistTravelProfile: vi.fn(async () => ({ artistId: "artist-a", dateOfBirth: null, documents: [], archived: [], relationshipEndedAt: null, activity: [], scansEnabled: false })) }))
 vi.mock("@/components/dashboard/new-booking-modal", () => ({ NewBookingModal: () => null }))
 vi.mock("next/navigation", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/navigation")>(),
@@ -55,6 +56,8 @@ it("shows only this artist's today/future active entries, sorted by date, with a
     { ...booking, id: "cancelled", status: "cancelled" },
     { ...booking, id: "completed", status: "completed" },
     { ...booking, id: "past", date: "2026-09-28" },
+    { ...booking, id: "held", date: "2027-04-01", status: "hold" },
+    { ...booking, id: "optioned", date: "2027-05-01", status: "option" },
   ])
   mocks.listEvents.mockResolvedValue([
     event, { ...event, id: "today", date: "2026-09-29", title: "Today show", status: "in_progress" },
@@ -66,6 +69,7 @@ it("shows only this artist's today/future active entries, sorted by date, with a
   render(await ArtistPage({ params: Promise.resolve({ id: artist.id }) }))
   expect(screen.getAllByRole("link", { name: /DJ Alice/ }).map(link => link.getAttribute("href"))).toEqual([
     "/dashboard/bookings/booking-a", "/dashboard/bookings/later",
+    "/dashboard/bookings/held", "/dashboard/bookings/optioned",
   ])
   expect(screen.getByText("Today show")).toBeTruthy()
   for (const name of ["Other artist show", "Cancelled show", "Completed show", "Past show"]) expect(screen.queryByText(name)).toBeNull()
@@ -134,13 +138,13 @@ it("keeps persisted occupancy separate from selection when occupied and empty da
   expect(bookingRow?.textContent).toContain("Sep30")
   expect(screen.getByText("Autumn show")).toBeTruthy()
 })
-it("reads scoped persisted calendar data and renders a booking link and event without a fabricated detail route", async () => {
+it("reads scoped persisted calendar data and links the booking and the event to their own detail pages", async () => {
   render(await ArtistPage({ params: Promise.resolve({ id: artist.id }) }))
-  expect(mocks.getBookings).toHaveBeenCalledWith({ artistId: artist.id, failOnError: true })
+  expect(mocks.getBookings).toHaveBeenCalledWith({ artistId: artist.id, failOnError: true, fields: "calendar" })
   expect(mocks.listEvents).toHaveBeenCalledOnce()
   expect(mocks.listEvents).toHaveBeenCalledWith({ artistId: artist.id })
   expect(screen.getByRole("link", { name: /DJ Alice/ }).getAttribute("href")).toBe("/dashboard/bookings/booking-a")
-  expect(screen.getByText("Autumn show").closest("a")).toBeNull()
+  expect(screen.getByRole("link", { name: "Autumn show" }).getAttribute("href")).toBe("/dashboard/events/event-a")
   expect(screen.queryByText("No upcoming bookings or events for this artist.")).toBeNull()
 })
 it("hydrates a UTC server response in Los Angeles across Rome midnight without changing rows, month or today", async () => {

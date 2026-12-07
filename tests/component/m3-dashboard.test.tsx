@@ -2,7 +2,7 @@
 import React from "react"
 import { afterEach, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import type { Booking } from "@/lib/actions/bookings"
+import type { BookingDashboardItem } from "@/lib/actions/bookings"
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("@/lib/actions/artists", () => ({ getArtists: vi.fn().mockResolvedValue([]) }))
 vi.mock("@/lib/actions/bookings", () => ({ createBooking: vi.fn() }))
@@ -96,20 +96,31 @@ it("shows persisted booking venue and address without substituting an artist cit
   expect(screen.getByText(/Synthetic venue/).textContent).toBe("Synthetic address 42, Synthetic venue • 09:45")
   expect(screen.getByRole("link", { name: "Continue setup" }).getAttribute("href")).toBe("/dashboard/bookings/synthetic-booking")
 })
-const booking = (overrides: Partial<Booking> = {}): Booking => ({
-  fee_amount_minor: null, fee_currency: null,
-  id: "synthetic-booking", workspace_id: "synthetic-workspace", artist_id: "synthetic-artist",
-  date: "2030-01-02", start_time: "09:45", duration_minutes: null, notes: null,
-  venue_name: null, venue_address: null, contact_name_main: null, contact_phone_main: null,
-  contact_email_main: null, status: "in_progress", created_at: "", updated_at: "", ...overrides,
+const booking = (overrides: Partial<BookingDashboardItem> = {}): BookingDashboardItem => ({
+  id: "synthetic-booking", artist_id: "synthetic-artist", date: "2030-01-02", start_time: "09:45", duration_minutes: null,
+  status: "in_progress", venue_name: null, venue_address: null, artist: null, ...overrides,
 })
-const props = { welcomeMessage: "Welcome back", stats: { eventsInProgress: 7, bookingsInProgress: 99, totalArtists: 12 }, eventsInProgress: [], bookings: [], calendarToday: "2026-11-14" }
-it("exposes only the three supported metrics with the filtered booking count", () => {
+const props = { welcomeMessage: "Welcome back", stats: { eventsInProgress: 7, bookingsInProgress: 99, totalArtists: 12, totalPromoters: 5 }, eventsInProgress: [], bookings: [], calendarToday: "2026-11-14" }
+it("exposes only the four supported metrics with the filtered booking count", () => {
   render(<DashboardContent {...props} bookings={[booking(), booking({ id: "other", status: "cancelled" })]} />)
   expect(screen.queryByText("Performance in progress")).toBeNull()
   const summary = screen.getByRole("region", { name: "Workspace overview" })
-  expect(within(summary).getAllByRole("term")).toHaveLength(3)
-  expect(within(summary).getAllByRole("definition").map(el => el.textContent)).toEqual(["7", "1", "12"])
+  expect(within(summary).getAllByRole("term")).toHaveLength(4)
+  expect(within(summary).getAllByRole("definition").map(el => el.textContent)).toEqual(["7", "1", "12", "5"])
+})
+it("shows the workspace promoter count as a card linking to the promoters list", () => {
+  render(<DashboardContent {...props} />)
+  const summary = screen.getByRole("region", { name: "Workspace overview" })
+  const link = within(summary).getByRole("link", { name: /Promoters/ })
+  expect(link.getAttribute("href")).toBe("/dashboard/promoters")
+  expect(within(link).getByRole("term").textContent).toBe("Promoters")
+  expect(within(link).getByRole("definition").textContent).toBe("5")
+  expect(within(summary).getAllByRole("link")).toHaveLength(1)
+})
+it("renders a zero promoter count rather than hiding the card", () => {
+  render(<DashboardContent {...props} stats={{ ...props.stats, totalPromoters: 0 }} />)
+  const link = within(screen.getByRole("region", { name: "Workspace overview" })).getByRole("link", { name: /Promoters/ })
+  expect(within(link).getByRole("definition").textContent).toBe("0")
 })
 
 // Compatibility checks: these existing behaviors are intentionally unchanged.
@@ -145,4 +156,23 @@ it.each([
 ])("keeps sparse shared booking props compatible: $expected", ({ expected, ...details }) => {
   render(<BookingCard id="synthetic-sparse" month="JAN" day="2" artistName="Synthetic artist" {...details} />)
   expect(screen.getByText(expected, { exact: true })).toBeTruthy()
+})
+it("names an event in progress by the artist stage name, then name, then the event title", () => {
+  const event = { date: "2030-01-02", location: null }
+  render(<DashboardContent {...props} eventsInProgress={[
+    { ...event, id: "e1", title: "First night", artists: { name: "Alice Rossi", stage_name: "DJ Alice" } },
+    { ...event, id: "e2", title: "Second night", artists: { name: "Bruno Bianchi", stage_name: null } },
+    { ...event, id: "e3", title: "Third night", artists: null },
+  ]} />)
+  const section = screen.getByRole("region", { name: "Events in progress" })
+  expect(within(section).getAllByRole("heading").map(el => el.textContent)).toEqual(expect.arrayContaining(["DJ Alice", "Bruno Bianchi", "Third night"]))
+  expect(within(section).queryByText("Alice Rossi")).toBeNull()
+})
+it("renders the footer year from the configured calendar day, not a hard-coded year", () => {
+  const { unmount } = render(<DashboardContent {...props} calendarToday="2031-01-01" />)
+  expect(screen.getByText("© 2031 Backbeat. All rights reserved.")).toBeTruthy()
+  expect(screen.queryByText(/© 2025/)).toBeNull()
+  unmount()
+  render(<DashboardContent {...props} />)
+  expect(screen.getByText("© 2026 Backbeat. All rights reserved.")).toBeTruthy()
 })

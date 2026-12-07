@@ -36,6 +36,9 @@ Sign up with a synthetic email through the local app, or use the automatic test 
 ## Local quality gates
 
 Prerequisites: Node version from `.node-version`, pnpm **12.3.4**; Google Chrome installed for browser tests.
+The current major policy is **26.x**; exact local/CI pins and release gates are in
+[the Node 26 policy](docs/runtime-node26.md). Historical environment commands below
+do not authorize starting a local stack or running fixtures.
 
 ```sh
 node --version

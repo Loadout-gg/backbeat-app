@@ -24,7 +24,8 @@ it("includes non-in-progress bookings and shows their status without inventing a
   render(await BookingsPage())
   expect(within(screen.getByRole("listitem")).getByText("Cancelled", { exact: true })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "Unknown artist" })).toBeTruthy()
-  expect(screen.getByRole("link", { name: "Continue setup" }).getAttribute("href")).toBe("/dashboard/bookings/booking-cancelled")
+  expect(screen.getByRole("link", { name: "View" }).getAttribute("href")).toBe("/dashboard/bookings/booking-cancelled")
+  expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull()
 })
 it("shows a safe read error instead of claiming the workspace is empty", async () => {
   getBookings.mockRejectedValueOnce(new Error("private database detail"))
@@ -51,7 +52,7 @@ it("renders workspace bookings with artist names, dates and correct detail links
   expect(screen.getByText("JAN")).toBeTruthy()
   expect(screen.getByText("2", { exact: true })).toBeTruthy()
   expect(screen.getByText("09:45", { exact: true })).toBeTruthy()
-  expect(screen.getByRole("link", { name: "Continue setup" }).getAttribute("href")).toBe("/dashboard/bookings/booking-a")
+  expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/dashboard/bookings/booking-a")
 })
 it("shows the stored venue name and address in the booking meta line", async () => {
   getBookings.mockResolvedValueOnce([{
