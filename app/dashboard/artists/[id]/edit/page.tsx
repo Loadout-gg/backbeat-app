@@ -251,8 +251,16 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
         return
       }
       const result = await updateArtist(artistId, input)
-      if (result.success) setShowSuccess(true)
-      else setError(result.error || "Failed to update artist")
+      if (result.success) {
+        // The dialog can be dismissed without leaving: later edits compare with what was just saved.
+        savedForm.current = formData
+        savedTeamContacts.current = Object.fromEntries(
+          ARTIST_TEAM_CONTACT_FIELDS.map(field => [field, formData[field]]),
+        ) as Record<ArtistTeamContactField, string>
+        setSocialLinksDirty(false)
+        setCurrencyDirty(false)
+        setShowSuccess(true)
+      } else setError(result.error || "Failed to update artist")
     } catch {
       setError("Unable to save artist. Please try again.")
     } finally {
