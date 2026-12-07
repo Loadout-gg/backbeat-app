@@ -537,3 +537,23 @@ it("does not reconcile an EUR draft against a recorded row with the same key in 
   await clickSavedIfOffered();
   expect(mocks.create).not.toHaveBeenCalled();
 });
+
+it("BF03: a currency draft left behind when the first payment lands can be restored, keeping the other edits, and the next save works", async () => {
+  const view = render(editor()); await financial();
+  const currency = screen.getByLabelText("Booking fee currency") as HTMLSelectElement;
+  fireEvent.change(currency, { target: { value: "USD" } });
+  fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Reverse charge" } });
+  const payment: BookingPayment = {
+    id: "pay-1", booking_id: booking.id, kind: "deposit", amount_minor: 15000, currency: "EUR",
+    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+  };
+  view.rerender(editor(booking, A, [payment]));
+  expect(currency.disabled).toBe(true);
+  expect(currency.value).toBe("USD");
+  await click("Restore saved currency (EUR)");
+  expect(currency.value).toBe("EUR");
+  expect((screen.getByLabelText("Tax note") as HTMLTextAreaElement).value).toBe("Reverse charge");
+  expect(screen.queryByRole("button", { name: /Restore saved currency/ })).toBeNull();
+  await click("Update booking");
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: "Reverse charge" });
+});

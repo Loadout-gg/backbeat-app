@@ -259,6 +259,14 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const savedTaxNote = booking.tax_note ?? "";
   const [taxNote, setTaxNote] = useState(savedTaxNote);
   const hasPayments = !!payments && payments.length > 0;
+  // Review BF03: the currency lock is right, but a draft changed before the first payment landed
+  // would be resent (and refused) on every save. Offer the way back, keeping the other edits.
+  const savedFeeCurrency = feeBaseline.fee_currency ?? "";
+  const feeCurrencyDiverged = hasPayments && feeCurrency !== savedFeeCurrency;
+  const restoreFeeCurrency = () => {
+    setFeeCurrency(savedFeeCurrency); setFeeError(null); setSaveError(null);
+    if (commissionType === "fixed") setCommissionDirty(true);
+  };
   const isCompleted = booking.status === "completed";
   const deleteBlocked = isCompleted || hasPayments || hasLinkedEvent;
   // Owned here, not by the panel: the Financial tab content unmounts on a tab change.
@@ -1262,6 +1270,16 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                 <p className="text-sm text-muted-foreground">
                   Payments are recorded for this booking: the fee amount can change, the fee currency cannot.
                 </p>
+              )}
+              {feeCurrencyDiverged && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="status" className="text-sm text-destructive">
+                    The fee currency was changed before a payment was recorded and cannot be saved.
+                  </p>
+                  <Button type="button" variant="outline" size="sm" onClick={restoreFeeCurrency} disabled={isSaving}>
+                    Restore saved currency ({savedFeeCurrency || "Not specified"})
+                  </Button>
+                </div>
               )}
 
               <h2 className="pt-4 text-base font-medium text-foreground">Agency commission</h2>
