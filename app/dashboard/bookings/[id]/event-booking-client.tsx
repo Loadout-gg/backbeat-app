@@ -71,6 +71,7 @@ type EditBaseline = {
   venueName: string; venueAddress: string; contactNameMain: string; contactPhoneMain: string; contactEmailMain: string;
   promoterId: string;
   taxNote: string;
+  holdExpiresOn: string;
   details: BookingDetailDraft;
 };
 
@@ -87,6 +88,7 @@ function editBaseline(booking: BookingWithArtist): EditBaseline {
     contactEmailMain: booking.contact_email_main ?? "",
     promoterId: booking.promoter_id ?? "",
     taxNote: booking.tax_note ?? "",
+    holdExpiresOn: booking.hold_expires_on ?? "",
     details: bookingDetailDraft(booking),
   };
 }
@@ -161,6 +163,19 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   // so they are resent with the current draft until a save is confirmed.
   const uncertainFields = useRef(new Set<string>());
   const [holdExpiresOn, setHoldExpiresOn] = useState(booking.hold_expires_on ?? "");
+  // Review BF05: a refresh can bring an expiry set elsewhere. An untouched draft follows it; an edited
+  // draft keeps the user's value. Either way the expiry is compared with the baseline, never with props.
+  const incomingHoldExpiry = booking.hold_expires_on ?? "";
+  useEffect(() => {
+    const base = baseline.current;
+    if (!base || incomingHoldExpiry === base.holdExpiresOn) return;
+    if (holdExpiresOn === base.holdExpiresOn && !uncertainFields.current.has("hold_expires_on")) {
+      base.holdExpiresOn = incomingHoldExpiry;
+      setHoldExpiresOn(incomingHoldExpiry);
+    }
+    // Only a change of the saved value matters here, not each keystroke of the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingHoldExpiry]);
 
   // Form state - Performance tab
   const [bookingDate, setBookingDate] = useState(booking.date);
@@ -335,7 +350,6 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const holdExpired = today ? isHoldExpired(booking, today) : false;
   const holdPriority = holdRankLabel(holdPosition ?? null);
   const completionHint = booking.status === "confirmed" && !!today && isPastBookingDate(booking.date, today);
-  const savedHoldExpiry = booking.hold_expires_on ?? "";
 
   const handleStatusChange = async (target: BookingStatus) => {
     if (statusInFlight.current || isRefreshing) return;
@@ -352,6 +366,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
         return;
       }
       setHoldExpiresOn("");
+      if (baseline.current) baseline.current.holdExpiresOn = "";
       setStatusNotice(`Status changed to ${BOOKING_STATUS_LABELS[target].toLowerCase()}.`);
       setStatusChangedTo(target);
       refreshAfterWrite();
@@ -383,7 +398,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     }
     const uncertain = uncertainFields.current;
     const holdExpiryChanged = booking.status === "hold" &&
-      (holdExpiresOn !== savedHoldExpiry || uncertain.has("hold_expires_on"));
+      (holdExpiresOn !== (baseline.current ?? editBaseline(booking)).holdExpiresOn || uncertain.has("hold_expires_on"));
     if (holdExpiryChanged && holdExpiresOn && !createBookingSchema.shape.date.safeParse(holdExpiresOn).success) {
       setSaveError("Enter a valid hold expiry date");
       return;
@@ -457,6 +472,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       venueName, venueAddress, contactNameMain, contactPhoneMain, contactEmailMain,
       promoterId,
       taxNote,
+      holdExpiresOn,
       details,
     };
 
