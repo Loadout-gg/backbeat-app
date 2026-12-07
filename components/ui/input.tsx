@@ -1,11 +1,11 @@
 import * as React from 'react'
 
 import { cn } from '@/lib/utils'
-import { DATE_INPUT_MAX, DATE_INPUT_MIN } from '@/lib/calendar-date'
+import { DATE_INPUT_MAX } from '@/lib/calendar-date'
 
 function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
-  // Every date control gets a four-digit year range unless the caller sets its own (review DATE-01).
-  const range = type === 'date' ? { min: DATE_INPUT_MIN, max: DATE_INPUT_MAX } : null
+  // Every date control stops the year at four digits unless the caller sets its own max (review DATE-01).
+  const range = type === 'date' ? { max: DATE_INPUT_MAX } : null
   return (
     <input
       type={type}

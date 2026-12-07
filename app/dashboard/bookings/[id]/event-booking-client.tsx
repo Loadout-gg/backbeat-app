@@ -377,9 +377,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       setSaveError(incompleteDateTimeMessage(incomplete));
       return;
     }
-    const dateCheck = createBookingSchema.shape.date.safeParse(bookingDate);
-    if (!dateCheck.success) {
-      setSaveError(dateCheck.error.issues[0].message);
+    if (!createBookingSchema.shape.date.safeParse(bookingDate).success) {
+      setSaveError("Enter a valid booking date");
       return;
     }
     const uncertain = uncertainFields.current;

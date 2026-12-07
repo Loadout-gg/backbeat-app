@@ -4,7 +4,6 @@ import { readCompleteCollection } from "@/lib/read-complete-collection"
 
 import { createClient } from "@/lib/supabase/server"
 import { getCurrentWorkspaceId } from "./workspace"
-import { OPERATIONAL_DATE_MIN, isPlausibleDate, plausibleDateMessage } from "@/lib/calendar-date"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { BOOKING_EVENT_COPY, bookingEventErrorCopy } from "@/lib/booking-event"
@@ -115,8 +114,7 @@ const createEventSchema = z.object({
     .refine(
       value => !value.startsWith("0000-"),
       "Enter a valid event date",
-    )
-    .refine(value => isPlausibleDate(value, OPERATIONAL_DATE_MIN), plausibleDateMessage("an event date", OPERATIONAL_DATE_MIN)),
+    ),
   location: z.string()
     .trim()
     .optional(),

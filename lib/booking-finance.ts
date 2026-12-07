@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { OPERATIONAL_DATE_MIN, isPlausibleDate } from "./calendar-date"
 import {
   BOOKING_FEE_CURRENCIES, MAX_BOOKING_FEE_MINOR, formatBookingFeeInput, parseBookingFee,
   type BookingFeeCurrency,
@@ -337,9 +336,7 @@ export function formatArtistDefaultCommission(artistDefault: ArtistDefaultCommis
     artistDefault.mode === "on_top" ? "on top of the fee" : "included in the fee"}`
 }
 
-// Review DATE-01: a due or paid day outside 2000 to 2100 is a typing slip (year "26" arrives as 0026).
-const optionalDate = (message: string) => z.string().date(message)
-  .refine(value => isPlausibleDate(value, OPERATIONAL_DATE_MIN), `${message} between 2000 and 2100`).nullable().optional()
+const optionalDate = (message: string) => z.string().date(message).nullable().optional()
 const paymentNote = z.string().trim()
   .max(MAX_PAYMENT_NOTE_LENGTH, `Payment note must be at most ${MAX_PAYMENT_NOTE_LENGTH} characters`)
   .nullable().optional().transform((value) => value === "" ? null : value)

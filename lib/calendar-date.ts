@@ -1,23 +1,14 @@
-// Plausible calendar dates (review DATE-01, DATA-01). A native date control turns a year typed
-// as "26" into 0026 and, without a max, accepts six year digits; both produce a value the app
-// used to save or to refuse only after the click. One range for the controls and one check for
-// every schema keeps what is typed, what is confirmed and what is stored the same.
+// Native date controls (review of 4 December 2026, DATE-01 and DATA-01).
+//
+// Without a `max`, a date control lets the year run to six digits; the schemas then refuse the
+// value after the click ("Enter a valid booking date"). DATE_INPUT_MAX is the last day every
+// schema already accepts (z.string().date() takes four-digit years only), so the control and the
+// save agree. It is not a business range: which years a booking, event or payment may carry
+// (for example whether year 0026 is acceptable) is an open contract decision,
+// request ARCH-20261207-date-acceptance.
 
-/** `min` / `max` of every date control. With a four-digit max the browser stops the year at four digits. */
-export const DATE_INPUT_MIN = "1900-01-01"
-export const DATE_INPUT_MAX = "2100-12-31"
-/** Earliest day of anything the agency schedules or bills: bookings, events, holds, travel, stays, payments. */
-export const OPERATIONAL_DATE_MIN = "2000-01-01"
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-
-/** A four-digit-year ISO day inside [min, DATE_INPUT_MAX]. Real-calendar validity is checked by the caller's schema. */
-export function isPlausibleDate(value: string, min: string = DATE_INPUT_MIN): boolean {
-  return ISO_DAY.test(value) && value >= min && value <= DATE_INPUT_MAX
-}
-
-export const plausibleDateMessage = (what: string, min: string = DATE_INPUT_MIN) =>
-  `Enter ${what} between ${min.slice(0, 4)} and ${DATE_INPUT_MAX.slice(0, 4)}`
+/** `max` of every date control: with a four-digit max the browser stops the year at four digits. */
+export const DATE_INPUT_MAX = "9999-12-31"
 
 type Control = { type?: string; validity?: { badInput?: boolean }; id?: string; labels?: ArrayLike<{ textContent: string | null }> | null; getAttribute?: (name: string) => string | null }
 

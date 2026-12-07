@@ -4,14 +4,12 @@ import { BOOKING_STATUSES } from "./booking-status"
 import { bookingPromoterIdSchema } from "./booking-event"
 import { MAX_TAX_NOTE_LENGTH, bookingCommissionShape, validateBookingCommission } from "./booking-finance"
 import { BOOKING_DETAIL_FIELDS, type BookingDetailKey } from "./booking-show-details"
-import { OPERATIONAL_DATE_MIN, isPlausibleDate, plausibleDateMessage } from "./calendar-date"
 
 // Preserve the incumbent literal UUID-shaped format, including legacy variant bits.
 export const bookingIdSchema = z.guid("Invalid booking ID")
 export const bookingStatusSchema = z.enum(BOOKING_STATUSES)
 
 const date = z.string().date("Enter a valid booking date")
-  .refine(value => isPlausibleDate(value, OPERATIONAL_DATE_MIN), plausibleDateMessage("a booking date", OPERATIONAL_DATE_MIN))
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "Enter a valid start time")
 const duration = z.number().finite().int().min(0).max(2147483647)
 
@@ -68,8 +66,7 @@ export const updateBookingSchema = z.object({
   start_time: time.optional(),
   duration_minutes: duration.nullable().optional(),
   notes: z.string().nullable().optional(),
-  hold_expires_on: z.string().date("Enter a valid hold expiry date")
-    .refine(value => isPlausibleDate(value, OPERATIONAL_DATE_MIN), plausibleDateMessage("a hold expiry date", OPERATIONAL_DATE_MIN)).nullable().optional(),
+  hold_expires_on: z.string().date("Enter a valid hold expiry date").nullable().optional(),
   promoter_id: bookingPromoterIdSchema.nullable().optional(),
   // Status changes go through updateBookingStatus only (transition graph + compare-and-set).
   status: z.undefined("Change the booking status with the status control").optional(),

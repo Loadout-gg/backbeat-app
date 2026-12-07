@@ -89,7 +89,7 @@ it("review DATA-01: clearing only the year does not remove the saved date of bir
   renderSection()
   const form = screen.getByRole("form", { name: "Artist date of birth" })
   const input = within(form).getByLabelText("Date of birth") as HTMLInputElement
-  expect([input.min, input.max]).toEqual(["1900-01-01", "2100-12-31"])
+  expect([input.min, input.max]).toEqual(["", "9999-12-31"])
   // Day and month still on screen, year deleted: the browser reports an empty value and badInput.
   fireEvent.change(input, { target: { value: "" } })
   Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } })
