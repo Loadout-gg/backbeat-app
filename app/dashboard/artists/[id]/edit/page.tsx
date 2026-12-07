@@ -85,6 +85,9 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
   const savedTeamContacts = useRef<Record<ArtistTeamContactField, string> | null>(null)
   // Values this editor loaded: a field is sent only when the draft differs from them (review EVENT-01).
   const savedForm = useRef<FormData | null>(null)
+  // Fields sent by a save whose outcome was not confirmed: their stored value is unknown, so they are
+  // resent with the current draft until a save is confirmed.
+  const uncertainFields = useRef(new Set<string>())
   const [isLoading, setIsLoading] = useState(false)
   const [isFetching, setIsFetching] = useState(true)
   const [socialLinksDirty, setSocialLinksDirty] = useState(false)
@@ -212,7 +215,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
     // Send only what this editor changed since it loaded the artist, so a stale tab cannot overwrite
     // a colleague's change to another field. Omitted = unchanged (updateArtist), "" or null = cleared.
     const saved = savedForm.current
-    const changed = (field: keyof FormData) => !saved || formData[field] !== saved[field]
+    const uncertain = uncertainFields.current
+    const changed = (field: keyof FormData) => !saved || formData[field] !== saved[field] || uncertain.has(field)
     const text = (field: "stage_name" | "name" | "surname" | "location" | "contact_name" | "phone" | "email"
       | "pricing_notes" | "overview" | "dj_equipment" | "sound_system" | "allergies" | "special_diet" | "special_needs") =>
       changed(field) ? { [field]: formData[field] } : {}
@@ -224,14 +228,14 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
       ...text("contact_name"),
       ...text("phone"),
       ...text("email"),
-      ...(!saved || formData.fee.trim() !== saved.fee.trim() ? { fee: formData.fee.trim() ? Number(formData.fee) : null } : {}),
+      ...(!saved || formData.fee.trim() !== saved.fee.trim() || uncertain.has("fee") ? { fee: formData.fee.trim() ? Number(formData.fee) : null } : {}),
       ...(currencyDirty ? { currency: formData.currency } : {}),
       // An empty travel fee has always meant "omit", never "clear": unchanged.
       ...(changed("travel_fee") && formData.travel_fee ? { travel_fee: formData.travel_fee } : {}),
       ...text("pricing_notes"),
       ...(socialLinksDirty ? { social_links: formData.social_links } : {}),
       ...text("overview"),
-      ...(!saved || JSON.stringify(formData.genres) !== JSON.stringify(saved.genres) ? { genres: formData.genres } : {}),
+      ...(!saved || JSON.stringify(formData.genres) !== JSON.stringify(saved.genres) || uncertain.has("genres") ? { genres: formData.genres } : {}),
       ...text("dj_equipment"),
       ...text("sound_system"),
       // Document editing is disabled. Never persist a filtered read projection here.
@@ -240,7 +244,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
       ...text("special_needs"),
       // Sent only when edited, so a concurrent change to another contact is not overwritten.
       ...Object.fromEntries(ARTIST_TEAM_CONTACT_FIELDS
-        .filter(field => formData[field].trim() !== (savedTeamContacts.current?.[field] ?? "").trim())
+        .filter(field => formData[field].trim() !== (savedTeamContacts.current?.[field] ?? "").trim() || uncertain.has(field))
         .map(field => [field, formData[field]])),
     }
 
@@ -257,11 +261,14 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
         savedTeamContacts.current = Object.fromEntries(
           ARTIST_TEAM_CONTACT_FIELDS.map(field => [field, formData[field]]),
         ) as Record<ArtistTeamContactField, string>
+        uncertain.clear()
         setSocialLinksDirty(false)
         setCurrencyDirty(false)
         setShowSuccess(true)
       } else setError(result.error || "Failed to update artist")
     } catch {
+      // The write may have committed: keep these fields in every later save until one is confirmed.
+      for (const field of Object.keys(input)) uncertain.add(field)
       setError("Unable to save artist. Please try again.")
     } finally {
       setIsLoading(false)
