@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RetryButton } from "@/components/retry-button";
+import { incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
 import { createBookingPayment, updateBookingPayment, voidBookingPayment } from "@/lib/actions/booking-payments";
 import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
 import { ReceiptDownloadButton, ReceiptUploadButton, ReceiptVoidControl } from "@/components/dashboard/payment-receipt-controls";
@@ -279,6 +280,9 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
     if (currencyChangePending) { setFormError(PAYMENT_CURRENCY_PENDING_MESSAGE); return; }
     const amount = parseMoneyAmount(draft.amount, draft.currency, "payment amount", true);
     if (!amount.success) { setFormError(amount.error); return; }
+    // Review DATA-01: a partly typed date reads as empty and would be saved as "no date".
+    const incomplete = incompleteDateTimeField(["payment-due-on", "payment-paid-on"].map((id) => document.getElementById(id) as HTMLInputElement | null));
+    if (incomplete) { setFormError(incompleteDateTimeMessage(incomplete)); return; }
     if (draft.dueOn && !DATE.test(draft.dueOn)) { setFormError("Enter a valid due date"); return; }
     if (draft.paidOn && !DATE.test(draft.paidOn)) { setFormError("Enter a valid paid date"); return; }
     if (draft.note.trim().length > MAX_PAYMENT_NOTE_LENGTH) {

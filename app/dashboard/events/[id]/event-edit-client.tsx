@@ -1,5 +1,6 @@
 "use client"
 
+import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date"
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -90,6 +91,9 @@ export function EventEditClient({ event, bookingStatus = null, linkedPromoter, a
   async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault()
     if (isSaving) return
+    // Review DATA-01: a partly typed date or time reads as empty; saving it would clear the start time.
+    const incomplete = incompleteDateTimeField(dateTimeControls(submitEvent.currentTarget))
+    if (incomplete) { setError(incompleteDateTimeMessage(incomplete)); return }
     if (!title.trim()) { setError("Event title is required"); return }
     if (!date) { setError("Enter a valid event date"); return }
     if (!knownStatus) { setError("Choose a valid status"); return }

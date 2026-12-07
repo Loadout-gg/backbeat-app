@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from "react";
 import { BOOKING_FEE_CURRENCIES, parseBookingFee, formatBookingFeeInput, type BookingFeeCurrency, type BookingFeeError } from "@/lib/booking-fee";
 import { createBookingSchema } from "@/lib/booking-validation";
+import { incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
 import {
   BOOKING_DETAIL_FIELDS, bookingDetailDraft, bookingDetailValue, sameBookingDetail,
   type BookingDetailDraft, type BookingDetailKey, type BookingShowDetails,
@@ -367,6 +368,15 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     setIsSaved(false);
     setSaveError(null);
     setFeeError(null);
+    // Review DATA-01: a partly typed date or time reads as empty and would clear the saved value.
+    const incomplete = incompleteDateTimeField(
+      ["booking-date", "booking-hold-expiry", "booking-start-time", "booking-duration", "booking-doors-open", "booking-doors-close"]
+        .map((id) => document.getElementById(id) as HTMLInputElement | null),
+    );
+    if (incomplete) {
+      setSaveError(incompleteDateTimeMessage(incomplete));
+      return;
+    }
     if (!createBookingSchema.shape.date.safeParse(bookingDate).success) {
       setSaveError("Enter a valid booking date");
       return;
