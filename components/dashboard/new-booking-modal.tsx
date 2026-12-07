@@ -21,6 +21,9 @@ import { BookingPromoterSelect } from "@/components/dashboard/booking-promoter-s
 
 type ModalStep = "select-artist" | "booking-details" | "success";
 
+// Columns follow the dialog width, not the viewport: cards stay at least 16rem wide.
+const ARTIST_GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))] gap-3";
+
 interface NewBookingModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -344,7 +347,8 @@ export function NewBookingModal({
   // Dynamic width based on step
   const dialogClassName =
     step === "select-artist"
-      ? "w-[calc(100vw-2rem)] max-w-6xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-0"
+      ? // sm: is needed: DialogContent's base sm:max-w-lg otherwise wins from the sm breakpoint.
+        "w-[calc(100vw-2rem)] max-w-6xl sm:max-w-6xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-0"
       : step === "success"
         ? "max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-0"
         : "w-[calc(100vw-2rem)] max-w-5xl sm:max-w-5xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-0";
@@ -380,7 +384,7 @@ export function NewBookingModal({
 
               <div className="overflow-y-auto max-h-[60vh] pr-2">
                 {isLoading ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  <div className={ARTIST_GRID_CLASS}>
                     {Array.from({ length: 12 }).map((_, i) => (
                       <div
                         key={i}
@@ -428,7 +432,7 @@ export function NewBookingModal({
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  <div className={ARTIST_GRID_CLASS}>
                     {filteredArtists.map((artist) => (
                       <div
                         key={artist.id}
