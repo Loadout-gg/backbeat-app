@@ -531,6 +531,7 @@ export function NewBookingModal({
                         className="pl-9"
                         placeholder="Pick a date"
                         aria-describedby={dateNoticeIds || undefined}
+                        disabled={isSaving}
                       />
                     </div>
                     {isPastDate && (
@@ -562,6 +563,7 @@ export function NewBookingModal({
                             value={startTime}
                             onChange={(e) => setStartTime(e.target.value)}
                             className="min-w-0 w-full"
+                            disabled={isSaving}
                           />
                         </div>
                         <div className="min-w-0">
@@ -575,6 +577,7 @@ export function NewBookingModal({
                             value={duration}
                             onChange={(e) => setDuration(e.target.value)}
                             placeholder="00:00"
+                            disabled={isSaving}
                           />
                         </div>
                       </div>
@@ -601,6 +604,7 @@ export function NewBookingModal({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     className="min-h-[180px] resize-y"
+                    disabled={isSaving}
                   />
                 </div>
               </div>
