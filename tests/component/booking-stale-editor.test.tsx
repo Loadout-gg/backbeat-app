@@ -68,3 +68,27 @@ it("BF05: after a confirmed save a second save does not resend the expiry", asyn
   await save()
   expect(mocks.updateBooking).toHaveBeenLastCalledWith("booking-a", { tax_note: "Note" })
 })
+
+it("BF04: a fee changed elsewhere in the same currency realigns the untouched fee field, so an included commission up to it is accepted", async () => {
+  const view = render(editor({ fee_amount_minor: 10000, fee_currency: "EUR" }))
+  view.rerender(editor({ fee_amount_minor: 15000, fee_currency: "EUR" }))
+  await openFinancial()
+  expect((screen.getByLabelText("Booking fee amount") as HTMLInputElement).value).toBe("150.00")
+  fireEvent.change(screen.getByLabelText("Commission type"), { target: { value: "fixed" } })
+  fireEvent.change(screen.getByLabelText("Commission mode"), { target: { value: "included" } })
+  fireEvent.change(screen.getByLabelText("Commission amount (EUR)"), { target: { value: "125" } })
+  await save()
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", {
+    commission_type: "fixed", commission_value: 12500, commission_mode: "included", expected_fee_currency: "EUR",
+  })
+})
+
+it("BF04: a fee the operator edited is kept when a refresh brings another saved fee, and is sent", async () => {
+  const view = render(editor({ fee_amount_minor: 10000, fee_currency: "EUR" }))
+  await openFinancial()
+  fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "120" } })
+  view.rerender(editor({ fee_amount_minor: 15000, fee_currency: "EUR" }))
+  expect((screen.getByLabelText("Booking fee amount") as HTMLInputElement).value).toBe("120")
+  await save()
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { fee_amount_minor: 12000, fee_currency: "EUR" })
+})

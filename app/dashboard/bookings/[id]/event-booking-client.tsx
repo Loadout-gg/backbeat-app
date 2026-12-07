@@ -183,7 +183,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const [feeCurrency, setFeeCurrency] = useState<string>(booking.fee_currency ?? "");
   const [feeDirty, setFeeDirty] = useState(false);
   const [feeBaseline, setFeeBaseline] = useState(() => ({ fee_amount_minor: booking.fee_amount_minor, fee_currency: booking.fee_currency }));
-  const [feeSync, setFeeSync] = useState({ savedCurrency: booking.fee_currency, rebasePending: false, commissionHydrationPending: false });
+  const [feeSync, setFeeSync] = useState({ savedCurrency: booking.fee_currency, savedAmount: booking.fee_amount_minor, rebasePending: false, commissionHydrationPending: false });
   // Financial tab drafts: commission and tax note are saved with "Update booking", like the fee.
   const savedCommission = bookingCommission(booking);
   const [commissionType, setCommissionType] = useState<CommissionType | "">(savedCommission?.type ?? "");
@@ -194,7 +194,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const [commissionDirty, setCommissionDirty] = useState(false);
   const [commissionError, setCommissionError] = useState<string | null>(null);
   if (feeSync.savedCurrency !== booking.fee_currency) {
-    setFeeSync({ savedCurrency: booking.fee_currency, rebasePending: true, commissionHydrationPending: true });
+    setFeeSync({ savedCurrency: booking.fee_currency, savedAmount: booking.fee_amount_minor, rebasePending: true, commissionHydrationPending: true });
+  } else if (feeSync.savedAmount !== booking.fee_amount_minor) {
+    // Review BF04: a fee changed elsewhere in the same currency. An untouched fee draft follows it
+    // (same rebase as a currency change, without relabelling the commission); an edited one is kept.
+    setFeeSync({ ...feeSync, savedAmount: booking.fee_amount_minor, rebasePending: true });
   } else if (feeSync.rebasePending && !feeDirty && !(commissionDirty && commissionType === "fixed")) {
     // Keep the rebase pending while edits are dirty. Rebase the clean pair together;
     // neither the fee nor an untouched fixed commission is relabelled in a new currency.
