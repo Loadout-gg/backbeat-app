@@ -356,3 +356,42 @@ it("R10: transport to the city follows a choice saved by a colleague after a re-
   view.rerender(travelPanel({ transportToCity: null }))
   expect(select.value).toBe("")
 })
+
+it("R08: opening another leg while the first has an unsaved or saving draft is refused, and the draft and a late error survive", async () => {
+  const first = deferred<{ success: boolean; error?: string }>()
+  m.updateTravelLeg.mockReturnValueOnce(first.promise)
+  const other = { ...leg, id: "leg-2", carrier: "Sun Air" }
+  render(travelPanel({ legs: [leg, other] }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Moon Air" }))
+  const form = screen.getByRole("form", { name: "Edit travel leg" })
+  fireEvent.change(within(form).getByLabelText("Notes"), { target: { value: "Unsaved A" } })
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
+  expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
+  expect((within(screen.getByRole("form", { name: "Edit travel leg" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved A")
+  // Same while its save is pending; a late failure is still shown next to the draft.
+  fireEvent.click(within(form).getByRole("button", { name: "Save travel leg" }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
+  expect(screen.getAllByRole("form", { name: "Edit travel leg" })).toHaveLength(1)
+  await act(async () => first.resolve({ success: false, error: "Late failure" }))
+  expect(screen.getByText("Late failure")).toBeTruthy()
+  expect((within(screen.getByRole("form", { name: "Edit travel leg" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved A")
+})
+
+it("R08: an untouched editor can be replaced by another row's", () => {
+  const other = { ...leg, id: "leg-2", carrier: "Sun Air" }
+  render(travelPanel({ legs: [leg, other] }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Moon Air" }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(screen.getAllByRole("form", { name: "Edit travel leg" })).toHaveLength(1)
+})
+
+it("R08: the same guard protects accommodation rows", () => {
+  const stay = (id: string, name: string): BookingStay => ({ id, booking_id: "booking-a", name } as BookingStay)
+  render(<BookingStaysPanel bookingId="booking-a" stays={[stay("s1", "Hotel One"), stay("s2", "Hotel Two")]} />)
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel One" }))
+  fireEvent.change(within(screen.getByRole("form", { name: "Edit accommodation" })).getByLabelText("Notes"), { target: { value: "Unsaved stay" } })
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel Two" }))
+  expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
+  expect((within(screen.getByRole("form", { name: "Edit accommodation" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved stay")
+})

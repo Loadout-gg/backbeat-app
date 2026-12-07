@@ -363,3 +363,14 @@ it("R10: an untouched date of birth follows a re-read, an edited one is kept", (
   view.rerender(<ArtistTravelDocumentsSection artistId="artist-a" profile={{ ...profile, dateOfBirth: "1993-08-09" }} today="2026-11-23" />)
   expect(input().value).toBe("1999-01-01")
 })
+
+it("R08: opening another document while one has an unsaved draft is refused and keeps the draft", () => {
+  renderSection()
+  fireEvent.click(screen.getAllByRole("button", { name: /^Edit travel document/ })[0])
+  const form = screen.getByRole("form", { name: /Edit travel document/ })
+  const holder = within(form).getByLabelText(/Name on document/) as HTMLInputElement
+  fireEvent.change(holder, { target: { value: "Unsaved Holder" } })
+  fireEvent.click(screen.getAllByRole("button", { name: /^Edit travel document/ })[0])
+  expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
+  expect((within(screen.getByRole("form", { name: /Edit travel document/ })).getByLabelText(/Name on document/) as HTMLInputElement).value).toBe("Unsaved Holder")
+})

@@ -19,7 +19,7 @@ import {
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
   DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
-  useGuardedAction,
+  useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
 const LEG_FIELDS = [
@@ -57,6 +57,7 @@ interface BookingTravelPanelProps {
 export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs, travelProfile, transportToCity, today }: BookingTravelPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const guard = useEditorSwitchGuard()
 
   return (
     <div className="space-y-8">
@@ -84,14 +85,15 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
             {legs.length === 0 && !adding && (
               <p className="text-sm text-muted-foreground">No travel legs yet.</p>
             )}
+            {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}
             <ul className="space-y-3">
               {legs.map(leg => (
                 <li key={leg.id}>
                   {editingId === leg.id ? (
-                    <LegForm bookingId={bookingId} leg={leg}
+                    <LegForm bookingId={bookingId} leg={leg} onState={guard.report}
                       onDone={() => setEditingId(current => current === leg.id ? null : current)} />
                   ) : (
-                    <LegCard bookingId={bookingId} leg={leg} onEdit={() => setEditingId(leg.id)} />
+                    <LegCard bookingId={bookingId} leg={leg} onEdit={() => guard.requestEdit(() => setEditingId(leg.id), editingId, leg.id)} />
                   )}
                 </li>
               ))}
@@ -157,11 +159,12 @@ function LegCard({ bookingId, leg, onEdit }: { bookingId: string; leg: TravelLeg
   )
 }
 
-function LegForm({ bookingId, leg, onDone }: { bookingId: string; leg?: TravelLeg; onDone: () => void }) {
+function LegForm({ bookingId, leg, onDone, onState }: { bookingId: string; leg?: TravelLeg; onDone: () => void; onState?: (state: EditorState) => void }) {
   const router = useRouter()
   const id = useId()
   const [draft, setDraft] = useState<LegDraft>(() => draftFrom(leg))
   const save = useGuardedAction()
+  useReportEditorState(onState, draft, save.pending)
   const set = (field: keyof LegDraft) => (value: string) => setDraft(current => ({ ...current, [field]: value }))
   const fieldId = (name: string) => `${id}-${name}`
 

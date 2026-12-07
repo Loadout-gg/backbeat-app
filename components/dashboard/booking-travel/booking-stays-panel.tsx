@@ -10,7 +10,8 @@ import {
 } from "@/lib/actions/booking-travel"
 import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime, useGuardedAction,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
+  useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
 type StayDraft = {
@@ -58,6 +59,7 @@ interface BookingStaysPanelProps {
 export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const guard = useEditorSwitchGuard()
 
   return (
     <section aria-labelledby="booking-stays-heading" className="space-y-4">
@@ -78,14 +80,15 @@ export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) 
           {stays.length === 0 && !adding && (
             <p className="text-sm text-muted-foreground">No accommodation yet.</p>
           )}
+          {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}
           <ul className="space-y-3">
             {stays.map(stay => (
               <li key={stay.id}>
                 {editingId === stay.id ? (
-                  <StayForm bookingId={bookingId} stay={stay}
+                  <StayForm bookingId={bookingId} stay={stay} onState={guard.report}
                     onDone={() => setEditingId(current => current === stay.id ? null : current)} />
                 ) : (
-                  <StayCard bookingId={bookingId} stay={stay} onEdit={() => setEditingId(stay.id)} />
+                  <StayCard bookingId={bookingId} stay={stay} onEdit={() => guard.requestEdit(() => setEditingId(stay.id), editingId, stay.id)} />
                 )}
               </li>
             ))}
@@ -140,11 +143,12 @@ function StayCard({ bookingId, stay, onEdit }: { bookingId: string; stay: Bookin
   )
 }
 
-function StayForm({ bookingId, stay, onDone }: { bookingId: string; stay?: BookingStay; onDone: () => void }) {
+function StayForm({ bookingId, stay, onDone, onState }: { bookingId: string; stay?: BookingStay; onDone: () => void; onState?: (state: EditorState) => void }) {
   const router = useRouter()
   const id = useId()
   const [draft, setDraft] = useState<StayDraft>(() => draftFrom(stay))
   const save = useGuardedAction()
+  useReportEditorState(onState, draft, save.pending)
   const set = (field: keyof StayDraft) => (value: string) => setDraft(current => ({ ...current, [field]: value }))
   const fieldId = (name: string) => `${id}-${name}`
 
