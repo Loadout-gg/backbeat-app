@@ -18,6 +18,10 @@ it("cancel confirmation: irreversible with an event, reversible without, hedged 
   const without = cancelBookingConfirmCopy(false)
   expect(without).not.toContain("cannot be undone")
   expect(without).toContain("reopened as in progress later")
+  // J04: "no event" is only the last read; the copy must not promise reopening unconditionally.
+  expect(without).toContain("when this page loaded")
+  expect(without).toContain("if one has, it cannot be reopened")
+  expect(without).not.toContain("It has no event")
   expect(cancelBookingConfirmCopy("unknown")).toContain("could not be checked")
   for (const copy of [withEvent, without, cancelBookingConfirmCopy("unknown")]) {
     expect(copy).toContain("Recorded payments are kept; void them separately if needed.")

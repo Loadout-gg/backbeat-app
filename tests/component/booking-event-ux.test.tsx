@@ -109,7 +109,7 @@ it("Keep booking closes the confirmation without any request", async () => {
 })
 
 it.each([
-  [null, "It has no event, so it can be reopened as in progress later."],
+  [null, "No event was linked when this page loaded. If none has been created since, it can be reopened as in progress later; if one has, it cannot be reopened."],
   ["unavailable", "The event of this booking could not be checked."],
 ] as const)("the confirmation copy for linkedEvent=%s does not claim more than is known", async (linked, expected) => {
   render(editor({}, { linkedEvent: linked }))
