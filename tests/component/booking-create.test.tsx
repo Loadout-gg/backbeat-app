@@ -57,3 +57,54 @@ it("labels booking creation date, time and duration for direct operation", () =>
   expect(screen.getByRole("dialog").className).toContain("sm:max-w-5xl")
   expect(screen.getByRole("dialog").className).toContain("overflow-y-auto")
 })
+
+// BF08: the four free fields lock while the create request is pending.
+const lockedIds = ["new-booking-date", "new-booking-start-time", "new-booking-duration", "new-booking-notes"] as const
+const field = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement
+function fillDetails() {
+  fireEvent.change(field("new-booking-date"), { target: { value: "2030-01-02" } })
+  fireEvent.change(field("new-booking-start-time"), { target: { value: "20:30" } })
+  fireEvent.change(field("new-booking-duration"), { target: { value: "01:30" } })
+  fireEvent.change(field("new-booking-notes"), { target: { value: "Soundcheck at 18:00" } })
+}
+const visible = () => lockedIds.map((id) => field(id).value)
+
+it("locks date, time, duration and note while the booking is saving", async () => {
+  createBooking.mockReturnValueOnce(new Promise(() => {}))
+  render(<NewBookingModal open onOpenChange={vi.fn()} preselectedArtist={artist} />)
+  fillDetails()
+  fireEvent.click(screen.getByRole("button", { name: "Save on calendar" }))
+  await screen.findByRole("button", { name: "Saving..." })
+  for (const id of lockedIds) expect(field(id).disabled).toBe(true)
+  // A disabled control takes no typing in a browser (user-event is not a dependency, so no synthetic typing here).
+  expect(visible()).toEqual(["2030-01-02", "20:30", "01:30", "Soundcheck at 18:00"])
+})
+
+it("unlocks the fields with their values intact after a rejected save and retries with the visible values", async () => {
+  createBooking.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ success: false, error: "stop here" })
+  render(<NewBookingModal open onOpenChange={vi.fn()} preselectedArtist={artist} />)
+  fillDetails()
+  fireEvent.click(screen.getByRole("button", { name: "Save on calendar" }))
+  await screen.findByRole("alert")
+  for (const id of lockedIds) expect(field(id).disabled).toBe(false)
+  expect(visible()).toEqual(["2030-01-02", "20:30", "01:30", "Soundcheck at 18:00"])
+  fireEvent.change(field("new-booking-notes"), { target: { value: "Soundcheck at 17:00" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save on calendar" }))
+  await screen.findByText("stop here")
+  expect(createBooking).toHaveBeenCalledTimes(2)
+  expect(createBooking.mock.calls[1][0]).toMatchObject({ artistId: artist.id, date: "2030-01-02", startTime: "20:30", durationMinutes: 90, notes: "Soundcheck at 17:00" })
+})
+
+it("sends exactly what the form showed at click time when the save resolves", async () => {
+  let resolve!: (v: unknown) => void
+  createBooking.mockReturnValueOnce(new Promise((r) => { resolve = r }))
+  render(<NewBookingModal open onOpenChange={vi.fn()} preselectedArtist={artist} />)
+  fillDetails()
+  fireEvent.click(screen.getByRole("button", { name: "Save on calendar" }))
+  await screen.findByRole("button", { name: "Saving..." })
+  expect(visible()).toEqual(["2030-01-02", "20:30", "01:30", "Soundcheck at 18:00"])
+  resolve({ success: true, booking: { id: "b1", artist_id: artist.id, date: "2030-01-02" } })
+  await screen.findByText(/Booking saved for/)
+  expect(createBooking).toHaveBeenCalledOnce()
+  expect(createBooking.mock.calls[0][0]).toMatchObject({ artistId: artist.id, date: "2030-01-02", startTime: "20:30", durationMinutes: 90, notes: "Soundcheck at 18:00" })
+})
