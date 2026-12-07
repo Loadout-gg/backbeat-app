@@ -323,3 +323,26 @@ it("locks the leg and stay fields while their submitted draft is in flight, so a
   expect(name.matches(":disabled")).toBe(false)
   expect(name.value).toBe("Hotel Moon")
 })
+
+it.each([
+  ["an open accommodation form", true, "Booking details saved. An open travel or accommodation form is not saved."],
+  ["no open logistics form", false, "Booking saved."],
+])("R07: Update booking with %s says what was saved", async (_name, openForm, expected) => {
+  m.updateBooking.mockResolvedValueOnce({ success: true })
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  if (openForm) {
+    const tabs = within(screen.getByRole("tablist", { name: "Booking sections" }))
+    act(() => tabs.getByRole("tab", { name: "Accommodation" }).focus())
+    const accommodation = await screen.findByRole("tabpanel", { name: "Accommodation" })
+    fireEvent.click(within(accommodation).getByRole("button", { name: "Add accommodation" }))
+    act(() => tabs.getByRole("tab", { name: "Performance" }).focus())
+    await screen.findByLabelText("Booking date")
+  }
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  await waitFor(() => expect(m.updateBooking).toHaveBeenCalledOnce())
+  const status = await screen.findByText(expected)
+  expect(status.getAttribute("role")).toBe("status")
+  if (openForm) expect(screen.queryByText("Booking saved.")).toBeNull()
+})

@@ -124,6 +124,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const saveInFlight = useRef(false);
   const draftRevision = useRef(0);
   const [isSaved, setIsSaved] = useState(false);
+  // Review R07: travel legs and accommodation are separate forms with their own save. Their
+  // open forms are probed in the DOM when the booking is saved, so "Booking saved." never
+  // suggests that such a draft is safe.
+  const editorRoot = useRef<HTMLDivElement>(null);
+  const [logisticsDraftOpen, setLogisticsDraftOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [feeError, setFeeError] = useState<BookingFeeError | null>(null);
   const [activeTab, setActiveTab] = useState("Performance");
@@ -393,6 +398,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const handleUpdateBooking = async () => {
     if (saveInFlight.current || isRefreshing) return;
     setIsSaved(false);
+    setLogisticsDraftOpen(false);
     setSaveError(null);
     setFeeError(null);
     // Review DATA-01: a partly typed date or time reads as empty and would clear the saved value.
@@ -531,6 +537,9 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       setCommissionDirty(false);
       setCommissionPrefilled(false);
       setIsSaved(draftRevision.current === submittedRevision);
+      setLogisticsDraftOpen(!!editorRoot.current?.querySelector(
+        'form[aria-label$="travel leg"], form[aria-label$="accommodation"]',
+      ));
       refreshAfterWrite();
     } catch {
       // The write may have committed: keep these fields in every later save until one is confirmed.
@@ -578,7 +587,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   return (
     <>
     {referentePanel && <div className="mx-auto mb-4 w-full min-w-0 max-w-5xl">{referentePanel}</div>}
-    <div className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={() => { draftRevision.current += 1; setIsSaved(false); }}>
+    <div ref={editorRoot} className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={() => { draftRevision.current += 1; setIsSaved(false); }}>
       {/* Card container */}
       <div className="min-w-0 bg-card border border-border rounded-xl shadow-sm">
         {/* Header row */}
@@ -1467,7 +1476,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             {saveError && <p role="alert" className="max-w-md text-sm text-destructive">{saveError}</p>}
             <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-foreground">
-              {isSaved ? (isRefreshing ? "Saving..." : "Booking saved.") : ""}
+              {isSaved
+                ? (isRefreshing ? "Saving..."
+                  : logisticsDraftOpen ? "Booking details saved. An open travel or accommodation form is not saved."
+                  : "Booking saved.")
+                : ""}
             </p>
             <Button
               variant="default"
