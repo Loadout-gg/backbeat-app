@@ -84,6 +84,25 @@ it("rejects a future date of birth before the server and saves a cleared one as 
   expect(await within(form).findByText("Date of birth saved.")).toBeTruthy()
 })
 
+it("review DATA-01: clearing only the year does not remove the saved date of birth", async () => {
+  m.dob.mockResolvedValue({ success: true })
+  renderSection()
+  const form = screen.getByRole("form", { name: "Artist date of birth" })
+  const input = within(form).getByLabelText("Date of birth") as HTMLInputElement
+  expect([input.min, input.max]).toEqual(["1900-01-01", "2100-12-31"])
+  // Day and month still on screen, year deleted: the browser reports an empty value and badInput.
+  fireEvent.change(input, { target: { value: "" } })
+  Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } })
+  fireEvent.click(within(form).getByRole("button", { name: "Save date of birth" }))
+  expect((await within(form).findByRole("alert")).textContent).toBe("Complete or clear date of birth before saving.")
+  expect(m.dob).not.toHaveBeenCalled()
+  expect(within(form).queryByText("Date of birth saved.")).toBeNull()
+  // A deliberately emptied control is not "bad input": that is the intentional removal.
+  Object.defineProperty(input, "validity", { configurable: true, value: { badInput: false } })
+  fireEvent.click(within(form).getByRole("button", { name: "Save date of birth" }))
+  await waitFor(() => expect(m.dob).toHaveBeenCalledExactlyOnceWith("artist-a", null))
+})
+
 it("DATA-01 adds a document with nationality and issue date, keeps the draft after a failure and retries once per click", async () => {
   m.create.mockResolvedValueOnce({ success: false, error: "Unable to save the travel document. Please try again." }).mockResolvedValueOnce({ success: true })
   renderSection()

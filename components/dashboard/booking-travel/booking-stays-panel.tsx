@@ -1,5 +1,6 @@
 "use client"
 
+import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date"
 import { useId, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
@@ -149,6 +150,12 @@ function StayForm({ bookingId, stay, onDone }: { bookingId: string; stay?: Booki
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    // Review DATA-01: a partly typed date reads as empty and would be saved as "no date".
+    const incomplete = incompleteDateTimeField(dateTimeControls(event.currentTarget as HTMLFormElement))
+    if (incomplete) {
+      save.setError(incompleteDateTimeMessage(incomplete))
+      return
+    }
     const parsed = bookingStaySchema.safeParse(draft)
     if (!parsed.success) {
       save.setError(firstIssue(parsed.error))

@@ -1,5 +1,6 @@
 "use client"
 
+import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date"
 import { useId, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
@@ -111,6 +112,12 @@ function DateOfBirthForm({ artistId, saved, today }: { artistId: string; saved: 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setNotice("")
+    // Review DATA-01: a partly typed date reads as empty and would be saved as "no date".
+    const incomplete = incompleteDateTimeField(dateTimeControls(event.currentTarget as HTMLFormElement))
+    if (incomplete) {
+      save.setError(incompleteDateTimeMessage(incomplete))
+      return
+    }
     const parsed = dateOfBirthSchema(today).safeParse(value)
     if (!parsed.success) {
       save.setError(firstIssue(parsed.error))
@@ -388,6 +395,12 @@ function DocumentForm({ artistId, document, onDone }: { artistId: string; docume
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    // Review DATA-01: a partly typed date reads as empty and would be saved as "no date".
+    const incomplete = incompleteDateTimeField(dateTimeControls(event.currentTarget as HTMLFormElement))
+    if (incomplete) {
+      save.setError(incompleteDateTimeMessage(incomplete))
+      return
+    }
     const parsed = travelDocumentSchema.safeParse(draft)
     if (!parsed.success) {
       save.setError(firstIssue(parsed.error))

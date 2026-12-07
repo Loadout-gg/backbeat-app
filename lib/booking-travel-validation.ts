@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { DATE_INPUT_MIN, OPERATIONAL_DATE_MIN, isPlausibleDate, plausibleDateMessage } from "./calendar-date"
 
 // Validation for booking travel legs, stays and artist travel documents (migration 009).
 // Every limit mirrors a CHECK in migrations/009_booking_travel_stays.sql. Inputs are full
@@ -27,8 +28,10 @@ const optionalText = (max: number, label: string) => z.string().trim()
   .transform(value => value ? value : null)
 const requiredText = (max: number, label: string, missing: string) => z.string(missing).trim()
   .min(1, missing).max(max, `${label} must be at most ${max} characters`)
-const optionalDate = (message: string) => z.union([z.literal(""), z.string().date(message)], message)
-  .nullable().optional().transform(value => value ? value : null)
+// `what` names the date in the out-of-range message ("a check-in date"); `min` is the earliest plausible day.
+const optionalDate = (message: string, what: string, min: string = OPERATIONAL_DATE_MIN) => z.union([
+  z.literal(""), z.string().date(message).refine(value => isPlausibleDate(value, min), plausibleDateMessage(what, min)),
+], message).nullable().optional().transform(value => value ? value : null)
 const optionalTime = (message: string) => z.union([
   z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, message),
 ], message).nullable().optional().transform(value => value ? value : null)
@@ -60,11 +63,11 @@ export const travelLegSchema = z.object({
   carrier: optionalText(200, "Carrier"),
   reference: optionalText(100, "Reference"),
   depart_place: optionalText(300, "Departure place"),
-  depart_date: optionalDate("Enter a valid departure date"),
+  depart_date: optionalDate("Enter a valid departure date", "a departure date"),
   depart_time: optionalTime("Enter a valid departure time"),
   depart_zone: optionalText(64, "Departure time zone"),
   arrive_place: optionalText(300, "Arrival place"),
-  arrive_date: optionalDate("Enter a valid arrival date"),
+  arrive_date: optionalDate("Enter a valid arrival date", "an arrival date"),
   arrive_time: optionalTime("Enter a valid arrival time"),
   arrive_zone: optionalText(64, "Arrival time zone"),
   travellers: optionalText(1000, "Travellers"),
@@ -112,8 +115,8 @@ const optionalMeal = (message: string) => z.union([z.literal(""), z.enum(STAY_ME
 export const bookingStaySchema = z.object({
   name: requiredText(200, "Accommodation name", "Enter the accommodation name"),
   address: optionalText(1000, "Address"),
-  check_in_on: optionalDate("Enter a valid check-in date"),
-  check_out_on: optionalDate("Enter a valid check-out date"),
+  check_in_on: optionalDate("Enter a valid check-in date", "a check-in date"),
+  check_out_on: optionalDate("Enter a valid check-out date", "a check-out date"),
   confirmation_ref: optionalText(100, "Confirmation reference"),
   notes: optionalText(2000, "Notes"),
   // Migration 012. Times are local hotel times; meals reuse the transport-to-city vocabulary.
@@ -140,8 +143,8 @@ export const travelDocumentSchema = z.object({
   number: requiredText(64, "Document number", "Enter the document number"),
   issuing_country: optionalText(100, "Issuing country"),
   nationality: optionalText(100, "Nationality"),
-  issued_on: optionalDate("Enter a valid issue date"),
-  expires_on: optionalDate("Enter a valid expiry date"),
+  issued_on: optionalDate("Enter a valid issue date", "an issue date", DATE_INPUT_MIN),
+  expires_on: optionalDate("Enter a valid expiry date", "an expiry date", DATE_INPUT_MIN),
   holder_name: optionalText(200, "Name on document"),
 }).strict()
 export type TravelDocumentInput = z.input<typeof travelDocumentSchema>
@@ -163,7 +166,8 @@ export const transportToCitySchema = z.union([z.literal(""), z.enum(TRANSPORT_TO
 export const EARLIEST_DATE_OF_BIRTH = "1900-01-01"
 /** `today` is the configured calendar day; a birth date in the future is rejected. */
 export function dateOfBirthSchema(today: string) {
-  return optionalDate("Enter a valid date of birth")
+  // Its own lower bound and message follow; the shared check only stops years past 2100.
+  return optionalDate("Enter a valid date of birth", "a date of birth", "0001-01-01")
     .refine(value => value === null || value >= EARLIEST_DATE_OF_BIRTH, "Enter a date of birth from 1900 onwards")
     .refine(value => value === null || value <= today, "Date of birth cannot be in the future")
 }
