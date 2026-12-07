@@ -196,6 +196,43 @@ it("a recorded payment is confirmed only once the refreshed totals are rendered"
   expect(notice()).toBe("Payment added.")
 })
 
+// --- Review (staging 2026-12-07): a status notice does not outlive a later action's own result -----
+
+it("a later Update booking replaces the status notice and does not hide a save error", async () => {
+  mocks.updateBookingStatus.mockResolvedValue({ success: true })
+  mocks.updateBooking.mockResolvedValueOnce({ success: true })
+  render(<Harness>{editor({ status: "in_progress" })}</Harness>)
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm booking" })) })
+  expect(statusSection().getByRole("status").textContent).toBe("Status changed to confirmed.")
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2026-12-13" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  expect(screen.getByText("Booking saved.")).toBeTruthy()
+  expect(screen.queryByText("Status changed to confirmed.")).toBeNull()
+  // A failed save still shows its error.
+  mocks.updateBooking.mockResolvedValueOnce({ success: false, error: "Save refused" })
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2026-12-14" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  expect(screen.getByRole("alert").textContent).toContain("Save refused")
+})
+
+it("a payment recorded after a status change replaces the status notice", async () => {
+  mocks.updateBookingStatus.mockResolvedValue({ success: true })
+  mocks.createBookingPayment.mockResolvedValue({ success: true })
+  render(<Harness>{editor({ status: "in_progress" }, { draftOwnerId: "member-a", payments: [] })}</Harness>)
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm booking" })) })
+  expect(statusSection().getByRole("status").textContent).toBe("Status changed to confirmed.")
+  const tab = screen.getByRole("tab", { name: "Financial" })
+  tab.focus()
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Performance" }), { key: "ArrowRight" })
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Financial", selected: true })).toBeTruthy())
+  const panel = within(screen.getByRole("tabpanel", { name: "Financial" }))
+  await act(async () => { fireEvent.click(panel.getByRole("button", { name: "Add payment" })) })
+  fireEvent.change(panel.getByLabelText("Payment amount (EUR)"), { target: { value: "300" } })
+  await act(async () => { fireEvent.click(panel.getByRole("button", { name: "Save new payment" })) })
+  expect(screen.queryByText("Status changed to confirmed.")).toBeNull()
+  expect(within(screen.getByRole("region", { name: "Payments" })).getByRole("status").textContent).toBe("Payment added.")
+})
+
 // --- Review BF12: the blocked-Delete hint follows the booking status ------------------------
 
 const payment = {

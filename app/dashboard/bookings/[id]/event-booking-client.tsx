@@ -276,6 +276,17 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const deleteBlocked = isCompleted || hasPayments || hasLinkedEvent;
   // Owned here, not by the panel: the Financial tab content unmounts on a tab change.
   const paymentsState = useBookingPaymentsState(draftOwnerId, booking.workspace_id, booking.id, payments);
+  // A status notice describes the last status change only: a payment action that starts or reports
+  // its own result replaces it. Errors are separate state and are not touched.
+  const paymentKey = `${paymentsState.busy ?? ""}|${paymentsState.notice}`;
+  const [seenPaymentKey, setSeenPaymentKey] = useState(paymentKey);
+  if (paymentKey !== seenPaymentKey) {
+    setSeenPaymentKey(paymentKey);
+    if (paymentsState.busy !== null || paymentsState.notice !== "") {
+      setStatusNotice("");
+      setStatusChangedTo(null);
+    }
+  }
   // A payment draft restored after a reload is shown once, so it can be retried with its original
   // key (state adjusted during render, not in an effect: https://react.dev/learn/you-might-not-need-an-effect).
   const [restoredDraftShown, setRestoredDraftShown] = useState(false);
@@ -399,6 +410,9 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     if (saveInFlight.current || isRefreshing) return;
     setIsSaved(false);
     setLogisticsDraftOpen(false);
+    // The save reports its own result: an earlier status notice no longer applies.
+    setStatusNotice("");
+    setStatusChangedTo(null);
     setSaveError(null);
     setFeeError(null);
     // Review DATA-01: a partly typed date or time reads as empty and would clear the saved value.
