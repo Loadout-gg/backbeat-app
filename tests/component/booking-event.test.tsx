@@ -277,7 +277,10 @@ it("event page shows the start time, the fee snapshot and a link back to the boo
   expect((screen.getByLabelText("Start time") as HTMLInputElement).value).toBe("21:30")
   expect((screen.getByLabelText("Fee amount") as HTMLInputElement).value).toBe("1500.00")
   expect((screen.getByLabelText("Fee currency") as HTMLSelectElement).value).toBe("EUR")
-  expect(screen.getByRole("link", { name: "Open booking" }).getAttribute("href")).toBe(`/dashboard/bookings/${BOOKING}`)
+  // Header link plus the delete-section link (neutral text while the booking status is unknown; review BF12).
+  const links = screen.getAllByRole("link", { name: "Open booking" })
+  expect(links).toHaveLength(2)
+  for (const item of links) expect(item.getAttribute("href")).toBe(`/dashboard/bookings/${BOOKING}`)
   expect(screen.getByText(/Editing it here does not change the booking/)).toBeTruthy()
 })
 

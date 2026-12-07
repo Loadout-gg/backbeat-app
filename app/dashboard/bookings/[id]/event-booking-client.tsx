@@ -24,13 +24,13 @@ import {
   BOOKING_STATUS_LABELS, BOOKING_TRANSITION_LABELS, bookingStatusBadgeVariant,
   holdRankLabel, isHoldExpired, isPastBookingDate, sameDayWarning,
 } from "@/lib/booking-display";
-import { BOOKING_COMPLETED_DELETE_MESSAGE, allowedBookingTransitions, type BookingStatus } from "@/lib/booking-status";
+import { allowedBookingTransitions, type BookingStatus } from "@/lib/booking-status";
 import { formatArtistBaseRate } from "@/lib/artist-base-rate";
 import { BookingPromoterSelect } from "@/components/dashboard/booking-promoter-select";
 import type { PromoterOption } from "@/lib/actions/events";
 import type { BookingEventLink as LinkedEvent } from "@/lib/actions/booking-events";
 import { BookingEventLink } from "./booking-event-link";
-import { BOOKING_EVENT_COPY, cancelBookingConfirmCopy } from "@/lib/booking-event";
+import { BOOKING_EVENT_COPY, bookingDeleteBlockedHint, cancelBookingConfirmCopy } from "@/lib/booking-event";
 import {
   BOOKING_HAS_PAYMENTS_MESSAGE, COMMISSION_CURRENCY_CHANGED_MESSAGE, COMMISSION_MODES, COMMISSION_MODE_LABELS, COMMISSION_WITHIN_FEE_MESSAGE, DEFAULT_COMMISSION_MODE,
   MAX_TAX_NOTE_LENGTH, artistDefaultCommission, bookingCommission, defaultCommissionPrefill, formatArtistDefaultCommission,
@@ -1382,7 +1382,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                   Delete
                 </Button>
                 <p id={deleteBlockedId} className="text-sm text-muted-foreground">
-                  {isCompleted ? BOOKING_COMPLETED_DELETE_MESSAGE : hasLinkedEvent ? BOOKING_EVENT_COPY.bookingHasEvent : BOOKING_HAS_PAYMENTS_MESSAGE}
+                  {bookingDeleteBlockedHint(booking.status, { hasLinkedEvent, hasPayments })}
                 </p>
               </div>
             ) : showDeleteConfirm ? (

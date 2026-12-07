@@ -196,6 +196,31 @@ it("a recorded payment is confirmed only once the refreshed totals are rendered"
   expect(notice()).toBe("Payment added.")
 })
 
+// --- Review BF12: the blocked-Delete hint follows the booking status ------------------------
+
+const payment = {
+  voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+  id: "pay-1", booking_id: BOOKING, kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: null, paid_on: null, note: null,
+} as BookingPayment
+const deleteHint = () => {
+  const remove = screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement
+  expect(remove.disabled).toBe(true)
+  return document.getElementById(remove.getAttribute("aria-describedby") ?? "")?.textContent
+}
+
+it.each([
+  ["confirmed", "payments", "This booking has recorded payments and cannot be deleted. You can cancel the booking without removing its payments."],
+  ["confirmed", "event", "This booking has an event, so it cannot be deleted. Cancel the booking instead; its event is cancelled with it."],
+  ["completed", "payments", "A completed booking is kept as history and cannot be deleted."],
+  ["completed", "event", "A completed booking is kept as history and cannot be deleted."],
+  ["cancelled", "payments", "This booking has recorded payments, so it cannot be deleted. It is already cancelled and its payments are kept."],
+  ["cancelled", "event", "This booking has an event, so it cannot be deleted. It is already cancelled and is kept as history."],
+] as const)("booking %s with %s: Delete hint is %j", (status, blocker, hint) => {
+  render(editor({ status }, blocker === "event" ? { linkedEvent } : { payments: [payment] }))
+  expect(deleteHint()).toBe(hint)
+  if (status !== "confirmed") expect(deleteHint()).not.toMatch(/cancel the booking|You can cancel/i)
+})
+
 // --- 3 and 4. Event page ----------------------------------------------------------------
 
 const event = {
@@ -212,6 +237,23 @@ it("an event created from a booking offers no delete and says to cancel the book
   expect(screen.getByText("Created from a booking: cancel the booking instead. The event is cancelled with it and kept as history.")).toBeTruthy()
   expect(screen.getByRole("link", { name: "Open the booking to cancel it" }).getAttribute("href")).toBe(`/dashboard/bookings/${BOOKING}`)
   expect(mocks.deleteEvent).not.toHaveBeenCalled()
+})
+
+it.each([
+  ["confirmed", "Created from a booking: cancel the booking instead. The event is cancelled with it and kept as history.", "Open the booking to cancel it"],
+  ["completed", "Created from a booking: it is kept as history and cannot be deleted.", "Open booking"],
+  ["cancelled", "Created from a booking and cancelled with it: it is kept as history and cannot be deleted.", "Open booking"],
+  ["unavailable", "Created from a booking: it is kept as history and cannot be deleted.", "Open booking"],
+] as const)("event of a %s booking: note and link text follow the status", async (bookingStatus, notice, linkText) => {
+  mocks.getEvent.mockResolvedValue({ ...event, status: bookingStatus === "cancelled" ? "cancelled" : "confirmed" })
+  if (bookingStatus === "unavailable") mocks.getEventBookingStatus.mockRejectedValue(new Error("PRIVATE"))
+  else mocks.getEventBookingStatus.mockResolvedValue(bookingStatus)
+  render(await openEvent())
+  expect(screen.getByText(notice)).toBeTruthy()
+  const links = screen.getAllByRole("link", { name: linkText })
+  expect(links.at(-1)?.getAttribute("href")).toBe(`/dashboard/bookings/${BOOKING}`)
+  if (bookingStatus !== "confirmed") expect(screen.queryByText(/cancel it|cancel the booking/i)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Delete event" })).toBeNull()
 })
 
 it("an event created directly still offers delete", async () => {

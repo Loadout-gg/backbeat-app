@@ -7,6 +7,10 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { deletePromoter } from "@/lib/actions/promoters"
 
+/** Both links are cleared by the foreign keys; the records themselves stay. */
+export const DELETE_PROMOTER_EFFECTS =
+  "Events and bookings linked to this promoter are kept, but they lose the link to this promoter. Creating the contact again does not restore those links. A booking keeps the contact details typed on it."
+
 const UNCONFIRMED = "Unable to confirm whether the promoter was deleted. Check the promoter list before retrying."
 
 export function DeletePromoter({ id, name }: { id: string; name: string }) {
@@ -51,7 +55,7 @@ export function DeletePromoter({ id, name }: { id: string; name: string }) {
       <CardHeader>
         <CardTitle>Delete promoter</CardTitle>
         <CardDescription>
-          This cannot be undone. Events linked to this promoter are kept, without a promoter.
+          This cannot be undone. {DELETE_PROMOTER_EFFECTS}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -61,6 +65,7 @@ export function DeletePromoter({ id, name }: { id: string; name: string }) {
         {confirming ? (
           <div role="group" aria-labelledby={questionId} className="space-y-3">
             <p id={questionId} className="text-sm [overflow-wrap:anywhere]">Delete {name}?</p>
+            <p className="text-sm text-muted-foreground">{DELETE_PROMOTER_EFFECTS}</p>
             <div className="flex flex-wrap gap-3">
               <Button type="button" variant="destructive" onClick={handleDelete} disabled={isDeleting}>
                 {isDeleting ? "Deleting..." : "Yes, delete"}
