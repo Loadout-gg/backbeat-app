@@ -396,6 +396,31 @@ it("R08: the same guard protects accommodation rows", () => {
   expect((within(screen.getByRole("form", { name: "Edit accommodation" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved stay")
 })
 
+it("TRAVEL-01: a notes-only stay edit keeps stored seconds; a changed or cleared time is sent as edited", async () => {
+  m.updateBookingStay.mockResolvedValue({ success: true })
+  const seconds = { ...stay, early_check_in: "06:45:30", late_check_out: "12:00:00" }
+  const view = render(<BookingStaysPanel bookingId="booking-a" stays={[seconds]} />)
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel Moon" }))
+  let form = screen.getByRole("form", { name: "Edit accommodation" })
+  const early = within(form).getByLabelText("Early check-in") as HTMLInputElement
+  expect(early.value).toBe("06:45:30")
+  expect(early.getAttribute("step")).toBe("1")
+  expect((within(form).getByLabelText("Late check-out") as HTMLInputElement).value).toBe("12:00")
+  fireEvent.change(within(form).getByLabelText("Notes"), { target: { value: "Quiet room" } })
+  fireEvent.click(within(form).getByRole("button", { name: "Save accommodation" }))
+  await waitFor(() => expect(m.updateBookingStay).toHaveBeenLastCalledWith("booking-a", "stay-1",
+    expect.objectContaining({ notes: "Quiet room", early_check_in: "06:45:30", late_check_out: "12:00" })))
+  view.unmount()
+  render(<BookingStaysPanel bookingId="booking-a" stays={[seconds]} />)
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel Moon" }))
+  form = screen.getByRole("form", { name: "Edit accommodation" })
+  fireEvent.change(within(form).getByLabelText("Early check-in"), { target: { value: "07:10" } })
+  fireEvent.change(within(form).getByLabelText("Late check-out"), { target: { value: "" } })
+  fireEvent.click(within(form).getByRole("button", { name: "Save accommodation" }))
+  await waitFor(() => expect(m.updateBookingStay).toHaveBeenLastCalledWith("booking-a", "stay-1",
+    expect.objectContaining({ early_check_in: "07:10", late_check_out: "" })))
+})
+
 const openAccommodationDraft = async () => {
   const tabs = within(screen.getByRole("tablist", { name: "Booking sections" }))
   act(() => tabs.getByRole("tab", { name: "Accommodation" }).focus())

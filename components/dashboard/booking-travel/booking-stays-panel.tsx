@@ -31,6 +31,13 @@ type StayDraft = {
   room_credit: string
 }
 
+// Review TRAVEL-01: whole minutes edit as HH:MM; stored seconds are kept (same rule as travel legs),
+// so a notes-only edit never rewrites 06:45:30 as 06:45. Changing or clearing the time still works.
+function editableTime(value: string | null | undefined): string {
+  if (!value) return ""
+  return value.endsWith(":00") ? (shortTime(value) ?? "") : value
+}
+
 function draftFrom(stay?: BookingStay): StayDraft {
   return {
     name: stay?.name ?? "",
@@ -42,8 +49,8 @@ function draftFrom(stay?: BookingStay): StayDraft {
     phone: stay?.phone ?? "",
     web: stay?.web ?? "",
     booking_name: stay?.booking_name ?? "",
-    early_check_in: shortTime(stay?.early_check_in ?? null) ?? "",
-    late_check_out: shortTime(stay?.late_check_out ?? null) ?? "",
+    early_check_in: editableTime(stay?.early_check_in),
+    late_check_out: editableTime(stay?.late_check_out),
     breakfast_by: stay?.breakfast_by ?? "",
     dinner_by: stay?.dinner_by ?? "",
     room_credit: stay?.room_credit ?? "",
@@ -190,8 +197,8 @@ function StayForm({ bookingId, stay, onDone, onState }: { bookingId: string; sta
         <TextField id={fieldId("phone")} label="Hotel phone" type="tel" value={draft.phone} onChange={set("phone")} maxLength={100} />
         <TextField id={fieldId("web")} label="Hotel website" value={draft.web} onChange={set("web")} maxLength={500} />
         <TextField id={fieldId("room-credit")} label="Room credit" value={draft.room_credit} onChange={set("room_credit")} maxLength={200} />
-        <TextField id={fieldId("early-check-in")} label="Early check-in" type="time" value={draft.early_check_in} onChange={set("early_check_in")} />
-        <TextField id={fieldId("late-check-out")} label="Late check-out" type="time" value={draft.late_check_out} onChange={set("late_check_out")} />
+        <TextField id={fieldId("early-check-in")} label="Early check-in" type="time" step={draft.early_check_in.length > 5 ? 1 : undefined} value={draft.early_check_in} onChange={set("early_check_in")} />
+        <TextField id={fieldId("late-check-out")} label="Late check-out" type="time" step={draft.late_check_out.length > 5 ? 1 : undefined} value={draft.late_check_out} onChange={set("late_check_out")} />
         <MealField id={fieldId("breakfast")} label="Breakfast" value={draft.breakfast_by} onChange={set("breakfast_by")} />
         <MealField id={fieldId("dinner")} label="Dinner" value={draft.dinner_by} onChange={set("dinner_by")} />
         <TextAreaField id={fieldId("address")} label="Address" value={draft.address} onChange={set("address")} maxLength={1000} />
