@@ -75,7 +75,8 @@ export function cancelBookingConfirmCopy(linkedEvent: boolean | "unknown"): stri
   if (linkedEvent === "unknown") {
     return `The event of this booking could not be checked. If it has one, cancelling cannot be undone: the event is cancelled with it and the booking cannot be reopened. ${payments}`
   }
-  return `The booking moves to cancelled. It has no event, so it can be reopened as in progress later. ${payments}`
+  // "No event" is only what the last read showed: a colleague may have converted the booking since.
+  return `The booking moves to cancelled. No event was linked when this page loaded. If none has been created since, it can be reopened as in progress later; if one has, it cannot be reopened. ${payments}`
 }
 
 const isStatus = (status: string | null | undefined, ...wanted: string[]) => !!status && wanted.includes(status)

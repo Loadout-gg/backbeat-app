@@ -118,12 +118,35 @@ const TABS = [
   "Artist contacts",
 ] as const;
 
+const LONG_DURATION_MINUTES = 24 * 60;
+const formatLongDuration = (mins: number) => `${Math.floor(mins / 60).toString().padStart(2, "0")}:${(mins % 60).toString().padStart(2, "0")}`;
+/** "25:00" or "100:30" to minutes; null for anything that is not hours:minutes. */
+const parseLongDuration = (text: string): number | null => {
+  const match = /^(\d{1,4}):([0-5]\d)$/.exec(text.trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+};
+
+// Review R07: open travel-leg and accommodation forms are separate drafts with their own save.
+// Names what is still unsaved and how to save it, or null when no such form is open.
+function openLogisticsDrafts(root: HTMLElement | null): string | null {
+  if (!root) return null;
+  const parts: string[] = [];
+  if (root.querySelector('form[aria-label$="travel leg"]')) parts.push("an open travel leg form (Travel tab: Add travel leg or Save travel leg)");
+  if (root.querySelector('form[aria-label$="accommodation"]')) parts.push("an open accommodation form (Accommodation tab: Add accommodation or Save accommodation)");
+  return parts.length === 0 ? null : `Not saved yet: ${parts.join(" and ")}.`;
+}
+
 export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel, referentePanel }: EventBookingClientProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlight = useRef(false);
   const draftRevision = useRef(0);
   const [isSaved, setIsSaved] = useState(false);
+  // Review R07: travel legs and accommodation are separate forms with their own save. Their
+  // open forms are probed in the DOM when the booking is saved, so "Booking saved." never
+  // suggests that such a draft is safe.
+  const editorRoot = useRef<HTMLDivElement>(null);
+  const [logisticsDraftOpen, setLogisticsDraftOpen] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [feeError, setFeeError] = useState<BookingFeeError | null>(null);
   const [activeTab, setActiveTab] = useState("Performance");
@@ -183,7 +206,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const [feeCurrency, setFeeCurrency] = useState<string>(booking.fee_currency ?? "");
   const [feeDirty, setFeeDirty] = useState(false);
   const [feeBaseline, setFeeBaseline] = useState(() => ({ fee_amount_minor: booking.fee_amount_minor, fee_currency: booking.fee_currency }));
-  const [feeSync, setFeeSync] = useState({ savedCurrency: booking.fee_currency, rebasePending: false, commissionHydrationPending: false });
+  const [feeSync, setFeeSync] = useState({ savedCurrency: booking.fee_currency, savedAmount: booking.fee_amount_minor, rebasePending: false, commissionHydrationPending: false });
   // Financial tab drafts: commission and tax note are saved with "Update booking", like the fee.
   const savedCommission = bookingCommission(booking);
   const [commissionType, setCommissionType] = useState<CommissionType | "">(savedCommission?.type ?? "");
@@ -194,7 +217,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const [commissionDirty, setCommissionDirty] = useState(false);
   const [commissionError, setCommissionError] = useState<string | null>(null);
   if (feeSync.savedCurrency !== booking.fee_currency) {
-    setFeeSync({ savedCurrency: booking.fee_currency, rebasePending: true, commissionHydrationPending: true });
+    setFeeSync({ savedCurrency: booking.fee_currency, savedAmount: booking.fee_amount_minor, rebasePending: true, commissionHydrationPending: true });
+  } else if (feeSync.savedAmount !== booking.fee_amount_minor) {
+    // Review BF04: a fee changed elsewhere in the same currency. An untouched fee draft follows it
+    // (same rebase as a currency change, without relabelling the commission); an edited one is kept.
+    setFeeSync({ ...feeSync, savedAmount: booking.fee_amount_minor, rebasePending: true });
   } else if (feeSync.rebasePending && !feeDirty && !(commissionDirty && commissionType === "fixed")) {
     // Keep the rebase pending while edits are dirty. Rebase the clean pair together;
     // neither the fee nor an untouched fixed commission is relabelled in a new currency.
@@ -255,10 +282,48 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const savedTaxNote = booking.tax_note ?? "";
   const [taxNote, setTaxNote] = useState(savedTaxNote);
   const hasPayments = !!payments && payments.length > 0;
+  // Review BF03: the currency lock is right, but a draft changed before the first payment landed
+  // would be resent (and refused) on every save. Offer the way back, keeping the other edits.
+  // The latest read, not the edit baseline: a fee draft defers the rebase, so the baseline can still
+  // hold a currency that a colleague replaced before recording the payment (Codex review, PR #83).
+  const savedFeeCurrency = booking.fee_currency ?? "";
+  const feeCurrencyDiverged = hasPayments && feeCurrency !== savedFeeCurrency;
+  // Review BF04: an edited fee is kept when a refresh brings another saved fee; say so, so the
+  // operator sees both values instead of a silent divergence between the field and the totals.
+  // Compared with the read seen when the draft was started, not with the baseline, which moves on a
+  // confirmed save before the refresh brings the new read.
+  const [feeDraftRead, setFeeDraftRead] = useState({ fee_amount_minor: booking.fee_amount_minor, fee_currency: booking.fee_currency });
+  const startFeeDraft = () => {
+    if (!feeDirty) setFeeDraftRead({ fee_amount_minor: booking.fee_amount_minor, fee_currency: booking.fee_currency });
+    setFeeDirty(true);
+  };
+  const feeDraftParsed = feeDirty ? parseBookingFee(feeAmount, feeCurrency) : null;
+  const savedFeeMovedUnderDraft = feeDirty
+    && (booking.fee_amount_minor !== feeDraftRead.fee_amount_minor || booking.fee_currency !== feeDraftRead.fee_currency)
+    && !(feeDraftParsed?.success && feeDraftParsed.data.fee_amount_minor === booking.fee_amount_minor
+      && feeDraftParsed.data.fee_currency === booking.fee_currency);
+  const savedFeeLabel = booking.fee_amount_minor === null || !booking.fee_currency
+    ? "not specified"
+    : `${booking.fee_currency} ${formatBookingFeeInput(booking.fee_amount_minor, booking.fee_currency)}`;
+  const restoreFeeCurrency = () => {
+    setFeeCurrency(savedFeeCurrency); setFeeError(null); setSaveError(null);
+    if (commissionType === "fixed") setCommissionDirty(true);
+  };
   const isCompleted = booking.status === "completed";
   const deleteBlocked = isCompleted || hasPayments || hasLinkedEvent;
   // Owned here, not by the panel: the Financial tab content unmounts on a tab change.
   const paymentsState = useBookingPaymentsState(draftOwnerId, booking.workspace_id, booking.id, payments);
+  // A status notice describes the last status change only: a payment action that starts or reports
+  // its own result replaces it. Errors are separate state and are not touched.
+  const paymentKey = `${paymentsState.busy ?? ""}|${paymentsState.notice}`;
+  const [seenPaymentKey, setSeenPaymentKey] = useState(paymentKey);
+  if (paymentKey !== seenPaymentKey) {
+    setSeenPaymentKey(paymentKey);
+    if (paymentsState.busy !== null || paymentsState.notice !== "") {
+      setStatusNotice("");
+      setStatusChangedTo(null);
+    }
+  }
   // A payment draft restored after a reload is shown once, so it can be retried with its original
   // key (state adjusted during render, not in an effect: https://react.dev/learn/you-might-not-need-an-effect).
   const [restoredDraftShown, setRestoredDraftShown] = useState(false);
@@ -272,6 +337,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   );
   const [durationMinutes, setDurationMinutes] = useState(
     booking.duration_minutes || 0
+  );
+  // Review TIME-01: a time control cannot show 24 hours or more (the browser blanks "25:00"), so a
+  // stored long duration is edited as "hours:minutes" text. Shorter ones keep the time control.
+  const [durationText, setDurationText] = useState<string | null>(
+    (booking.duration_minutes ?? 0) >= LONG_DURATION_MINUTES ? formatLongDuration(booking.duration_minutes ?? 0) : null
   );
   const [notes, setNotes] = useState(booking.notes || "");
 
@@ -381,6 +451,10 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const handleUpdateBooking = async () => {
     if (saveInFlight.current || isRefreshing) return;
     setIsSaved(false);
+    setLogisticsDraftOpen(null);
+    // The save reports its own result: an earlier status notice no longer applies.
+    setStatusNotice("");
+    setStatusChangedTo(null);
     setSaveError(null);
     setFeeError(null);
     // Review DATA-01: a partly typed date or time reads as empty and would clear the saved value.
@@ -390,6 +464,10 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     );
     if (incomplete) {
       setSaveError(incompleteDateTimeMessage(incomplete));
+      return;
+    }
+    if (durationText !== null && durationText.trim() !== "" && parseLongDuration(durationText) === null) {
+      setSaveError("Enter the duration as hours and minutes, like 25:00.");
       return;
     }
     if (!createBookingSchema.shape.date.safeParse(bookingDate).success) {
@@ -519,6 +597,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       setCommissionDirty(false);
       setCommissionPrefilled(false);
       setIsSaved(draftRevision.current === submittedRevision);
+      setLogisticsDraftOpen(openLogisticsDrafts(editorRoot.current));
       refreshAfterWrite();
     } catch {
       // The write may have committed: keep these fields in every later save until one is confirmed.
@@ -566,7 +645,12 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   return (
     <>
     {referentePanel && <div className="mx-auto mb-4 w-full min-w-0 max-w-5xl">{referentePanel}</div>}
-    <div className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={() => { draftRevision.current += 1; setIsSaved(false); }}>
+    <div ref={editorRoot} className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={(event) => {
+      // Review TRAVEL-02: Travel and Accommodation drafts have their own save. Typing there neither
+      // hides nor invalidates the outcome of Update booking; only a booking field does.
+      if (event.target instanceof Element && event.target.closest("[data-own-save]")) return;
+      draftRevision.current += 1; setIsSaved(false);
+    }}>
       {/* Card container */}
       <div className="min-w-0 bg-card border border-border rounded-xl shadow-sm">
         {/* Header row */}
@@ -645,7 +729,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           {statusTargets.length > 0 && (
             <p id="booking-status-scope" className="text-sm text-muted-foreground">
               Status changes apply immediately to the saved booking on {savedDateLabel(booking.date)}.
-              Other edits on this page are saved only with Update booking.
+              Other booking edits on this page are saved only with Update booking; travel and accommodation forms have their own save.
             </p>
           )}
           {draftDateChanged && (
@@ -821,9 +905,20 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                         </label>
                         <Input
                           id="booking-duration"
-                          type="time"
-                          value={formatDuration(durationMinutes)}
+                          type={durationText === null ? "time" : "text"}
+                          inputMode={durationText === null ? undefined : "numeric"}
+                          placeholder={durationText === null ? undefined : "hh:mm"}
+                          value={durationText ?? formatDuration(durationMinutes)}
                           onChange={(e) => {
+                            if (durationText !== null) {
+                              setDurationText(e.target.value);
+                              if (e.target.value.trim() === "") setDurationMinutes(0);
+                              else {
+                                const parsed = parseLongDuration(e.target.value);
+                                if (parsed !== null) setDurationMinutes(parsed);
+                              }
+                              return;
+                            }
                             const [h, m] = e.target.value
                               .split(":")
                               .map(Number);
@@ -1217,7 +1312,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                     inputMode="decimal"
                     autoComplete="off"
                     value={feeAmount}
-                    onChange={(event) => { setFeeAmount(event.target.value); setFeeDirty(true); setFeeError(null); }}
+                    onChange={(event) => { setFeeAmount(event.target.value); startFeeDraft(); setFeeError(null); }}
                     disabled={isSaving}
                     aria-invalid={feeError?.field === "amount"}
                     aria-describedby={feeError?.field === "amount" ? "booking-fee-help booking-fee-amount-error" : "booking-fee-help"}
@@ -1236,7 +1331,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                     ref={(element) => focusFeeError("currency", element)}
                     value={feeCurrency}
                     onChange={(event) => {
-                      setFeeCurrency(event.target.value); setFeeDirty(true); setFeeError(null);
+                      setFeeCurrency(event.target.value); startFeeDraft(); setFeeError(null);
                       if (applyFixedDefault(event.target.value)) return;
                       // A fixed commission is an amount in the fee currency: re-read it in the new one.
                       if (commissionType === "fixed") setCommissionDirty(true);
@@ -1258,6 +1353,21 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                 <p className="text-sm text-muted-foreground">
                   Payments are recorded for this booking: the fee amount can change, the fee currency cannot.
                 </p>
+              )}
+              {savedFeeMovedUnderDraft && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  The saved fee was changed elsewhere and is now {savedFeeLabel}. Your edited fee above is kept and is saved only with Update booking.
+                </p>
+              )}
+              {feeCurrencyDiverged && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="status" className="text-sm text-destructive">
+                    The fee currency was changed before a payment was recorded and cannot be saved.
+                  </p>
+                  <Button type="button" variant="outline" size="sm" onClick={restoreFeeCurrency} disabled={isSaving}>
+                    Restore saved currency ({savedFeeCurrency || "Not specified"})
+                  </Button>
+                </div>
               )}
 
               <h2 className="pt-4 text-base font-medium text-foreground">Agency commission</h2>
@@ -1361,12 +1471,12 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           </TabsContent>
           {/* Mounted while hidden so an unsaved travel or accommodation draft survives a tab switch. */}
           {travelPanel && (
-            <TabsContent value="Travel" forceMount className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
+            <TabsContent value="Travel" forceMount data-own-save="" className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
               {travelPanel}
             </TabsContent>
           )}
           {accommodationPanel && (
-            <TabsContent value="Accommodation" forceMount className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
+            <TabsContent value="Accommodation" forceMount data-own-save="" className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
               {accommodationPanel}
             </TabsContent>
           )}
@@ -1445,7 +1555,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             {saveError && <p role="alert" className="max-w-md text-sm text-destructive">{saveError}</p>}
             <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-foreground">
-              {isSaved ? (isRefreshing ? "Saving..." : "Booking saved.") : ""}
+              {isSaved
+                ? (isRefreshing ? "Saving..."
+                  : logisticsDraftOpen ? `Booking details saved. ${logisticsDraftOpen}`
+                  : "Booking saved.")
+                : ""}
             </p>
             <Button
               variant="default"

@@ -1,7 +1,7 @@
 "use client"
 
 import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date"
-import { useId, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
@@ -19,7 +19,7 @@ import {
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
   DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
-  useGuardedAction,
+  useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
 const LEG_FIELDS = [
@@ -57,6 +57,7 @@ interface BookingTravelPanelProps {
 export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs, travelProfile, transportToCity, today }: BookingTravelPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const guard = useEditorSwitchGuard()
 
   return (
     <div className="space-y-8">
@@ -84,14 +85,15 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
             {legs.length === 0 && !adding && (
               <p className="text-sm text-muted-foreground">No travel legs yet.</p>
             )}
+            {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}
             <ul className="space-y-3">
               {legs.map(leg => (
                 <li key={leg.id}>
                   {editingId === leg.id ? (
-                    <LegForm bookingId={bookingId} leg={leg}
+                    <LegForm bookingId={bookingId} leg={leg} onState={guard.report}
                       onDone={() => setEditingId(current => current === leg.id ? null : current)} />
                   ) : (
-                    <LegCard bookingId={bookingId} leg={leg} onEdit={() => setEditingId(leg.id)} />
+                    <LegCard bookingId={bookingId} leg={leg} onEdit={() => guard.requestEdit(() => setEditingId(leg.id), editingId, leg.id)} />
                   )}
                 </li>
               ))}
@@ -157,11 +159,12 @@ function LegCard({ bookingId, leg, onEdit }: { bookingId: string; leg: TravelLeg
   )
 }
 
-function LegForm({ bookingId, leg, onDone }: { bookingId: string; leg?: TravelLeg; onDone: () => void }) {
+function LegForm({ bookingId, leg, onDone, onState }: { bookingId: string; leg?: TravelLeg; onDone: () => void; onState?: (state: EditorState) => void }) {
   const router = useRouter()
   const id = useId()
   const [draft, setDraft] = useState<LegDraft>(() => draftFrom(leg))
   const save = useGuardedAction()
+  useReportEditorState(onState, draft, save.pending)
   const set = (field: keyof LegDraft) => (value: string) => setDraft(current => ({ ...current, [field]: value }))
   const fieldId = (name: string) => `${id}-${name}`
 
@@ -244,11 +247,21 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
   const router = useRouter()
   const id = useId()
   const [value, setValue] = useState<string>(saved ?? "")
+  // Review R10: a re-read that brings a colleague's choice replaces the one on screen. A selection
+  // being saved right now is left alone; it settles on its own result.
+  const [seenSaved, setSeenSaved] = useState(saved)
   const [notice, setNotice] = useState("")
   const save = useGuardedAction()
+  if (saved !== seenSaved) {
+    setSeenSaved(saved)
+    if (!save.pending && value === (seenSaved ?? "")) setValue(saved ?? "")
+  }
 
+  // Review TRAVEL-03: a failed or unconfirmed save shows the latest read, not the value from
+  // before the save, which a re-read during the request may have replaced.
+  const latestSaved = useRef(saved)
+  useEffect(() => { latestSaved.current = saved }, [saved])
   const change = async (next: string) => {
-    const previous = value
     setValue(next)
     setNotice("")
     const ok = await save.run(() => updateBookingTransportToCity(bookingId, next || null), "Unable to save transport to the city. Please try again.")
@@ -256,7 +269,7 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
       setNotice("Saved.")
       router.refresh()
     } else {
-      setValue(previous)
+      setValue(latestSaved.current ?? "")
     }
   }
 

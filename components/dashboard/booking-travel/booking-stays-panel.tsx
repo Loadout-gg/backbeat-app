@@ -10,7 +10,8 @@ import {
 } from "@/lib/actions/booking-travel"
 import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime, useGuardedAction,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
+  useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
 type StayDraft = {
@@ -30,6 +31,13 @@ type StayDraft = {
   room_credit: string
 }
 
+// Review TRAVEL-01: whole minutes edit as HH:MM; stored seconds are kept (same rule as travel legs),
+// so a notes-only edit never rewrites 06:45:30 as 06:45. Changing or clearing the time still works.
+function editableTime(value: string | null | undefined): string {
+  if (!value) return ""
+  return value.endsWith(":00") ? (shortTime(value) ?? "") : value
+}
+
 function draftFrom(stay?: BookingStay): StayDraft {
   return {
     name: stay?.name ?? "",
@@ -41,8 +49,8 @@ function draftFrom(stay?: BookingStay): StayDraft {
     phone: stay?.phone ?? "",
     web: stay?.web ?? "",
     booking_name: stay?.booking_name ?? "",
-    early_check_in: shortTime(stay?.early_check_in ?? null) ?? "",
-    late_check_out: shortTime(stay?.late_check_out ?? null) ?? "",
+    early_check_in: editableTime(stay?.early_check_in),
+    late_check_out: editableTime(stay?.late_check_out),
     breakfast_by: stay?.breakfast_by ?? "",
     dinner_by: stay?.dinner_by ?? "",
     room_credit: stay?.room_credit ?? "",
@@ -58,6 +66,7 @@ interface BookingStaysPanelProps {
 export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const guard = useEditorSwitchGuard()
 
   return (
     <section aria-labelledby="booking-stays-heading" className="space-y-4">
@@ -78,14 +87,15 @@ export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) 
           {stays.length === 0 && !adding && (
             <p className="text-sm text-muted-foreground">No accommodation yet.</p>
           )}
+          {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}
           <ul className="space-y-3">
             {stays.map(stay => (
               <li key={stay.id}>
                 {editingId === stay.id ? (
-                  <StayForm bookingId={bookingId} stay={stay}
+                  <StayForm bookingId={bookingId} stay={stay} onState={guard.report}
                     onDone={() => setEditingId(current => current === stay.id ? null : current)} />
                 ) : (
-                  <StayCard bookingId={bookingId} stay={stay} onEdit={() => setEditingId(stay.id)} />
+                  <StayCard bookingId={bookingId} stay={stay} onEdit={() => guard.requestEdit(() => setEditingId(stay.id), editingId, stay.id)} />
                 )}
               </li>
             ))}
@@ -140,11 +150,12 @@ function StayCard({ bookingId, stay, onEdit }: { bookingId: string; stay: Bookin
   )
 }
 
-function StayForm({ bookingId, stay, onDone }: { bookingId: string; stay?: BookingStay; onDone: () => void }) {
+function StayForm({ bookingId, stay, onDone, onState }: { bookingId: string; stay?: BookingStay; onDone: () => void; onState?: (state: EditorState) => void }) {
   const router = useRouter()
   const id = useId()
   const [draft, setDraft] = useState<StayDraft>(() => draftFrom(stay))
   const save = useGuardedAction()
+  useReportEditorState(onState, draft, save.pending)
   const set = (field: keyof StayDraft) => (value: string) => setDraft(current => ({ ...current, [field]: value }))
   const fieldId = (name: string) => `${id}-${name}`
 
@@ -186,8 +197,8 @@ function StayForm({ bookingId, stay, onDone }: { bookingId: string; stay?: Booki
         <TextField id={fieldId("phone")} label="Hotel phone" type="tel" value={draft.phone} onChange={set("phone")} maxLength={100} />
         <TextField id={fieldId("web")} label="Hotel website" value={draft.web} onChange={set("web")} maxLength={500} />
         <TextField id={fieldId("room-credit")} label="Room credit" value={draft.room_credit} onChange={set("room_credit")} maxLength={200} />
-        <TextField id={fieldId("early-check-in")} label="Early check-in" type="time" value={draft.early_check_in} onChange={set("early_check_in")} />
-        <TextField id={fieldId("late-check-out")} label="Late check-out" type="time" value={draft.late_check_out} onChange={set("late_check_out")} />
+        <TextField id={fieldId("early-check-in")} label="Early check-in" type="time" step={draft.early_check_in.length > 5 ? 1 : undefined} value={draft.early_check_in} onChange={set("early_check_in")} />
+        <TextField id={fieldId("late-check-out")} label="Late check-out" type="time" step={draft.late_check_out.length > 5 ? 1 : undefined} value={draft.late_check_out} onChange={set("late_check_out")} />
         <MealField id={fieldId("breakfast")} label="Breakfast" value={draft.breakfast_by} onChange={set("breakfast_by")} />
         <MealField id={fieldId("dinner")} label="Dinner" value={draft.dinner_by} onChange={set("dinner_by")} />
         <TextAreaField id={fieldId("address")} label="Address" value={draft.address} onChange={set("address")} maxLength={1000} />

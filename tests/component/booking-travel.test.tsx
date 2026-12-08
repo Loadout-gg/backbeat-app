@@ -323,3 +323,168 @@ it("locks the leg and stay fields while their submitted draft is in flight, so a
   expect(name.matches(":disabled")).toBe(false)
   expect(name.value).toBe("Hotel Moon")
 })
+
+it.each([
+  ["an open accommodation form", true, "Booking details saved. Not saved yet: an open accommodation form (Accommodation tab: Add accommodation or Save accommodation)."],
+  ["no open logistics form", false, "Booking saved."],
+])("R07: Update booking with %s says what was saved", async (_name, openForm, expected) => {
+  m.updateBooking.mockResolvedValueOnce({ success: true })
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  if (openForm) {
+    const tabs = within(screen.getByRole("tablist", { name: "Booking sections" }))
+    act(() => tabs.getByRole("tab", { name: "Accommodation" }).focus())
+    const accommodation = await screen.findByRole("tabpanel", { name: "Accommodation" })
+    fireEvent.click(within(accommodation).getByRole("button", { name: "Add accommodation" }))
+    act(() => tabs.getByRole("tab", { name: "Performance" }).focus())
+    await screen.findByLabelText("Booking date")
+  }
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  await waitFor(() => expect(m.updateBooking).toHaveBeenCalledOnce())
+  const status = await screen.findByText(expected)
+  expect(status.getAttribute("role")).toBe("status")
+  if (openForm) expect(screen.queryByText("Booking saved.")).toBeNull()
+})
+
+it("R10: transport to the city follows a choice saved by a colleague after a re-read", () => {
+  const view = render(travelPanel({ transportToCity: "promoter" }))
+  const select = screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement
+  expect(select.value).toBe("promoter")
+  view.rerender(travelPanel({ transportToCity: "artist" }))
+  expect(select.value).toBe("artist")
+  view.rerender(travelPanel({ transportToCity: null }))
+  expect(select.value).toBe("")
+})
+
+it("R08: opening another leg while the first has an unsaved or saving draft is refused, and the draft and a late error survive", async () => {
+  const first = deferred<{ success: boolean; error?: string }>()
+  m.updateTravelLeg.mockReturnValueOnce(first.promise)
+  const other = { ...leg, id: "leg-2", carrier: "Sun Air" }
+  render(travelPanel({ legs: [leg, other] }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Moon Air" }))
+  const form = screen.getByRole("form", { name: "Edit travel leg" })
+  fireEvent.change(within(form).getByLabelText("Notes"), { target: { value: "Unsaved A" } })
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
+  expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
+  expect((within(screen.getByRole("form", { name: "Edit travel leg" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved A")
+  // Same while its save is pending; a late failure is still shown next to the draft.
+  fireEvent.click(within(form).getByRole("button", { name: "Save travel leg" }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
+  expect(screen.getAllByRole("form", { name: "Edit travel leg" })).toHaveLength(1)
+  await act(async () => first.resolve({ success: false, error: "Late failure" }))
+  expect(screen.getByText("Late failure")).toBeTruthy()
+  expect((within(screen.getByRole("form", { name: "Edit travel leg" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved A")
+})
+
+it("R08: an untouched editor can be replaced by another row's", () => {
+  const other = { ...leg, id: "leg-2", carrier: "Sun Air" }
+  render(travelPanel({ legs: [leg, other] }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Moon Air" }))
+  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(screen.getAllByRole("form", { name: "Edit travel leg" })).toHaveLength(1)
+})
+
+it("R08: the same guard protects accommodation rows", () => {
+  const stay = (id: string, name: string): BookingStay => ({ id, booking_id: "booking-a", name } as BookingStay)
+  render(<BookingStaysPanel bookingId="booking-a" stays={[stay("s1", "Hotel One"), stay("s2", "Hotel Two")]} />)
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel One" }))
+  fireEvent.change(within(screen.getByRole("form", { name: "Edit accommodation" })).getByLabelText("Notes"), { target: { value: "Unsaved stay" } })
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel Two" }))
+  expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
+  expect((within(screen.getByRole("form", { name: "Edit accommodation" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved stay")
+})
+
+it("TRAVEL-01: a notes-only stay edit keeps stored seconds; a changed or cleared time is sent as edited", async () => {
+  m.updateBookingStay.mockResolvedValue({ success: true })
+  const seconds = { ...stay, early_check_in: "06:45:30", late_check_out: "12:00:00" }
+  const view = render(<BookingStaysPanel bookingId="booking-a" stays={[seconds]} />)
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel Moon" }))
+  let form = screen.getByRole("form", { name: "Edit accommodation" })
+  const early = within(form).getByLabelText("Early check-in") as HTMLInputElement
+  expect(early.value).toBe("06:45:30")
+  expect(early.getAttribute("step")).toBe("1")
+  expect((within(form).getByLabelText("Late check-out") as HTMLInputElement).value).toBe("12:00")
+  fireEvent.change(within(form).getByLabelText("Notes"), { target: { value: "Quiet room" } })
+  fireEvent.click(within(form).getByRole("button", { name: "Save accommodation" }))
+  await waitFor(() => expect(m.updateBookingStay).toHaveBeenLastCalledWith("booking-a", "stay-1",
+    expect.objectContaining({ notes: "Quiet room", early_check_in: "06:45:30", late_check_out: "12:00" })))
+  view.unmount()
+  render(<BookingStaysPanel bookingId="booking-a" stays={[seconds]} />)
+  fireEvent.click(screen.getByRole("button", { name: "Edit accommodation: Hotel Moon" }))
+  form = screen.getByRole("form", { name: "Edit accommodation" })
+  fireEvent.change(within(form).getByLabelText("Early check-in"), { target: { value: "07:10" } })
+  fireEvent.change(within(form).getByLabelText("Late check-out"), { target: { value: "" } })
+  fireEvent.click(within(form).getByRole("button", { name: "Save accommodation" }))
+  await waitFor(() => expect(m.updateBookingStay).toHaveBeenLastCalledWith("booking-a", "stay-1",
+    expect.objectContaining({ early_check_in: "07:10", late_check_out: "" })))
+})
+
+const openAccommodationDraft = async () => {
+  const tabs = within(screen.getByRole("tablist", { name: "Booking sections" }))
+  act(() => tabs.getByRole("tab", { name: "Accommodation" }).focus())
+  const accommodation = await screen.findByRole("tabpanel", { name: "Accommodation" })
+  fireEvent.click(within(accommodation).getByRole("button", { name: "Add accommodation" }))
+  return { tabs, form: within(accommodation).getByRole("form", { name: "New accommodation" }) }
+}
+
+it("TRAVEL-02: typing in an accommodation draft while Update booking is pending does not hide the booking outcome", async () => {
+  const pending = deferred<{ success: boolean }>()
+  m.updateBooking.mockReturnValueOnce(pending.promise)
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  const { form } = await openAccommodationDraft()
+  fireEvent.change(within(form).getByLabelText("Accommodation name"), { target: { value: "Hotel Draft" } })
+  await act(async () => { pending.resolve({ success: true }) })
+  expect(await screen.findByText(/^Booking details saved\. Not saved yet: an open accommodation form/)).toBeTruthy()
+})
+
+it("TRAVEL-02: after Booking saved, a travel draft keeps the confirmation; a later booking change clears it", async () => {
+  m.updateBooking.mockResolvedValueOnce({ success: true })
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  await screen.findByText("Booking saved.")
+  const tabs = within(screen.getByRole("tablist", { name: "Booking sections" }))
+  act(() => tabs.getByRole("tab", { name: "Travel" }).focus())
+  const travel = await screen.findByRole("tabpanel", { name: "Travel" })
+  fireEvent.click(within(travel).getByRole("button", { name: "Add travel leg" }))
+  fireEvent.change(within(travel).getByLabelText("Driver name"), { target: { value: "Dan" } })
+  expect(screen.getByText("Booking saved.")).toBeTruthy()
+  act(() => tabs.getByRole("tab", { name: "Performance" }).focus())
+  fireEvent.change(await screen.findByLabelText("Booking date"), { target: { value: "2030-05-03" } })
+  expect(screen.queryByText("Booking saved.")).toBeNull()
+  expect(screen.queryByText(/Booking details saved/)).toBeNull()
+})
+
+it("TRAVEL-02: a booking change typed while Update booking is pending is not marked saved", async () => {
+  const pending = deferred<{ success: boolean }>()
+  m.updateBooking.mockReturnValueOnce(pending.promise)
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Typed during save" } })
+  await act(async () => { pending.resolve({ success: true }) })
+  await waitFor(() => expect(m.updateBooking).toHaveBeenCalledOnce())
+  expect(screen.queryByText("Booking saved.")).toBeNull()
+  expect(screen.queryByText(/Booking details saved/)).toBeNull()
+})
+
+it("TRAVEL-03: a transport save that fails after a re-read shows the re-read choice, not the one from before the save", async () => {
+  const pending = deferred<{ success: boolean; error?: string }>()
+  m.updateTransport.mockReturnValueOnce(pending.promise)
+  const view = render(travelPanel({ transportToCity: "promoter" }))
+  const select = screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement
+  fireEvent.change(select, { target: { value: "not_needed" } })
+  view.rerender(travelPanel({ transportToCity: "artist" }))
+  expect(select.value).toBe("not_needed")
+  await act(async () => { pending.resolve({ success: false, error: "Unable to save transport to the city. Please try again." }) })
+  expect(await screen.findByText("Unable to save transport to the city. Please try again.")).toBeTruthy()
+  expect(select.value).toBe("artist")
+  expect(screen.queryByText("Saved.")).toBeNull()
+})

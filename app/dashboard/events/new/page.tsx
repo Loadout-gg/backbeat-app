@@ -72,15 +72,17 @@ export default function NewEventPage() {
       })
 
       if (result.success) {
+        // Stay locked until the route changes: re-enabling here would let a
+        // second submit insert another event while this page is still shown.
         router.push("/dashboard/events")
       } else {
         setError(result.error || "Failed to create event")
+        setIsLoading(false)
       }
     } catch {
       setError(
         "Unable to confirm whether the event was created. Check the event list before retrying."
       )
-    } finally {
       setIsLoading(false)
     }
   }

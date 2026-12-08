@@ -128,6 +128,23 @@ it.each(["returned", "thrown"])(
   },
 )
 
+it("J03: a created event keeps the form locked until navigation, so a second submit cannot insert again", async () => {
+  createEvent.mockResolvedValueOnce({ success: true, eventId: "saved-event" })
+  render(<NewEventPage />)
+  await waitFor(() => {
+    expect((screen.getByRole("button", { name: "Create event" }) as HTMLButtonElement).disabled).toBe(false)
+  })
+  fireEvent.change(screen.getByLabelText("Title *"), { target: { value: "Once" } })
+  fireEvent.change(screen.getByLabelText("Date *"), { target: { value: "2030-01-02" } })
+  const button = screen.getByRole("button", { name: "Create event" }) as HTMLButtonElement
+  fireEvent.click(button)
+  await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith("/dashboard/events"))
+  expect(button.disabled).toBe(true)
+  expect((screen.getByLabelText("Title *") as HTMLInputElement).disabled).toBe(true)
+  fireEvent.submit(button.closest("form") as HTMLFormElement)
+  expect(createEvent).toHaveBeenCalledTimes(1)
+})
+
 it.each(["artists", "promoters"] as const)("S15: event %s option failure is visible, retryable and retains native draft", async failed => {
   const reader = failed === "artists" ? getArtists : listPromoters
   reader.mockRejectedValueOnce(new Error("PRIVATE_OPTION_FAILURE"))

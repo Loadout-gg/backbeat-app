@@ -18,12 +18,12 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 | BOOK-PAY-04 | P2 | “Mark as paid today” can send yesterday |  |
 | BOOK-CRE-01 | P2 | Retrying an uncertain create can duplicate a record |  |
 | BOOK-STATE-07 | P2 | A completed booking can be moved to tomorrow in the UTC calendar |  |
-| BF04 | P2 | The saved fee and the commission form use different amounts |  |
+| BF04 | P2 | The saved fee and the commission form use different amounts || In review: PR #83 (untouched fee follows a same-currency saved fee; an edited fee is kept and a notice names the new saved fee) |
 | AGENDA-01 | P2 | An early event follows a late booking |  |
 | DASH-01 | P2 | Six past events can hide tomorrow’s event | In review: PR #82 (Overdue and Upcoming blocks; KPI count and reads unchanged) |
-| R07 | P2 | “Booking saved.” does not include a new hotel draft |  |
-| TRAVEL-02 | P2 | A travel draft can suppress booking-save feedback |  |
-| TIME-01 | P3 | A 25-hour duration displays as blank |  |
+| R07 | P2 | “Booking saved.” does not include a new hotel draft || In review: PR #83 (after Update booking, each open travel-leg or accommodation form is named with its tab and its own Add/Save button; Update booking does not save it) |
+| TRAVEL-02 | P2 | A travel draft can suppress booking-save feedback || In review: PR #83 (Travel and Accommodation drafts no longer hide or clear the Update booking outcome; a booking field changed during the save still blocks "Booking saved.") |
+| TIME-01 | P3 | A 25-hour duration displays as blank || In review: PR #83 (24 h or more shows and edits as `hh:mm` text; an unrelated save does not resend it; "(next day)" unchanged) |
 | PROMOTER-01 | P2 | Editing the name can restore the old phone number |  |
 | ROSTER-02 | P2 | The artist wizard accepts edits after submission |  |
 | ROSTER-03 | P2 | A hidden assignee filter can empty the artist list |  |
@@ -33,8 +33,8 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 | WORKSPACE-02 | P2 | The submitted workspace name can still be edited on screen |  |
 | SHELL-01 | P2 | A rejected sign-out has no distinct outcome |  |
 | BOOK-READ-08 | P2 | An unavailable booking or artist read can look like a missing record |  |
-| TRAVEL-03 | P2 | Transport and date-of-birth inputs can disagree with refreshed data |  |
-| TRAVEL-01 | P3 | A notes-only stay edit can truncate stored seconds |  |
+| TRAVEL-03 | P2 | Transport and date-of-birth inputs can disagree with refreshed data || In review: PR #83 (transport and date of birth follow a re-read when untouched; date of birth locks while saving; a failed or unconfirmed transport save shows the latest read) |
+| TRAVEL-01 | P3 | A notes-only stay edit can truncate stored seconds || In review: PR #83 (stay times with non-zero seconds are edited with seconds, as travel legs, so a notes-only edit sends 06:45:30) |
 | TRAVEL-DOC-01 | P3 | Restore copy overstates how long a record is recoverable |  |
 | TRAVEL-DOC-04 | P3 | The document notice promises an audit of every view |  |
 | BOOK-RCPT-05 | Pre-activation | No recovery for an uploaded receipt after a finalization error |  |
@@ -44,3 +44,13 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 | UX-ORIENT | UX observation | The public copy does not explain entry to an existing agency |  |
 | UI-BORDER | UX observation | The resting field border blends into the dark card |  |
 | UX-VIEW | UX observation | Recovery links start below the fold on short viewports |  |
+
+## PR #83 notes
+
+Client/component layer only: no action, read, DTO, validation acceptance, null/omission, date or money policy, schema or SQL change. Every fix test was confirmed to fail without its fix (details in the PR).
+
+Earlier review items also in #83 (not rows of this handoff): BF03 (restore the saved fee currency after a payment locks it; the offered currency is the latest read), R08 (Edit on another leg, stay or document is refused while the open editor has an edited draft), J03 (Create event stays locked after success until navigation), J04 (cancel confirmation no longer promises reopening from a stale no-event read), and the stale status notice. Status per finding: [review status](review-20261204.md).
+
+Intentionally unchanged / known limits (#83): an untouched row editor can still be replaced by another row's (nothing to lose); a time control holds at most 23:59, so durations of 24 h or more use `hh:mm` text; R07 identifies the open draft, it does not save it with Update booking; payment drafts on the Financial tab still reset the Update booking indicator (not in the handoff).
+
+Keep working (checked by existing tests, not changed by #83): DATA-01, BF05, BF08, "(next day)" label, formatted phone search (R06).

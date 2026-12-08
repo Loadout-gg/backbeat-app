@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
@@ -41,6 +41,40 @@ export function useGuardedAction() {
   }
 
   return { pending, error, setError, run }
+}
+
+export const EDITOR_SWITCH_BLOCKED = "Save or cancel the open form before editing another row."
+
+export type EditorState = { pending: boolean; dirty: boolean }
+
+/**
+ * Review R08: a panel opens one row editor at a time. Replacing it would silently drop its unsaved
+ * draft, or the outcome of a save still pending. The open editor reports its state; switching to
+ * another row is refused, with a visible reason, while its draft differs from what it opened with:
+ * that covers an edited draft being saved too, which stays until the save succeeds. An unedited
+ * form has nothing to lose, so it may be replaced even while its (unchanged) save is pending.
+ */
+export function useEditorSwitchGuard() {
+  const state = useRef<EditorState>({ pending: false, dirty: false })
+  const [notice, setNotice] = useState("")
+  const report = useCallback((next: EditorState) => { state.current = next }, [])
+  const requestEdit = (open: () => void, current: string | null, next: string) => {
+    if (current !== null && current !== next && state.current.dirty) {
+      setNotice(EDITOR_SWITCH_BLOCKED)
+      return
+    }
+    setNotice("")
+    open()
+  }
+  return { report, requestEdit, notice, clearNotice: () => setNotice("") }
+}
+
+/** Reports whether the form's draft differs from the one it opened with, and whether a save is pending. */
+export function useReportEditorState(report: ((state: EditorState) => void) | undefined, draft: unknown, pending: boolean) {
+  const [initial] = useState(() => JSON.stringify(draft))
+  const dirty = JSON.stringify(draft) !== initial
+  useEffect(() => { report?.({ pending, dirty }) }, [report, pending, dirty])
+  useEffect(() => () => report?.({ pending: false, dirty: false }), [report])
 }
 
 const controlClass = "h-9 min-w-0 text-sm"
