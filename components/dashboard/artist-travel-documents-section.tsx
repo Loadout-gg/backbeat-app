@@ -274,7 +274,11 @@ function ArchivedDocumentRow({ artistId, document, today, ended }: {
       {document.hasScan && <span className="text-muted-foreground">With scan</span>}
       <span className="text-muted-foreground">
         {document.cause === "relationship_ended" ? "Relationship ended" : "Deleted"} {day(document.archived_at)}.{" "}
-        {document.restorable ? `Can be restored until ${day(document.restore_until)}.` : "Can no longer be restored."}
+        {document.restorable
+          ? ended
+            ? `Can be restored until ${day(document.restore_until)}, after the relationship is resumed.`
+            : `Can be restored until ${day(document.restore_until)}.`
+          : "Can no longer be restored."}
       </span>
       {document.restorable && !ended && (
         <Button type="button" size="sm" variant="outline" aria-label={`Restore travel document: ${label}`}
@@ -304,8 +308,9 @@ function RelationshipControl({ artistId, endedAt, activeCount }: {
       {endedAt ? (
         <>
           <p className="text-sm text-muted-foreground">
-            Ended on {day(endedAt)}. Travel documents were deleted and stay restorable for 12 months from then.
-            Resume the relationship to add documents or restore deleted ones; nothing is restored automatically.
+            Ended on {day(endedAt)}. The documents still active then were deleted that day; each deleted
+            document shows its own restore deadline, and one deleted earlier keeps its earlier deadline. Restore is
+            available only after you resume the relationship, before that deadline; nothing is restored automatically.
           </p>
           <Button type="button" size="sm" variant="outline" aria-disabled={action.pending}
             className="aria-disabled:cursor-wait aria-disabled:opacity-50"
@@ -319,7 +324,7 @@ function RelationshipControl({ artistId, endedAt, activeCount }: {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            When the agency stops working with this artist, end the relationship: {activeCount === 0 ? "no travel document is active now, and none can be added until you resume." : "all travel documents are deleted together and stay restorable for 12 months."} The artist, bookings and payments are not changed.
+            When the agency stops working with this artist, end the relationship: {activeCount === 0 ? "no travel document is active now, and none can be added until you resume." : "the active travel documents are deleted together and can be restored until 12 months after that day, once the relationship is resumed. A document deleted earlier keeps its own deadline."} The artist, bookings and payments are not changed.
           </p>
           <DeleteControl label="End relationship with this artist" trigger="End relationship"
             question="End the relationship and delete this artist's travel documents?" confirm="Yes, end relationship" working="Ending..."

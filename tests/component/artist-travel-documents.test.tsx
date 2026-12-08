@@ -374,3 +374,22 @@ it("R08: opening another document while one has an unsaved draft is refused and 
   expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
   expect((within(screen.getByRole("form", { name: /Edit travel document/ })).getByLabelText(/Name on document/) as HTMLInputElement).value).toBe("Unsaved Holder")
 })
+
+it("TRAVEL-DOC-01: restore copy states each document's own deadline and that Restore waits for the relationship to resume", () => {
+  const earlier = { ...archived[0], id: "early", doc_type: "id_card" as const, archived_at: "2026-03-01T10:00:00+00:00", restore_until: "2027-03-01T10:00:00+00:00", cause: "deleted" as const }
+  const atEnd = { ...archived[0], id: "at-end", archived_at: "2026-11-20T09:00:00+00:00", restore_until: "2027-11-20T09:00:00+00:00", cause: "relationship_ended" as const }
+  const { unmount } = renderSection({ ...profile, documents: [], archived: [earlier, atEnd], relationshipEndedAt: "2026-11-20T09:00:00+00:00" })
+  const relationship = screen.getByRole("region", { name: "Relationship with this artist" })
+  expect(relationship.textContent).not.toContain("restorable for 12 months from then")
+  expect(relationship.textContent).toContain("one deleted earlier keeps its earlier deadline")
+  expect(relationship.textContent).toContain("Restore is available only after you resume the relationship, before that deadline")
+  expect(screen.getByRole("article", { name: "Deleted travel document: ID card" }).textContent)
+    .toContain("Deleted 2026-03-01. Can be restored until 2027-03-01, after the relationship is resumed.")
+  expect(screen.getByRole("article", { name: "Deleted travel document: Passport" }).textContent)
+    .toContain("Relationship ended 2026-11-20. Can be restored until 2027-11-20, after the relationship is resumed.")
+  expect(screen.queryByRole("button", { name: /Restore travel document/ })).toBeNull()
+  unmount()
+  renderSection()
+  expect(screen.getByRole("region", { name: "Relationship with this artist" }).textContent)
+    .toContain("can be restored until 12 months after that day, once the relationship is resumed. A document deleted earlier keeps its own deadline.")
+})
