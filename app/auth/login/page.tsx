@@ -67,7 +67,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+    <main className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
       <div className="w-full max-w-sm">
         <div className="flex flex-col gap-6">
           <div className="flex justify-center">
@@ -75,7 +75,7 @@ export default function LoginPage() {
           </div>
           <Card>
             <CardHeader>
-              <CardTitle className="text-2xl">Welcome back</CardTitle>
+              <CardTitle><h1 className="text-2xl">Welcome back</h1></CardTitle>
               <CardDescription>Enter your email below to login to your account</CardDescription>
             </CardHeader>
             <CardContent>
@@ -86,6 +86,7 @@ export default function LoginPage() {
                     <Input
                       id="email"
                       type="email"
+                      autoComplete="username"
                       placeholder="you@example.com"
                       required
                       value={email}
@@ -97,6 +98,7 @@ export default function LoginPage() {
                     <Input
                       id="password"
                       type="password"
+                      autoComplete="current-password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -121,6 +123,6 @@ export default function LoginPage() {
           </Card>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

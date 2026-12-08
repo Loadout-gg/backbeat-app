@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Calendar, CheckCircle2 } from "lucide-react";
 import {
@@ -18,6 +18,7 @@ import { createBooking, type BookingCalendarItem, type CreatedBooking } from "@/
 import { formatArtistBaseRate } from "@/lib/artist-base-rate";
 import { findSameDayBookings, isPastBookingDate, sameDayWarning } from "@/lib/booking-display";
 import { BookingPromoterSelect } from "@/components/dashboard/booking-promoter-select";
+import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
 
 type ModalStep = "select-artist" | "booking-details" | "success";
 
@@ -78,6 +79,9 @@ export function NewBookingModal({
   const [duration, setDuration] = useState("");
   const [notes, setNotes] = useState("");
   const [promoterId, setPromoterId] = useState("");
+  // Review BOOK-DATE-03: a partly typed control reads as "" (badInput); it is named, not saved as empty.
+  const [incompleteField, setIncompleteField] = useState<string | null>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
 
   const lifecycle = useRef({
     mounted: false,
@@ -125,6 +129,7 @@ export function NewBookingModal({
     setIsLoading(open && !preselectedArtistId);
     setArtistsError(null);
     setSaveError(null);
+    setIncompleteField(null);
     setCompletion(null);
 
     if (!open) return;
@@ -224,6 +229,16 @@ export function NewBookingModal({
       !date ||
       !startTime
     ) return;
+
+    const incompleteControl = dateTimeControls(detailsRef.current)
+      .find((control) => incompleteDateTimeField([control]) !== null);
+    if (incompleteControl) {
+      setSaveError(null);
+      setIncompleteField(incompleteControl.id);
+      incompleteControl.focus();
+      return;
+    }
+    setIncompleteField(null);
 
     const session = current.session;
     const request = ++current.saveRequest;
@@ -343,6 +358,20 @@ export function NewBookingModal({
     isPastDate ? "new-booking-past-date" : "",
     sameDayNotice ? "new-booking-same-day" : "",
   ].filter(Boolean).join(" ");
+  // The incomplete control carries its own message (aria-invalid + aria-describedby).
+  const incompleteProps = (id: string, label: string, describedBy?: string) => ({
+    "aria-invalid": incompleteField === id || undefined,
+    "aria-describedby": [describedBy, incompleteField === id ? `${id}-incomplete` : ""].filter(Boolean).join(" ") || undefined,
+    onInput: (event: FormEvent<HTMLInputElement>) => {
+      if (incompleteField === id && !event.currentTarget.validity.badInput) setIncompleteField(null);
+    },
+    note: incompleteField === id
+      ? <p id={`${id}-incomplete`} className="mt-2 text-sm text-destructive-foreground">{incompleteDateTimeMessage(label)}</p>
+      : null,
+  });
+  const dateIncomplete = incompleteProps("new-booking-date", "Date", dateNoticeIds || undefined);
+  const startIncomplete = incompleteProps("new-booking-start-time", "Start time");
+  const durationIncomplete = incompleteProps("new-booking-duration", "Duration");
 
   // Dynamic width based on step
   const dialogClassName =
@@ -482,7 +511,7 @@ export function NewBookingModal({
               </DialogTitle>
             </DialogHeader>
 
-            <div className="px-6 pb-6">
+            <div ref={detailsRef} className="px-6 pb-6">
               {/* Selected artist header */}
               <div className="flex flex-wrap items-center justify-between gap-4 py-4 border-t border-b border-border mb-6">
                 <div className="flex min-w-0 items-center gap-4">
@@ -530,10 +559,13 @@ export function NewBookingModal({
                         onChange={(e) => setDate(e.target.value)}
                         className="pl-9"
                         placeholder="Pick a date"
-                        aria-describedby={dateNoticeIds || undefined}
+                        aria-describedby={dateIncomplete["aria-describedby"]}
+                        aria-invalid={dateIncomplete["aria-invalid"]}
+                        onInput={dateIncomplete.onInput}
                         disabled={isSaving}
                       />
                     </div>
+                    {dateIncomplete.note}
                     {isPastDate && (
                       <p id="new-booking-past-date" role="status" className="mt-2 text-sm text-muted-foreground">
                         This date is in the past. You can still save the booking; it will be listed in Bookings, not in the upcoming calendar.
@@ -563,8 +595,12 @@ export function NewBookingModal({
                             value={startTime}
                             onChange={(e) => setStartTime(e.target.value)}
                             className="min-w-0 w-full"
+                            aria-describedby={startIncomplete["aria-describedby"]}
+                            aria-invalid={startIncomplete["aria-invalid"]}
+                            onInput={startIncomplete.onInput}
                             disabled={isSaving}
                           />
+                          {startIncomplete.note}
                         </div>
                         <div className="min-w-0">
                           <label htmlFor="new-booking-duration" className="text-sm text-muted-foreground mb-2 block">
@@ -577,8 +613,12 @@ export function NewBookingModal({
                             value={duration}
                             onChange={(e) => setDuration(e.target.value)}
                             placeholder="00:00"
+                            aria-describedby={durationIncomplete["aria-describedby"]}
+                            aria-invalid={durationIncomplete["aria-invalid"]}
+                            onInput={durationIncomplete.onInput}
                             disabled={isSaving}
                           />
+                          {durationIncomplete.note}
                         </div>
                       </div>
                     </div>

@@ -102,7 +102,7 @@ it("dismisses confirmation to registration while keeping only pending identity",
  render(<ConfirmationPage />)
  fireEvent.change(await screen.findByLabelText("Confirmation code"), { target: { value: "123456" } })
  fireEvent.click(screen.getByRole("button", { name: "Close confirmation" }))
- expect(push).toHaveBeenCalledWith("/auth/signup")
+ expect(push).toHaveBeenCalledWith("/auth/signup", { scroll: false })
  expect(sessionStorage.getItem("backbeat.pending-signup")).not.toContain("123456")
  expect(verifyOtp).not.toHaveBeenCalled()
 })

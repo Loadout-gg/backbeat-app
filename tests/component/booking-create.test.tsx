@@ -108,3 +108,33 @@ it("sends exactly what the form showed at click time when the save resolves", as
   expect(createBooking).toHaveBeenCalledOnce()
   expect(createBooking.mock.calls[0][0]).toMatchObject({ artistId: artist.id, date: "2030-01-02", startTime: "20:30", durationMinutes: 90, notes: "Soundcheck at 18:00" })
 })
+
+// Review BOOK-DATE-03: the browser reports a partly typed time as "" with validity.badInput.
+function typePartially(input: HTMLElement) {
+  Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } })
+  fireEvent.input(input, { target: { value: "" } })
+}
+it("BOOK-DATE-03: a partly typed duration is named on the field and blocks the save; a deliberately empty one still saves", async () => {
+  createBooking.mockReset()
+  createBooking.mockResolvedValue({ success: true, booking: { id: "booking-new", artist_id: artist.id, date: "2030-01-02" } })
+  render(<NewBookingModal open onOpenChange={vi.fn()} preselectedArtist={artist} />)
+  fireEvent.change(screen.getByLabelText("Select date"), { target: { value: "2030-01-02" } })
+  fireEvent.change(screen.getByLabelText("Start time"), { target: { value: "21:00" } })
+  const duration = screen.getByLabelText("Duration") as HTMLInputElement
+  typePartially(duration)
+  const save = screen.getByRole("button", { name: "Save on calendar" })
+  fireEvent.click(save)
+  expect(createBooking).not.toHaveBeenCalled()
+  expect(screen.queryByText(/Booking saved for/)).toBeNull()
+  expect(duration.getAttribute("aria-invalid")).toBe("true")
+  const message = document.getElementById(duration.getAttribute("aria-describedby") ?? "")
+  expect(message?.textContent).toBe("Complete or clear duration before saving.")
+  expect(document.activeElement).toBe(duration)
+  // Cleared on purpose: no badInput, the booking saves with no duration as before.
+  Object.defineProperty(duration, "validity", { configurable: true, value: { badInput: false } })
+  fireEvent.input(duration, { target: { value: "" } })
+  expect(duration.getAttribute("aria-invalid")).toBeNull()
+  fireEvent.click(save)
+  await screen.findByText(/Booking saved for/)
+  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2030-01-02", startTime: "21:00", durationMinutes: 0 }))
+})

@@ -350,11 +350,29 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const [venueAddress, setVenueAddress] = useState(booking.venue_address ?? "");
   // Show details (migration 012): one text draft per column, converted on save.
   const [details, setDetails] = useState<BookingDetailDraft>(() => bookingDetailDraft(booking));
+  // Review BOOK-DATE-03 (Doors open): a partly typed time reads as "" with badInput. While its tab is
+  // open the DATA-01 check names it; a tab change unmounts the control and its badInput, so the last
+  // complete value is kept here and restored then, instead of the "" being saved as a cleared time.
+  const [partialDetails, setPartialDetails] = useState<Partial<BookingDetailDraft>>({});
+  const [partialDetailsTab, setPartialDetailsTab] = useState(activeTab);
+  if (partialDetailsTab !== activeTab) {
+    setPartialDetailsTab(activeTab);
+    if (Object.keys(partialDetails).length > 0) {
+      setDetails((current) => ({ ...current, ...partialDetails }));
+      setPartialDetails({});
+    }
+  }
   const detailInput = (key: BookingDetailKey) => ({
     id: `booking-${key.replaceAll("_", "-")}`,
     value: details[key],
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setDetails((current) => ({ ...current, [key]: event.target.value })),
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const partial = "validity" in event.target && event.target.validity.badInput;
+      if (partial && !(key in partialDetails)) setPartialDetails((current) => ({ ...current, [key]: details[key] }));
+      if (!partial && key in partialDetails) {
+        setPartialDetails(({ [key]: _complete, ...rest }) => rest);
+      }
+      setDetails((current) => ({ ...current, [key]: event.target.value }));
+    },
   });
 
   // Main contact

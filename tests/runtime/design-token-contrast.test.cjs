@@ -62,6 +62,26 @@ for (const selector of [':root', '.dark']) {
   })
 }
 
+// Review UI-CONTRAST: the 14px sign-up "Enter a valid email address." sits on the card, inside the
+// page background (both solid). Its colour is read from the page source, so a change of utility
+// class is measured, not assumed.
+const signupSource = fs.readFileSync(path.resolve(__dirname, '../../app/auth/signup/page.tsx'), 'utf8')
+function signupErrorToken(id) {
+  const match = signupSource.match(new RegExp(`<p id="${id}" className="([^"]*)"`))
+  assert.ok(match, `missing #${id} paragraph in the sign-up page`)
+  const colour = match[1].split(/\s+/).find(cls => /^text-(?!xs|sm|base|lg|xl|center|left|right)/.test(cls))
+  assert.ok(colour, `#${id} has no text colour utility`)
+  return colour.replace(/^text-/, '')
+}
+for (const selector of [':root', '.dark']) {
+  for (const surface of ['background', 'card']) {
+    test(`${selector} sign-up email error reaches 4.5:1 on the ${surface}`, () => {
+      const ratio = contrast(selector, signupErrorToken('email-error'), surface)
+      assert.ok(ratio >= 4.5, `email error on ${surface} is ${ratio.toFixed(2)}:1`)
+    })
+  }
+}
+
 // The ratios above hold only when the ring renders at full opacity.
 test('no focus ring utility lowers the ring token below full opacity', () => {
   const root = path.resolve(__dirname, '../..')
