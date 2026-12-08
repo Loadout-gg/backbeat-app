@@ -89,6 +89,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
   // resent with the current draft until a save is confirmed.
   const uncertainFields = useRef(new Set<string>())
   const [isLoading, setIsLoading] = useState(false)
+  // Saving with nothing changed writes nothing, so it must not be announced as an update.
+  const [noChanges, setNoChanges] = useState(false)
   const [isFetching, setIsFetching] = useState(true)
   const [socialLinksDirty, setSocialLinksDirty] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -213,6 +215,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
 
     setIsLoading(true)
     setError(null)
+    setNoChanges(false)
 
     // Send only what this editor changed since it loaded the artist, so a stale tab cannot overwrite
     // a colleague's change to another field. Omitted = unchanged (updateArtist), "" or null = cleared.
@@ -253,7 +256,7 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
     try {
       // Nothing changed: there is nothing to write (an empty patch is not a valid update).
       if (Object.keys(input).length === 0) {
-        setShowSuccess(true)
+        setNoChanges(true)
         return
       }
       const result = await updateArtist(artistId, input)
@@ -338,6 +341,11 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
           <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             {error && (
               <div role="alert" className="mb-4 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md">{error}</div>
+            )}
+            {noChanges && (
+              <p role="status" className="mb-4 p-3 text-sm bg-muted border rounded-md">
+                No changes to save. The artist was not updated.
+              </p>
             )}
 
             {/* While saving the fields stay as sent, so the confirmation describes what was written.
