@@ -176,3 +176,59 @@ it("renders the footer year from the configured calendar day, not a hard-coded y
   render(<DashboardContent {...props} />)
   expect(screen.getByText("© 2026 Backbeat. All rights reserved.")).toBeTruthy()
 })
+
+// ---- DASH-01: Overdue and Upcoming blocks inside "Events in progress" ----
+const dashEvent = (id: string, date: string, extra: Record<string, unknown> = {}) => ({ id, date, title: `Synthetic ${id}`, location: "Synthetic place", status: "in_progress", ...extra })
+const dashFixture = () => [
+  ...Array.from({ length: 6 }, (_, i) => dashEvent(`past-${i + 1}`, `2026-11-0${i + 1}`)),
+  dashEvent("past-7", "2026-11-13T21:00:00"),
+  dashEvent("today", "2026-11-14"),
+  dashEvent("tomorrow", "2026-11-15"),
+  dashEvent("confirmed", "2026-11-16", { status: "confirmed" }),
+]
+const blockHeadings = (el: HTMLElement) => within(el).queryAllByRole("heading", { level: 3 }).filter((h) => h.id.startsWith("dashboard-events-")).map((h) => h.textContent)
+it("DASH-01: splits in-progress events into Overdue (oldest first, capped at 6, with total) and Upcoming", () => {
+  render(<DashboardContent {...props} eventsInProgress={dashFixture()} />)
+  const section = screen.getByRole("region", { name: "Events in progress" })
+  expect(blockHeadings(section)).toEqual(["Overdue", "Upcoming"])
+  const overdue = within(section).getByRole("list", { description: "Showing 6 of 7 overdue events (dated before today, oldest first)." })
+  expect(within(overdue).getAllByRole("listitem")).toHaveLength(6)
+  const upcoming = within(section).getByRole("list", { description: "Showing 2 of 2 upcoming events (dated today or later, soonest first)." })
+  expect(within(upcoming).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Synthetic today", "Synthetic tomorrow"])
+  expect(within(overdue).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Synthetic past-1", "Synthetic past-2", "Synthetic past-3", "Synthetic past-4", "Synthetic past-5", "Synthetic past-6"])
+  expect(within(section).queryByText(/Synthetic confirmed/)).toBeNull()
+  expect(within(section).queryByText(/next 6/)).toBeNull()
+  expect(within(section).getByRole("link", { name: "View all events" })).toBeTruthy()
+})
+it("DASH-01: overdue events are listed oldest first, upcoming soonest first", () => {
+  const events = [dashEvent("c", "2026-11-20"), dashEvent("b", "2026-11-12"), dashEvent("d", "2026-11-14"), dashEvent("a", "2026-11-02")]
+  render(<DashboardContent {...props} eventsInProgress={events} />)
+  const section = screen.getByRole("region", { name: "Events in progress" })
+  const [overdue, upcoming] = within(section).getAllByRole("list")
+  const names = (list: HTMLElement) => within(list).getAllByRole("heading").map((h) => h.textContent)
+  expect(names(overdue)).toEqual(["Synthetic a", "Synthetic b"])
+  expect(names(upcoming)).toEqual(["Synthetic d", "Synthetic c"])
+})
+it("DASH-01: a block without events is not rendered", () => {
+  render(<DashboardContent {...props} eventsInProgress={[dashEvent("future", "2026-12-01")]} />)
+  const section = screen.getByRole("region", { name: "Events in progress" })
+  expect(blockHeadings(section)).toEqual(["Upcoming"])
+  expect(within(section).queryByText("Overdue")).toBeNull()
+})
+it("DASH-01: with no in-progress events the empty state stays and the KPI is untouched", () => {
+  render(<DashboardContent {...props} eventsInProgress={[dashEvent("confirmed", "2026-11-16", { status: "confirmed" })]} />)
+  expect(within(screen.getByRole("region", { name: "Events in progress" })).getByText("No events in progress at the moment")).toBeTruthy()
+  expect(within(screen.getByRole("region", { name: "Workspace overview" })).getAllByRole("definition")[0].textContent).toBe("7")
+})
+it("DASH-01: the Events in progress KPI shows stats.eventsInProgress, not the list length", () => {
+  render(<DashboardContent {...props} stats={{ ...props.stats, eventsInProgress: 42 }} eventsInProgress={dashFixture()} />)
+  expect(within(screen.getByRole("region", { name: "Workspace overview" })).getAllByRole("definition")[0].textContent).toBe("42")
+})
+it.each(["", "not-a-day"])("DASH-01: unknown today (%j) shows one list without overdue or upcoming claims", (today) => {
+  render(<DashboardContent {...props} calendarToday={today} eventsInProgress={dashFixture()} />)
+  const section = screen.getByRole("region", { name: "Events in progress" })
+  expect(blockHeadings(section)).toEqual([])
+  expect(section.textContent).not.toMatch(/overdue|upcoming/i)
+  const list = within(section).getByRole("list", { description: "Showing 6 of 9 in-progress events (in date order)." })
+  expect(within(list).getAllByRole("listitem")).toHaveLength(6)
+})
