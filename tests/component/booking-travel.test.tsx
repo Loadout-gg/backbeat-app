@@ -474,3 +474,17 @@ it("TRAVEL-02: a booking change typed while Update booking is pending is not mar
   expect(screen.queryByText("Booking saved.")).toBeNull()
   expect(screen.queryByText(/Booking details saved/)).toBeNull()
 })
+
+it("TRAVEL-03: a transport save that fails after a re-read shows the re-read choice, not the one from before the save", async () => {
+  const pending = deferred<{ success: boolean; error?: string }>()
+  m.updateTransport.mockReturnValueOnce(pending.promise)
+  const view = render(travelPanel({ transportToCity: "promoter" }))
+  const select = screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement
+  fireEvent.change(select, { target: { value: "not_needed" } })
+  view.rerender(travelPanel({ transportToCity: "artist" }))
+  expect(select.value).toBe("not_needed")
+  await act(async () => { pending.resolve({ success: false, error: "Unable to save transport to the city. Please try again." }) })
+  expect(await screen.findByText("Unable to save transport to the city. Please try again.")).toBeTruthy()
+  expect(select.value).toBe("artist")
+  expect(screen.queryByText("Saved.")).toBeNull()
+})

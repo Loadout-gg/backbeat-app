@@ -1,7 +1,7 @@
 "use client"
 
 import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date"
-import { useId, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
@@ -257,8 +257,11 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
     if (!save.pending && value === (seenSaved ?? "")) setValue(saved ?? "")
   }
 
+  // Review TRAVEL-03: a failed or unconfirmed save shows the latest read, not the value from
+  // before the save, which a re-read during the request may have replaced.
+  const latestSaved = useRef(saved)
+  latestSaved.current = saved
   const change = async (next: string) => {
-    const previous = value
     setValue(next)
     setNotice("")
     const ok = await save.run(() => updateBookingTransportToCity(bookingId, next || null), "Unable to save transport to the city. Please try again.")
@@ -266,7 +269,7 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
       setNotice("Saved.")
       router.refresh()
     } else {
-      setValue(previous)
+      setValue(latestSaved.current ?? "")
     }
   }
 
