@@ -92,3 +92,13 @@ it("BF04: a fee the operator edited is kept when a refresh brings another saved 
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { fee_amount_minor: 12000, fee_currency: "EUR" })
 })
+
+it("BF04: an edited fee kept over a refreshed saved fee is identified with the saved value", async () => {
+  const view = render(editor({ fee_amount_minor: 10000, fee_currency: "EUR" }))
+  await openFinancial()
+  expect(screen.queryByText(/The saved fee was changed elsewhere/)).toBeNull()
+  fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "120" } })
+  expect(screen.queryByText(/The saved fee was changed elsewhere/)).toBeNull()
+  view.rerender(editor({ fee_amount_minor: 15000, fee_currency: "EUR" }))
+  expect(screen.getByText(/The saved fee was changed elsewhere and is now EUR 150\.00/)).toBeTruthy()
+})

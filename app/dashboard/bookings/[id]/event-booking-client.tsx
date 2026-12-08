@@ -276,6 +276,16 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   // would be resent (and refused) on every save. Offer the way back, keeping the other edits.
   const savedFeeCurrency = feeBaseline.fee_currency ?? "";
   const feeCurrencyDiverged = hasPayments && feeCurrency !== savedFeeCurrency;
+  // Review BF04: an edited fee is kept when a refresh brings another saved fee; say so, so the
+  // operator sees both values instead of a silent divergence between the field and the totals.
+  const feeDraftParsed = feeDirty ? parseBookingFee(feeAmount, feeCurrency) : null;
+  const savedFeeMovedUnderDraft = feeDirty
+    && (booking.fee_amount_minor !== feeBaseline.fee_amount_minor || booking.fee_currency !== feeBaseline.fee_currency)
+    && !(feeDraftParsed?.success && feeDraftParsed.data.fee_amount_minor === booking.fee_amount_minor
+      && feeDraftParsed.data.fee_currency === booking.fee_currency);
+  const savedFeeLabel = booking.fee_amount_minor === null || !booking.fee_currency
+    ? "not specified"
+    : `${booking.fee_currency} ${formatBookingFeeInput(booking.fee_amount_minor, booking.fee_currency)}`;
   const restoreFeeCurrency = () => {
     setFeeCurrency(savedFeeCurrency); setFeeError(null); setSaveError(null);
     if (commissionType === "fixed") setCommissionDirty(true);
@@ -1320,6 +1330,11 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
               {hasPayments && (
                 <p className="text-sm text-muted-foreground">
                   Payments are recorded for this booking: the fee amount can change, the fee currency cannot.
+                </p>
+              )}
+              {savedFeeMovedUnderDraft && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  The saved fee was changed elsewhere and is now {savedFeeLabel}. Your edited fee above is kept and is saved only with Update booking.
                 </p>
               )}
               {feeCurrencyDiverged && (
