@@ -288,9 +288,16 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const feeCurrencyDiverged = hasPayments && feeCurrency !== savedFeeCurrency;
   // Review BF04: an edited fee is kept when a refresh brings another saved fee; say so, so the
   // operator sees both values instead of a silent divergence between the field and the totals.
+  // Compared with the read seen when the draft was started, not with the baseline, which moves on a
+  // confirmed save before the refresh brings the new read.
+  const [feeDraftRead, setFeeDraftRead] = useState({ fee_amount_minor: booking.fee_amount_minor, fee_currency: booking.fee_currency });
+  const startFeeDraft = () => {
+    if (!feeDirty) setFeeDraftRead({ fee_amount_minor: booking.fee_amount_minor, fee_currency: booking.fee_currency });
+    setFeeDirty(true);
+  };
   const feeDraftParsed = feeDirty ? parseBookingFee(feeAmount, feeCurrency) : null;
   const savedFeeMovedUnderDraft = feeDirty
-    && (booking.fee_amount_minor !== feeBaseline.fee_amount_minor || booking.fee_currency !== feeBaseline.fee_currency)
+    && (booking.fee_amount_minor !== feeDraftRead.fee_amount_minor || booking.fee_currency !== feeDraftRead.fee_currency)
     && !(feeDraftParsed?.success && feeDraftParsed.data.fee_amount_minor === booking.fee_amount_minor
       && feeDraftParsed.data.fee_currency === booking.fee_currency);
   const savedFeeLabel = booking.fee_amount_minor === null || !booking.fee_currency
@@ -1303,7 +1310,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                     inputMode="decimal"
                     autoComplete="off"
                     value={feeAmount}
-                    onChange={(event) => { setFeeAmount(event.target.value); setFeeDirty(true); setFeeError(null); }}
+                    onChange={(event) => { setFeeAmount(event.target.value); startFeeDraft(); setFeeError(null); }}
                     disabled={isSaving}
                     aria-invalid={feeError?.field === "amount"}
                     aria-describedby={feeError?.field === "amount" ? "booking-fee-help booking-fee-amount-error" : "booking-fee-help"}
@@ -1322,7 +1329,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                     ref={(element) => focusFeeError("currency", element)}
                     value={feeCurrency}
                     onChange={(event) => {
-                      setFeeCurrency(event.target.value); setFeeDirty(true); setFeeError(null);
+                      setFeeCurrency(event.target.value); startFeeDraft(); setFeeError(null);
                       if (applyFixedDefault(event.target.value)) return;
                       // A fixed commission is an amount in the fee currency: re-read it in the new one.
                       if (commissionType === "fixed") setCommissionDirty(true);
