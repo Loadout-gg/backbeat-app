@@ -61,7 +61,9 @@ export function ArtistTravelDocumentsSection({ artistId, profile, today }: Artis
           </div>
           <p className="text-sm text-muted-foreground">
             Sensitive personal data, used to book travel. Every active member of this workspace can see, edit,
-            download and delete these documents; each of those actions is recorded automatically. Shown read-only
+            download and delete these documents. Adding, editing, deleting and restoring a document, uploading a scan
+            and each download link request are recorded automatically. Viewing is not recorded, and a recorded
+            download link does not show whether the file was saved. Shown read-only
             in the Travel tab of this artist&apos;s bookings. Never sent with a booking, email or PDF: download the
             scan and attach it yourself when someone asks for it. Not included in lists or exports.
           </p>

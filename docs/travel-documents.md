@@ -95,6 +95,8 @@ Append-only: the only writer is `backbeat_travel_document_audit_write` (not exec
 
 The artist profile shows the latest 50 events ("You" / "Team member" / "System", no user ids).
 
+What the section notice claims (TRAVEL-DOC-04): adding, editing, deleting and restoring a document, uploading a scan and each download link request are recorded. Reads emit no event, so the notice says viewing is not recorded; a download entry records the link the server authorized or issued, not that the browser saved the file.
+
 ### Relationship end and resume
 
 Manual, per artist, on the artist profile. Not a contract subsystem; no booking status is a signal.

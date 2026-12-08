@@ -393,3 +393,11 @@ it("TRAVEL-DOC-01: restore copy states each document's own deadline and that Res
   expect(screen.getByRole("region", { name: "Relationship with this artist" }).textContent)
     .toContain("can be restored until 12 months after that day, once the relationship is resumed. A document deleted earlier keeps its own deadline.")
 })
+
+it("TRAVEL-DOC-04: the notice lists the recorded actions and says viewing and file saving are not recorded", () => {
+  renderSection()
+  const notice = screen.getByText(/Sensitive personal data, used to book travel\./)
+  expect(notice.textContent).not.toContain("each of those actions is recorded")
+  expect(notice.textContent).toContain("Adding, editing, deleting and restoring a document, uploading a scan and each download link request are recorded automatically.")
+  expect(notice.textContent).toContain("Viewing is not recorded, and a recorded download link does not show whether the file was saved.")
+})
