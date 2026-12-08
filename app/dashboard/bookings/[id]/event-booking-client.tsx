@@ -284,7 +284,9 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const hasPayments = !!payments && payments.length > 0;
   // Review BF03: the currency lock is right, but a draft changed before the first payment landed
   // would be resent (and refused) on every save. Offer the way back, keeping the other edits.
-  const savedFeeCurrency = feeBaseline.fee_currency ?? "";
+  // The latest read, not the edit baseline: a fee draft defers the rebase, so the baseline can still
+  // hold a currency that a colleague replaced before recording the payment (Codex review, PR #83).
+  const savedFeeCurrency = booking.fee_currency ?? "";
   const feeCurrencyDiverged = hasPayments && feeCurrency !== savedFeeCurrency;
   // Review BF04: an edited fee is kept when a refresh brings another saved fee; say so, so the
   // operator sees both values instead of a silent divergence between the field and the totals.

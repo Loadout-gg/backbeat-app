@@ -557,3 +557,22 @@ it("BF03: a currency draft left behind when the first payment lands can be resto
   await click("Update booking");
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: "Reverse charge" });
 });
+
+it("BF03: restore offers the currency of the latest read when it changed under a dirty fee draft (Codex review, PR #83)", async () => {
+  const view = render(editor()); await financial();
+  const currency = screen.getByLabelText("Booking fee currency") as HTMLSelectElement;
+  fireEvent.change(currency, { target: { value: "GBP" } });
+  fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "160" } });
+  const payment: BookingPayment = {
+    id: "pay-1", booking_id: booking.id, kind: "deposit", amount_minor: 15000, currency: "USD",
+    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+  };
+  view.rerender(editor({ ...booking, fee_currency: "USD" }, A, [payment]));
+  expect(currency.disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Restore saved currency (EUR)" })).toBeNull();
+  await click("Restore saved currency (USD)");
+  expect(currency.value).toBe("USD");
+  expect(screen.queryByRole("button", { name: /Restore saved currency/ })).toBeNull();
+  await click("Update booking");
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, expect.objectContaining({ fee_amount_minor: 16000, fee_currency: "USD" }));
+});
