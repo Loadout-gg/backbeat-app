@@ -286,16 +286,16 @@ it("B7: with more than six events in progress the dashboard shows six and says h
   render(<DashboardContent {...dashboardProps} eventsInProgress={eight} />)
   const section = screen.getByRole("region", { name: "Events in progress" })
   expect(DASHBOARD_EVENTS_LIMIT).toBe(6)
-  const list = within(section).getByRole("list", { description: /Showing the next 6 of 8 events in progress\./ })
+  const list = within(section).getByRole("list", { description: /Showing 6 of 8 upcoming events \(dated today or later, soonest first\)\./ })
   expect(within(list).getAllByRole("listitem")).toHaveLength(6)
   expect(within(section).getByText(/Confirmed events and other commitments are not listed here\./)).toBeTruthy()
   expect(within(section).queryByText("Synthetic event 7")).toBeNull()
 })
 
-it("B7: with six or fewer events the dashboard still states the six-event limit", () => {
+it("B7: with six or fewer events the dashboard still states how many of how many are shown", () => {
   render(<DashboardContent {...dashboardProps} eventsInProgress={[event(1), event(2)]} />)
   const section = screen.getByRole("region", { name: "Events in progress" })
-  expect(within(section).getByRole("list", { description: /Shows at most 6 events in progress, soonest first\./ })).toBeTruthy()
+  expect(within(section).getByRole("list", { description: /Showing 2 of 2 upcoming events \(dated today or later, soonest first\)\./ })).toBeTruthy()
   expect(within(section).getAllByRole("listitem")).toHaveLength(2)
 })
 
