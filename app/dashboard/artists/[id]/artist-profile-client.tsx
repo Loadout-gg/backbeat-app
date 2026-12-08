@@ -27,7 +27,7 @@ import { NewBookingModal } from "@/components/dashboard/new-booking-modal"
 import { RetryButton } from "@/components/retry-button"
 import { ArtistDefaultCommission } from "./artist-default-commission"
 import { formatArtistBaseRate } from "@/lib/artist-base-rate"
-import { bookingTimeSortKey, formatBookingTimeRange } from "@/lib/booking-display"
+import { bookingTimeSortKey, formatBookingTime, formatBookingTimeRange } from "@/lib/booking-display"
 import { eventDateParts } from "@/lib/event-date-display"
 
 const UPCOMING_EVENTS_LIMIT = 5
@@ -159,10 +159,12 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
       href: `/dashboard/bookings/${booking.id}`,
       sameDayCount: bookingsPerDay.get(booking.date) ?? 1,
     })),
-    // Events store a date only: on a shared day they follow the timed bookings.
+    // An event with a start time sits among the same-day bookings by that time;
+    // one without a start time shows no time and follows every timed entry of its day.
     ...events.filter(isUpcomingActive).map((event) => ({
       id: `event-${event.id}`, date: parseISO(event.date), title: event.title,
-      location: event.location || "", time: "", sortTime: bookingTimeSortKey(null),
+      location: event.location || "", time: formatBookingTime(event.start_time),
+      sortTime: bookingTimeSortKey(event.start_time),
       href: `/dashboard/events/${event.id}`, sameDayCount: 0,
     })),
   ].sort((a, b) =>
