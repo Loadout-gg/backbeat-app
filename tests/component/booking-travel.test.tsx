@@ -395,3 +395,57 @@ it("R08: the same guard protects accommodation rows", () => {
   expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
   expect((within(screen.getByRole("form", { name: "Edit accommodation" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved stay")
 })
+
+const openAccommodationDraft = async () => {
+  const tabs = within(screen.getByRole("tablist", { name: "Booking sections" }))
+  act(() => tabs.getByRole("tab", { name: "Accommodation" }).focus())
+  const accommodation = await screen.findByRole("tabpanel", { name: "Accommodation" })
+  fireEvent.click(within(accommodation).getByRole("button", { name: "Add accommodation" }))
+  return { tabs, form: within(accommodation).getByRole("form", { name: "New accommodation" }) }
+}
+
+it("TRAVEL-02: typing in an accommodation draft while Update booking is pending does not hide the booking outcome", async () => {
+  const pending = deferred<{ success: boolean }>()
+  m.updateBooking.mockReturnValueOnce(pending.promise)
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  const { form } = await openAccommodationDraft()
+  fireEvent.change(within(form).getByLabelText("Accommodation name"), { target: { value: "Hotel Draft" } })
+  await act(async () => { pending.resolve({ success: true }) })
+  expect(await screen.findByText(/^Booking details saved\. Not saved yet: an open accommodation form/)).toBeTruthy()
+})
+
+it("TRAVEL-02: after Booking saved, a travel draft keeps the confirmation; a later booking change clears it", async () => {
+  m.updateBooking.mockResolvedValueOnce({ success: true })
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  await screen.findByText("Booking saved.")
+  const tabs = within(screen.getByRole("tablist", { name: "Booking sections" }))
+  act(() => tabs.getByRole("tab", { name: "Travel" }).focus())
+  const travel = await screen.findByRole("tabpanel", { name: "Travel" })
+  fireEvent.click(within(travel).getByRole("button", { name: "Add travel leg" }))
+  fireEvent.change(within(travel).getByLabelText("Driver name"), { target: { value: "Dan" } })
+  expect(screen.getByText("Booking saved.")).toBeTruthy()
+  act(() => tabs.getByRole("tab", { name: "Performance" }).focus())
+  fireEvent.change(await screen.findByLabelText("Booking date"), { target: { value: "2030-05-03" } })
+  expect(screen.queryByText("Booking saved.")).toBeNull()
+  expect(screen.queryByText(/Booking details saved/)).toBeNull()
+})
+
+it("TRAVEL-02: a booking change typed while Update booking is pending is not marked saved", async () => {
+  const pending = deferred<{ success: boolean }>()
+  m.updateBooking.mockReturnValueOnce(pending.promise)
+  render(<EventBookingClient booking={booking} travelPanel={travelPanel({ legs: [] })}
+    accommodationPanel={<BookingStaysPanel bookingId="booking-a" stays={[]} />} />)
+  fireEvent.change(screen.getByLabelText("Booking date"), { target: { value: "2030-05-02" } })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Update booking" })) })
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Typed during save" } })
+  await act(async () => { pending.resolve({ success: true }) })
+  await waitFor(() => expect(m.updateBooking).toHaveBeenCalledOnce())
+  expect(screen.queryByText("Booking saved.")).toBeNull()
+  expect(screen.queryByText(/Booking details saved/)).toBeNull()
+})

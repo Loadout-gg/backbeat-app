@@ -636,7 +636,12 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   return (
     <>
     {referentePanel && <div className="mx-auto mb-4 w-full min-w-0 max-w-5xl">{referentePanel}</div>}
-    <div ref={editorRoot} className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={() => { draftRevision.current += 1; setIsSaved(false); }}>
+    <div ref={editorRoot} className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={(event) => {
+      // Review TRAVEL-02: Travel and Accommodation drafts have their own save. Typing there neither
+      // hides nor invalidates the outcome of Update booking; only a booking field does.
+      if (event.target instanceof Element && event.target.closest("[data-own-save]")) return;
+      draftRevision.current += 1; setIsSaved(false);
+    }}>
       {/* Card container */}
       <div className="min-w-0 bg-card border border-border rounded-xl shadow-sm">
         {/* Header row */}
@@ -715,7 +720,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           {statusTargets.length > 0 && (
             <p id="booking-status-scope" className="text-sm text-muted-foreground">
               Status changes apply immediately to the saved booking on {savedDateLabel(booking.date)}.
-              Other edits on this page are saved only with Update booking.
+              Other booking edits on this page are saved only with Update booking; travel and accommodation forms have their own save.
             </p>
           )}
           {draftDateChanged && (
@@ -1457,12 +1462,12 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           </TabsContent>
           {/* Mounted while hidden so an unsaved travel or accommodation draft survives a tab switch. */}
           {travelPanel && (
-            <TabsContent value="Travel" forceMount className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
+            <TabsContent value="Travel" forceMount data-own-save="" className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
               {travelPanel}
             </TabsContent>
           )}
           {accommodationPanel && (
-            <TabsContent value="Accommodation" forceMount className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
+            <TabsContent value="Accommodation" forceMount data-own-save="" className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
               {accommodationPanel}
             </TabsContent>
           )}
