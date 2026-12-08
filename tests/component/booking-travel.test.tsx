@@ -325,7 +325,7 @@ it("locks the leg and stay fields while their submitted draft is in flight, so a
 })
 
 it.each([
-  ["an open accommodation form", true, "Booking details saved. An open travel or accommodation form is not saved."],
+  ["an open accommodation form", true, "Booking details saved. Not saved yet: an open accommodation form (Accommodation tab: Add accommodation or Save accommodation)."],
   ["no open logistics form", false, "Booking saved."],
 ])("R07: Update booking with %s says what was saved", async (_name, openForm, expected) => {
   m.updateBooking.mockResolvedValueOnce({ success: true })

@@ -126,6 +126,16 @@ const parseLongDuration = (text: string): number | null => {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 };
 
+// Review R07: open travel-leg and accommodation forms are separate drafts with their own save.
+// Names what is still unsaved and how to save it, or null when no such form is open.
+function openLogisticsDrafts(root: HTMLElement | null): string | null {
+  if (!root) return null;
+  const parts: string[] = [];
+  if (root.querySelector('form[aria-label$="travel leg"]')) parts.push("an open travel leg form (Travel tab: Add travel leg or Save travel leg)");
+  if (root.querySelector('form[aria-label$="accommodation"]')) parts.push("an open accommodation form (Accommodation tab: Add accommodation or Save accommodation)");
+  return parts.length === 0 ? null : `Not saved yet: ${parts.join(" and ")}.`;
+}
+
 export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel, referentePanel }: EventBookingClientProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -136,7 +146,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   // open forms are probed in the DOM when the booking is saved, so "Booking saved." never
   // suggests that such a draft is safe.
   const editorRoot = useRef<HTMLDivElement>(null);
-  const [logisticsDraftOpen, setLogisticsDraftOpen] = useState(false);
+  const [logisticsDraftOpen, setLogisticsDraftOpen] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [feeError, setFeeError] = useState<BookingFeeError | null>(null);
   const [activeTab, setActiveTab] = useState("Performance");
@@ -578,9 +588,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       setCommissionDirty(false);
       setCommissionPrefilled(false);
       setIsSaved(draftRevision.current === submittedRevision);
-      setLogisticsDraftOpen(!!editorRoot.current?.querySelector(
-        'form[aria-label$="travel leg"], form[aria-label$="accommodation"]',
-      ));
+      setLogisticsDraftOpen(openLogisticsDrafts(editorRoot.current));
       refreshAfterWrite();
     } catch {
       // The write may have committed: keep these fields in every later save until one is confirmed.
@@ -1535,7 +1543,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
             <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-foreground">
               {isSaved
                 ? (isRefreshing ? "Saving..."
-                  : logisticsDraftOpen ? "Booking details saved. An open travel or accommodation form is not saved."
+                  : logisticsDraftOpen ? `Booking details saved. ${logisticsDraftOpen}`
                   : "Booking saved.")
                 : ""}
             </p>
