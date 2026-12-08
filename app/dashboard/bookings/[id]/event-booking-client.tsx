@@ -442,7 +442,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const handleUpdateBooking = async () => {
     if (saveInFlight.current || isRefreshing) return;
     setIsSaved(false);
-    setLogisticsDraftOpen(false);
+    setLogisticsDraftOpen(null);
     // The save reports its own result: an earlier status notice no longer applies.
     setStatusNotice("");
     setStatusChangedTo(null);
