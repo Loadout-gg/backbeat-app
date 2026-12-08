@@ -19,6 +19,9 @@ export default function OnboardingPage() {
   const [workspaceName, setWorkspaceName] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  // The workspace name of a create whose outcome is not known. A retry of a create that already
+  // committed opens that workspace under this name: a different name typed since does not rename it.
+  const [unconfirmedName, setUnconfirmedName] = useState<string | null>(null)
 
   const [loadAttempt, setLoadAttempt] = useState(0)
   useEffect(() => {
@@ -57,15 +60,20 @@ export default function OnboardingPage() {
     setError(null)
     setIsLoading(true)
 
+    const sentName = workspaceName
     try {
-      const result = await createWorkspace(workspaceName)
+      const result = await createWorkspace(sentName)
       if (result.success) {
         push("/dashboard")
+        return
       }
+      setError("Unable to create workspace. Please try again.")
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred")
-      setIsLoading(false)
     }
+    // The fields unlock with the draft as typed; the request may still have created the workspace.
+    setUnconfirmedName(sentName.trim())
+    setIsLoading(false)
   }
 
   return (
@@ -120,6 +128,7 @@ export default function OnboardingPage() {
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
+                        disabled={isLoading}
                       />
                     </div>
                     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -160,10 +169,16 @@ export default function OnboardingPage() {
                         required
                         value={workspaceName}
                         onChange={(e) => setWorkspaceName(e.target.value)}
+                        disabled={isLoading}
                       />
                       <p className="text-xs text-muted-foreground">This is typically your agency or company name</p>
                     </div>
                     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                    {error && unconfirmedName !== null && workspaceName.trim() !== unconfirmedName && (
+                      <p role="note" className="text-sm text-muted-foreground">
+                        If the workspace “{unconfirmedName}” was already created, trying again opens it with that name. A different name here does not rename it.
+                      </p>
+                    )}
                     <Button type="submit" className="w-full" disabled={isLoading}>
                       {isLoading ? "Creating workspace..." : "Create workspace"}
                     </Button>
