@@ -18,7 +18,7 @@ import {
 } from "@/lib/booking-travel-validation"
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, UnavailablePart, selectClass, shortTime,
   useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
@@ -48,8 +48,8 @@ interface BookingTravelPanelProps {
   legs: TravelLeg[] | null
   /** null: the artist travel documents could not be read. */
   travelProfile: ArtistTravelProfile | null
-  /** Saved deal term; undefined when the travel read failed (the control is then not offered). */
-  transportToCity?: TransportToCity | null
+  /** Saved deal term; "unavailable" (or undefined) when its read failed: the control is then not offered (R09). */
+  transportToCity?: TransportToCity | null | "unavailable"
   /** Configured calendar day, for the explicit expired state of a document. */
   today: string
 }
@@ -61,7 +61,12 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
 
   return (
     <div className="space-y-8">
-      {transportToCity !== undefined && <TransportToCityControl bookingId={bookingId} saved={transportToCity} />}
+      {transportToCity === undefined || transportToCity === "unavailable" ? (
+        <section aria-labelledby="transport-to-city-unavailable-heading" className="space-y-2">
+          <h2 id="transport-to-city-unavailable-heading" className="text-base font-medium text-foreground">Transport to the city</h2>
+          <UnavailablePart retryLabel="Retry transport to the city">Transport to the city could not be loaded. Reload the page to try again.</UnavailablePart>
+        </section>
+      ) : <TransportToCityControl bookingId={bookingId} saved={transportToCity} />}
       <section aria-labelledby="travel-legs-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="travel-legs-heading" className="text-base font-medium text-foreground">Travel legs</h2>
@@ -76,7 +81,7 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
           Dates and times are local to each place, as written on the ticket. No time zone conversion is applied.
         </p>
         {legs === null ? (
-          <UnavailableNotice>Travel legs could not be loaded. Reload the page to try again.</UnavailableNotice>
+          <UnavailablePart retryLabel="Retry travel legs">Travel legs could not be loaded. Reload the page to try again.</UnavailablePart>
         ) : (
           <>
             {adding && (

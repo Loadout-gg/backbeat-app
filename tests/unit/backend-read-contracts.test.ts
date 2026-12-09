@@ -18,14 +18,14 @@ vi.mock("next/cache", () => ({
   revalidatePath: mocks.revalidate,
 }))
 
-import { getBookings } from "@/lib/actions/bookings"
+import { getBooking, getBookings } from "@/lib/actions/bookings"
 import {
   createEvent,
   listEvents,
   listEventsInProgress,
   listPromoters,
 } from "@/lib/actions/events"
-import { listArtists, getArtists } from "@/lib/actions/artists"
+import { getArtist, listArtists, getArtists } from "@/lib/actions/artists"
 import { getDashboardStats } from "@/lib/actions/dashboard"
 
 const WORKSPACE = "11111111-1111-4111-8111-111111111111"
@@ -666,6 +666,44 @@ it("preserves artist normalization including a zero fee", async () => {
   ])
 })
 
+
+// Review BOOK-READ-08 (handoff batch 5), through the real PostgREST client: one record of the
+// selected workspace, null only when no row comes back, a provider error rejects with fixed copy.
+describe("single-record read contract", () => {
+  const readers = [
+    ["getArtist", getArtist, "artists", "Unable to load the artist."],
+    ["getBooking", getBooking, "bookings", "Unable to load the booking."],
+  ] as const
+
+  it.each(readers)("%s returns the scoped row", async (_name, read, table) => {
+    const row = makeRow(table, 0)
+    respond = () => reply([{ ...row, artist: null }])
+    expect(await read(row.id)).toMatchObject({ id: row.id })
+    expect(requests).toHaveLength(1)
+    expect(requests[0].url.searchParams.get("workspace_id")).toBe(`eq.${WORKSPACE}`)
+    expect(requests[0].url.searchParams.get("id")).toBe(`eq.${row.id}`)
+  })
+
+  it.each(readers)("%s returns null when no row comes back: absent, other workspace and RLS-hidden look the same", async (_name, read, table) => {
+    // PostgREST answers an absent row, a row filtered out by workspace_id and a row hidden by RLS identically.
+    respond = () => reply([])
+    expect(await read(makeRow(table, 0).id)).toBeNull()
+  })
+
+  it.each(readers)("%s rejects a provider error with fixed copy instead of null", async (_name, read, table, copy) => {
+    respond = () => reply({ code: "57014", message: "PRIVATE_PROVIDER_DETAIL" }, undefined, 503)
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      await expect(read(makeRow(table, 0).id)).rejects.toThrow(copy)
+      expect(JSON.stringify(log.mock.calls)).not.toContain("PRIVATE_PROVIDER_DETAIL")
+    } finally { log.mockRestore() }
+  })
+
+  it.each(readers)("%s answers null for a malformed ID without a request", async (_name, read) => {
+    expect(await read("not-a-uuid")).toBeNull()
+    expect(requests).toEqual([])
+  })
+})
 
 describe("S15 selector privacy", () => {
   it("projects only booking-picker fields from every artist page", async () => {

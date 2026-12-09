@@ -7,6 +7,7 @@ import { listEvents } from "@/lib/actions/events"
 import { getReferenteContext } from "@/lib/actions/referente"
 import type { ReferenteContext } from "@/lib/referente"
 import { ReferenteControl } from "@/components/dashboard/referente-control"
+import { RecordUnavailable } from "@/components/record-unavailable"
 import { ArtistProfileClient } from "./artist-profile-client"
 import { configuredCalendarDay } from "@/lib/calendar-day"
 
@@ -17,7 +18,15 @@ interface ArtistPageProps {
 export default async function ArtistPage({ params }: ArtistPageProps) {
   const { id } = await params
 
-  const artist = await getArtist(id)
+  // Review BOOK-READ-08: a failed read is not "not found". It shows a retry on the same ID;
+  // only an artist that is not returned (absent, other workspace or hidden) is not found.
+  let artist: Awaited<ReturnType<typeof getArtist>>
+  try {
+    artist = await getArtist(id)
+  } catch (error) {
+    unstable_rethrow(error)
+    return <RecordUnavailable heading="Artist unavailable" message="Unable to load the artist. Please try again." />
+  }
 
   if (!artist) {
     notFound()

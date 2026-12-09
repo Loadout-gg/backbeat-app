@@ -75,6 +75,8 @@ export type Artist = {
 // Explicit profile/list projection. artists.date_of_birth (migration 009) is sensitive and is
 // read only by lib/actions/artist-travel-documents.ts: never add it here, never select "*".
 const ARTIST_COLUMNS = "id,workspace_id,name,email,phone,notes,stage_name,surname,location,travel_fee,pricing_notes,overview,dj_equipment,sound_system,allergies,special_diet,special_needs,genres,fee,currency,social_links,documents,profile_image_url,default_commission_type,default_commission_value,default_commission_mode,default_commission_currency,referente_user_id,tour_manager_name,tour_manager_phone,tour_manager_email,manager_name,manager_phone,manager_email,created_at,updated_at"
+// Fixed copy for a failed single-artist read; the provider message is never shown.
+const ARTIST_LOAD_FAILED = "Unable to load the artist."
 
 export async function listArtists(): Promise<Artist[]> {
   const supabase = await createClient()
@@ -158,7 +160,14 @@ export async function getArtists(): Promise<ArtistOption[]> {
   }))
 }
 
+/**
+ * One artist of the selected workspace (review BOOK-READ-08). Resolves null only when no row is
+ * returned: a malformed ID, an absent row, a row of another workspace and a row hidden by RLS
+ * all look the same. A provider error rejects with fixed copy, so a failed read is never shown
+ * as "not found".
+ */
 export async function getArtist(id: string): Promise<Artist | null> {
+  if (!bookingIdSchema.safeParse(id).success) return null
   const supabase = await createClient()
   const workspaceId = await getCurrentWorkspaceId()
 
@@ -167,11 +176,13 @@ export async function getArtist(id: string): Promise<Artist | null> {
     .select(ARTIST_COLUMNS)
     .eq("id", id)
     .eq("workspace_id", workspaceId)
-    .single()
+    .maybeSingle()
 
   if (error) {
-    return null
+    console.error("Error loading artist", { code: error.code ?? "unknown" })
+    throw new Error(ARTIST_LOAD_FAILED)
   }
+  if (!data) return null
 
   return {
     ...data,

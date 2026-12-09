@@ -90,9 +90,16 @@ export async function getCurrentUser() {
   }
 }
 
-export async function signOut() {
+/**
+ * Review SHELL-01: only a confirmed sign-out navigates to login. A provider error returns fixed
+ * copy (the session is still open, so the page stays where it is); a thrown failure rejects.
+ */
+export async function signOut(): Promise<{ success: false; error: string }> {
   const supabase = await createClient()
-  await supabase.auth.signOut()
+  const { error } = await supabase.auth.signOut()
+  if (error) {
+    return { success: false, error: "Unable to sign out. Please try again." }
+  }
   redirect("/auth/login")
 }
 

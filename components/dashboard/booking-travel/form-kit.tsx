@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
+import { RetryButton } from "@/components/retry-button"
 
 /**
  * Duplicate-submit guard shared by the travel, accommodation and travel-document forms:
@@ -195,6 +196,19 @@ export function DeleteControl({ label, onConfirm, trigger = "Delete", question =
 
 export function UnavailableNotice({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-lg border border-border p-4 text-sm text-muted-foreground">{children}</p>
+}
+
+/**
+ * Review R09: one travel part whose read failed, with its own retry. Retry re-reads the page on
+ * the server; the other parts and any open draft on this page are kept.
+ */
+export function UnavailablePart({ children, retryLabel }: { children: ReactNode; retryLabel: string }) {
+  return (
+    <div className="space-y-2">
+      <UnavailableNotice>{children}</UnavailableNotice>
+      <RetryButton label={retryLabel} />
+    </div>
+  )
 }
 
 /** "21:15:00" -> "21:15"; null stays null. Display only. */

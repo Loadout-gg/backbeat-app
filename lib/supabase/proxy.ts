@@ -3,6 +3,11 @@ import { getSupabaseEnvironment } from "./environment"
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
 
+// Set by the proxy when the onboarding status could not be read (review WORKSPACE-01). The
+// onboarding page reads the same literal ("?status=unavailable").
+const ONBOARDING_STATUS_PARAM = "status"
+const ONBOARDING_STATUS_UNAVAILABLE = "unavailable"
+
 export async function updateSession(request: NextRequest) {
   // GoTrue fetches this static template before sending email. It must not depend
   // on an Auth session or call back into the Auth service that requested it.
@@ -41,9 +46,10 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  function redirectWithCookies(pathname: string) {
+  function redirectWithCookies(pathname: string, dropOnboardingMarker = false) {
     const url = request.nextUrl.clone()
     url.pathname = pathname
+    if (dropOnboardingMarker) url.searchParams.delete(ONBOARDING_STATUS_PARAM)
     const response = NextResponse.redirect(url)
     supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie))
     return response
@@ -71,6 +77,23 @@ export async function updateSession(request: NextRequest) {
     .eq("user_id", user.id)
     .single()
 
+  // Review WORKSPACE-01: a failed read is not "no workspace". PGRST116 is PostgREST's "no row"
+  // answer to .single(): only that (or no data) means first-time setup. Any other error leaves
+  // the status unknown, and the onboarding page then offers Retry, never "Create your workspace".
+  const onboardingUnavailable = Boolean(onboardingError) && onboardingError?.code !== "PGRST116"
+  if (onboardingUnavailable && !isPublicRoute) {
+    const marked = pathname.startsWith("/onboarding") &&
+      request.nextUrl.searchParams.get(ONBOARDING_STATUS_PARAM) === ONBOARDING_STATUS_UNAVAILABLE
+    // A server action POST is left to the action; routing changes only page requests.
+    if (marked || request.method !== "GET") return supabaseResponse
+    const url = request.nextUrl.clone()
+    url.pathname = "/onboarding"
+    url.search = `?${ONBOARDING_STATUS_PARAM}=${ONBOARDING_STATUS_UNAVAILABLE}`
+    const response = NextResponse.redirect(url)
+    supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie))
+    return response
+  }
+
   // A deleted workspace may leave completed=true with a null selection.
   // This is routing only: actions and RLS still enforce active membership.
   const onboardingCompleted =
@@ -80,7 +103,13 @@ export async function updateSession(request: NextRequest) {
     onboardingStatus.workspace_id.length > 0
 
   // User not onboarded
-  if (!onboardingCompleted) {
+  if (!onboardingCompleted && !onboardingUnavailable) {
+    // The status read succeeded: a leftover "unavailable" marker is dropped, so true first-time
+    // setup is shown as before.
+    if (pathname.startsWith("/onboarding") && request.method === "GET" &&
+      request.nextUrl.searchParams.has(ONBOARDING_STATUS_PARAM)) {
+      return redirectWithCookies("/onboarding", true)
+    }
     if (pathname.startsWith("/onboarding")) {
       return supabaseResponse
     }
@@ -93,7 +122,8 @@ export async function updateSession(request: NextRequest) {
   if (onboardingCompleted) {
     // Redirect away from onboarding
     if (pathname.startsWith("/onboarding")) {
-      return redirectWithCookies("/dashboard")
+      // The status read recovered: the Retry marker is not carried to the workspace.
+      return redirectWithCookies("/dashboard", true)
     }
     // Redirect authenticated users away from auth pages and home
     if (isPublicRoute || pathname === "/") {

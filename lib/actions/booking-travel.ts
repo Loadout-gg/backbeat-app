@@ -54,11 +54,17 @@ export interface BookingStay {
   room_credit: string | null
 }
 
+/**
+ * Review R09: the three parts are read independently. A part whose read failed is "unavailable"
+ * on its own; the parts that loaded are still returned. A failed read is never an empty list.
+ */
 export interface BookingTravel {
-  legs: TravelLeg[]
-  stays: BookingStay[]
-  /** Who organizes and pays travel to the venue city (D6); null = not set. */
-  transportToCity: TransportToCity | null
+  /** Complete legs, or "unavailable" when this read failed. */
+  legs: TravelLeg[] | "unavailable"
+  /** Complete stays, or "unavailable" when this read failed. */
+  stays: BookingStay[] | "unavailable"
+  /** Who organizes and pays travel to the venue city (D6); null = not set; "unavailable" = read failed. */
+  transportToCity: TransportToCity | null | "unavailable"
 }
 
 export type TravelActionResult = { success: true } | { success: false; error: string }
@@ -102,51 +108,59 @@ function revalidateBooking(bookingId: string) {
   revalidatePath(`/dashboard/bookings/${bookingId}`)
 }
 
-/** Complete legs and stays of one booking in the selected workspace. Rejects on any failure. */
+/**
+ * Legs, stays and transport to the city of one booking in the selected workspace. Rejects only
+ * when the request itself cannot be scoped (malformed ID, no session); each part's own read
+ * failure makes only that part "unavailable" (review R09).
+ */
 export async function getBookingTravel(bookingId: string): Promise<BookingTravel> {
   if (!travelRecordIdSchema.safeParse(bookingId).success) throw new Error("Invalid booking ID")
   const scope = await scopedClient()
   if (!scope) throw new Error("Not authenticated")
   const { supabase, workspaceId } = scope
-  try {
-    const [legs, stays, transportToCity] = await Promise.all([
-      readCompleteCollection<TravelLeg>(async (from, to) => {
-        const { data, error, count } = await supabase.from("booking_travel_legs")
-          .select(LEG_COLUMNS, { count: "exact" })
-          .eq("workspace_id", workspaceId).eq("booking_id", bookingId)
-          .order("depart_date", { ascending: true, nullsFirst: false })
-          .order("depart_time", { ascending: true, nullsFirst: false })
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to)
-        return { data: data as TravelLeg[] | null, error, count }
-      }, "Travel legs"),
-      readCompleteCollection<BookingStay>(async (from, to) => {
-        const { data, error, count } = await supabase.from("booking_stays")
-          .select(STAY_COLUMNS, { count: "exact" })
-          .eq("workspace_id", workspaceId).eq("booking_id", bookingId)
-          .order("check_in_on", { ascending: true, nullsFirst: false })
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to)
-        return { data: data as BookingStay[] | null, error, count }
-      }, "Stays"),
-      // The deal term lives on the booking row; it is read here so booking list and editor
-      // projections stay as they are.
-      (async () => {
-        const { data, error } = await supabase.from("bookings")
-          .select("id,transport_to_city")
-          .eq("id", bookingId).eq("workspace_id", workspaceId)
-          .maybeSingle()
-        if (error || !data) throw new Error("booking read failed")
-        return (data as { transport_to_city: TransportToCity | null }).transport_to_city
-      })(),
-    ])
-    return { legs, stays, transportToCity }
-  } catch {
-    console.error("Error loading booking travel")
-    throw new Error(LOAD_FAILED)
+  // No provider detail is logged: the part name only.
+  const part = async <T,>(name: string, read: () => Promise<T>): Promise<T | "unavailable"> => {
+    try {
+      return await read()
+    } catch {
+      console.error("Error loading booking travel", { part: name })
+      return "unavailable"
+    }
   }
+  const [legs, stays, transportToCity] = await Promise.all([
+    part("legs", () => readCompleteCollection<TravelLeg>(async (from, to) => {
+      const { data, error, count } = await supabase.from("booking_travel_legs")
+        .select(LEG_COLUMNS, { count: "exact" })
+        .eq("workspace_id", workspaceId).eq("booking_id", bookingId)
+        .order("depart_date", { ascending: true, nullsFirst: false })
+        .order("depart_time", { ascending: true, nullsFirst: false })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+      return { data: data as TravelLeg[] | null, error, count }
+    }, "Travel legs")),
+    part("stays", () => readCompleteCollection<BookingStay>(async (from, to) => {
+      const { data, error, count } = await supabase.from("booking_stays")
+        .select(STAY_COLUMNS, { count: "exact" })
+        .eq("workspace_id", workspaceId).eq("booking_id", bookingId)
+        .order("check_in_on", { ascending: true, nullsFirst: false })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+      return { data: data as BookingStay[] | null, error, count }
+    }, "Stays")),
+    // The deal term lives on the booking row; it is read here so booking list and editor
+    // projections stay as they are.
+    part("transport", async () => {
+      const { data, error } = await supabase.from("bookings")
+        .select("id,transport_to_city")
+        .eq("id", bookingId).eq("workspace_id", workspaceId)
+        .maybeSingle()
+      if (error || !data) throw new Error("booking read failed")
+      return (data as { transport_to_city: TransportToCity | null }).transport_to_city
+    }),
+  ])
+  return { legs, stays, transportToCity }
 }
 
 /** Leg fields printed on the travel sheet: no notes (see docs/travel-sheet.md). */

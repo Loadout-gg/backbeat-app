@@ -10,7 +10,7 @@ import {
 } from "@/lib/actions/booking-travel"
 import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailablePart, selectClass, shortTime,
   useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
@@ -80,7 +80,7 @@ export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) 
         )}
       </div>
       {stays === null ? (
-        <UnavailableNotice>Accommodation could not be loaded. Reload the page to try again.</UnavailableNotice>
+        <UnavailablePart retryLabel="Retry accommodation">Accommodation could not be loaded. Reload the page to try again.</UnavailablePart>
       ) : (
         <>
           {adding && <StayForm bookingId={bookingId} onDone={() => setAdding(false)} />}

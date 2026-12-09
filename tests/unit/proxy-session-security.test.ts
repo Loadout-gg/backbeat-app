@@ -262,7 +262,10 @@ it.each([
 ])("does not treat an unavailable onboarding lookup as completed: %j", async (result) => {
   onboarding.single.mockResolvedValue(result)
   const response = await updateSession(request("/onboarding"))
-  expect(response.headers.get("location")).toBeNull()
+  const location = response.headers.get("location")
+  // Review WORKSPACE-01: never routed as completed; a failed read is marked for Retry instead.
+  if (result.error) expect(location && new URL(location).pathname + new URL(location).search).toBe("/onboarding?status=unavailable")
+  else expect(location).toBeNull()
 })
 
 it("allows null selection to recover and then routes a selected workspace normally", async () => {
@@ -314,4 +317,44 @@ it("keeps signed-out public routes public without onboarding reads", async () =>
   const response = await updateSession(request("/auth/signup"))
   expect(response.headers.get("location")).toBeNull()
   expect(db.from).not.toHaveBeenCalled()
+})
+
+// Review WORKSPACE-01: a failed onboarding-status read is not "no workspace".
+const unavailable = { data: null, error: { code: "08006", message: "synthetic transient failure" } }
+const noRow = { data: null, error: { code: "PGRST116", message: "no rows" } }
+const target = (response: Response) => {
+  const location = response.headers.get("location")
+  return location && new URL(location).pathname + new URL(location).search
+}
+
+it("WORKSPACE-01 routes a failed status read to the Retry state, never to bare setup", async () => {
+  onboarding.single.mockResolvedValue(unavailable)
+  expect(target(await updateSession(request("/dashboard")))).toBe("/onboarding?status=unavailable")
+  expect(target(await updateSession(request("/onboarding")))).toBe("/onboarding?status=unavailable")
+  // Already marked: no redirect loop.
+  expect(target(await updateSession(request("/onboarding?status=unavailable")))).toBeNull()
+  // A server action is left to the action itself.
+  expect(target(await updateSession(new NextRequest("https://app.backbeat.test/onboarding", { method: "POST" })))).toBeNull()
+})
+
+it("WORKSPACE-01 returns to the existing workspace once the status read recovers", async () => {
+  onboarding.single.mockResolvedValue(unavailable)
+  expect(target(await updateSession(request("/onboarding?status=unavailable")))).toBeNull()
+  onboarding.single.mockResolvedValue({ data: { completed: true, workspace_id: workspaceId }, error: null })
+  expect(target(await updateSession(request("/onboarding?status=unavailable")))).toBe("/dashboard")
+})
+
+it("WORKSPACE-01 leaves true first-time setup unchanged", async () => {
+  for (const firstTime of [noRow, { data: { completed: false, workspace_id: null }, error: null }]) {
+    onboarding.single.mockResolvedValue(firstTime)
+    expect(target(await updateSession(request("/dashboard")))).toBe("/onboarding")
+    expect(target(await updateSession(request("/onboarding")))).toBeNull()
+    // A leftover marker is dropped once the read succeeds.
+    expect(target(await updateSession(request("/onboarding?status=unavailable")))).toBe("/onboarding")
+  }
+})
+
+it("WORKSPACE-01 keeps public routes public when the status read fails", async () => {
+  onboarding.single.mockResolvedValue(unavailable)
+  expect(target(await updateSession(request("/auth/login")))).toBeNull()
 })

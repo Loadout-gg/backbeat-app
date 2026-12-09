@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { ChevronDown, LogOut } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
+import { unstable_rethrow } from "next/navigation"
 import { signOut } from "@/lib/actions/workspace"
 import { invalidatePaymentDraftsOnLogout } from "@/lib/payment-draft-storage"
 
@@ -25,9 +26,25 @@ export function Header({ title, userName = "User", avatarUrl, navigation }: Head
   const displayName = userName.trim().replace(/\s+/g, " ") || "User"
   const initials = displayName.split(" ").map((name) => name[0]).join("").toUpperCase().slice(0, 2)
 
+  // Review SHELL-01: a failed sign-out is reported here and can be retried; only a confirmed one
+  // navigates to login (the action redirects). While it is in flight the session is still open.
+  const [signOutState, setSignOutState] = useState<"idle" | "pending" | "failed">("idle")
+  const pendingSignOut = useRef(false)
   const handleSignOut = async () => {
+    if (pendingSignOut.current) return
+    pendingSignOut.current = true
+    setSignOutState("pending")
     invalidatePaymentDraftsOnLogout()
-    await signOut()
+    try {
+      const result = await signOut()
+      // A confirmed sign-out never returns here: it redirects. Anything returned is a failure.
+      setSignOutState(result && result.success === false ? "failed" : "idle")
+    } catch (error) {
+      unstable_rethrow(error)
+      setSignOutState("failed")
+    } finally {
+      pendingSignOut.current = false
+    }
   }
 
   return (
@@ -36,6 +53,16 @@ export function Header({ title, userName = "User", avatarUrl, navigation }: Head
         {navigation}
         <p className="truncate text-lg font-medium sm:text-xl">{title}</p>
       </div>
+      <div className="flex min-w-0 items-center gap-2">
+      {signOutState === "pending" && <p role="status" className="text-sm text-muted-foreground">Signing out…</p>}
+      {signOutState === "failed" && (
+        <p role="alert" className="text-sm text-destructive">
+          Unable to sign out. Please try again.{" "}
+          <Button type="button" variant="link" className="h-auto p-0 align-baseline" onClick={() => { void handleSignOut() }}>
+            Try again
+          </Button>
+        </p>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" aria-label={`Account menu for ${displayName}`} className="h-11 min-w-11 shrink-0 gap-2 px-2">
@@ -52,12 +79,13 @@ export function Header({ title, userName = "User", avatarUrl, navigation }: Head
             <a href="/dashboard/settings">Settings</a>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={handleSignOut} className="text-destructive">
+          <DropdownMenuItem onClick={() => { void handleSignOut() }} disabled={signOutState === "pending"} className="text-destructive">
             <LogOut aria-hidden="true" className="mr-2 size-4" />
             Sign out
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      </div>
     </header>
   )
 }
