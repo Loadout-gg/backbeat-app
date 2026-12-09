@@ -9,11 +9,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useAuthClientReady } from "@/lib/auth/use-client-ready"
 import { pendingSignupKey, readPendingSignup } from "@/lib/auth/pending-signup"
 import { nativeEmailFeedback } from "@/lib/auth/native-email-feedback"
 import { BackbeatLogoFull } from "@/components/backbeat-logo"
+import { confirmationOpenerId, restoreConfirmationOpenerFocus } from "@/components/auth/confirmation-focus"
 
 export default function SignupPage() {
   const ready = useAuthClientReady()
@@ -31,6 +32,8 @@ function SignupForm() {
   const [isLoading, setIsLoading] = useState(false)
   const router = useRouter()
   const [pendingEmail, setPendingEmail] = useState(() => readPendingSignup()?.email || "")
+  // Back from the confirmation dialog: return focus to the control that opened it.
+  useEffect(() => { restoreConfirmationOpenerFocus() }, [])
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -121,24 +124,25 @@ function SignupForm() {
                   <div className="grid gap-2">
                     <Label htmlFor="first-name">Name</Label>
                     <Input id="first-name" aria-invalid={!!fieldErrors["first-name"]} aria-describedby={fieldErrors["first-name"] ? "first-name-error" : undefined} autoComplete="given-name" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-                    {fieldErrors["first-name"] && <p id="first-name-error" className="text-sm text-destructive">{fieldErrors["first-name"]}</p>}
+                    {fieldErrors["first-name"] && <p id="first-name-error" className="text-sm text-destructive-foreground">{fieldErrors["first-name"]}</p>}
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="last-name">Surname</Label>
                     <Input id="last-name" aria-invalid={!!fieldErrors["last-name"]} aria-describedby={fieldErrors["last-name"] ? "last-name-error" : undefined} autoComplete="family-name" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
-                    {fieldErrors["last-name"] && <p id="last-name-error" className="text-sm text-destructive">{fieldErrors["last-name"]}</p>}
+                    {fieldErrors["last-name"] && <p id="last-name-error" className="text-sm text-destructive-foreground">{fieldErrors["last-name"]}</p>}
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="email">Email</Label>
                     <Input
                       id="email" aria-invalid={!!fieldErrors["email"]} aria-describedby={fieldErrors["email"] ? "email-error" : undefined}
                       type="email"
+                      autoComplete="email"
                       placeholder="you@example.com"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                     />
-                    {fieldErrors["email"] && <p id="email-error" className="text-sm text-destructive">{fieldErrors["email"]}</p>}
+                    {fieldErrors["email"] && <p id="email-error" className="text-sm text-destructive-foreground">{fieldErrors["email"]}</p>}
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="password">Password</Label>
@@ -151,7 +155,7 @@ function SignupForm() {
                       onChange={(e) => setPassword(e.target.value)}
                     />
                     <p id="password-hint" className="text-xs text-muted-foreground">Must be at least 8 characters long.</p>
-                    {fieldErrors["password"] && <p id="password-error" className="text-sm text-destructive">{fieldErrors["password"]}</p>}
+                    {fieldErrors["password"] && <p id="password-error" className="text-sm text-destructive-foreground">{fieldErrors["password"]}</p>}
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="repeat-password">Confirm password</Label>
@@ -163,19 +167,19 @@ function SignupForm() {
                       value={repeatPassword}
                       onChange={(e) => setRepeatPassword(e.target.value)}
                     />
-                    {fieldErrors["repeat-password"] && <p id="repeat-password-error" className="text-sm text-destructive">{fieldErrors["repeat-password"]}</p>}
+                    {fieldErrors["repeat-password"] && <p id="repeat-password-error" className="text-sm text-destructive-foreground">{fieldErrors["repeat-password"]}</p>}
                   </div>
-                  {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                  {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
                   {pendingEmail && <div className="grid gap-2 text-sm">
                     <p className="break-words text-muted-foreground">Your registration is awaiting email confirmation.</p>
-                    <Button type="button" variant="outline" onClick={() => router.push("/auth/signup-success")}>Continue confirmation</Button>
+                    <Button id={confirmationOpenerId} type="button" variant="outline" onClick={() => router.push("/auth/signup-success")}>Continue confirmation</Button>
                   </div>}
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? "Creating account..." : "Create account"}
                   </Button>
                 </div>
                 {!pendingEmail && <p className="mt-4 text-center text-sm text-muted-foreground">
-                  Already have a code? <Link href="/auth/signup-success" className="text-foreground underline underline-offset-4">Continue confirmation</Link>
+                  Already have a code? <Link id={confirmationOpenerId} href="/auth/signup-success" className="text-foreground underline underline-offset-4">Continue confirmation</Link>
                 </p>}
                 <div className="mt-4 text-center text-sm">
                   Already have an account?{" "}

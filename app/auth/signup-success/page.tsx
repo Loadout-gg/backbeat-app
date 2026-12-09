@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client"
 import { readPendingSignup, pendingSignupKey } from "@/lib/auth/pending-signup"
 import { nativeEmailFeedback } from "@/lib/auth/native-email-feedback"
 import SignupPage from "@/app/auth/signup/page"
+import { markConfirmationReturn } from "@/components/auth/confirmation-focus"
 
 export default function SignupSuccessPage() {
   const ready = useAuthClientReady()
@@ -69,14 +70,17 @@ function ConfirmationFlow() {
     finally { lock.current = false; setBusy(false) }
   }
 
+  // Escape and Close return to sign-up with focus on the opener, at the same scroll position (UX-FOCUS).
+  const close = () => { setToken(""); markConfirmationReturn(); router.push("/auth/signup", { scroll: false }) }
+
   return <>
     <SignupPage />
-    <Dialog open onOpenChange={(open) => { if (!open && !lock.current) { setToken(""); router.push("/auth/signup") } }}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto pt-12 sm:max-w-md" showCloseButton={false} onOpenAutoFocus={(event) => {
+    <Dialog open onOpenChange={(open) => { if (!open && !lock.current) close() }}>
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto pt-12 sm:max-w-md" showCloseButton={false} onCloseAutoFocus={(event) => event.preventDefault()} onOpenAutoFocus={(event) => {
         event.preventDefault()
         document.getElementById(email ? "confirmation-code" : "registration-email")?.focus()
       }}>
-        <Button type="button" variant="ghost" size="icon" className="absolute right-2 top-2" disabled={busy} aria-label="Close confirmation" onClick={() => { setToken(""); router.push("/auth/signup") }}><X aria-hidden="true" /></Button>
+        <Button type="button" variant="ghost" size="icon" className="absolute right-2 top-2" disabled={busy} aria-label="Close confirmation" onClick={close}><X aria-hidden="true" /></Button>
         <DialogHeader className="text-center sm:text-center">
           <DialogTitle>Check your email inbox</DialogTitle>
           <DialogDescription>{email ? <>To continue, confirm your email. Enter the code we sent to <span className="block break-all font-medium text-foreground">{email}</span></> : "Enter the email you used to register to resume confirmation. You can use your existing code or request a new one."}</DialogDescription>

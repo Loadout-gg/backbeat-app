@@ -282,3 +282,21 @@ it("TIME-01: a long duration can be edited, and text that is not hours:minutes i
   expect((await screen.findByRole("alert")).textContent).toBe("Enter the duration as hours and minutes, like 25:00.")
   expect(updateBooking).not.toHaveBeenCalled()
 })
+
+it("BOOK-DATE-03: a partly typed Doors open survives a tab switch and is not saved as cleared", async () => {
+  updateBooking.mockResolvedValueOnce({ success: true })
+  render(<EventBookingClient booking={{ ...booking, doors_open: "22:00:00" }} />)
+  const doors = screen.getByLabelText("Doors open") as HTMLInputElement
+  expect(doors.value).toBe("22:00")
+  // Hour segment deleted: the browser reports "" with badInput.
+  Object.defineProperty(doors, "validity", { configurable: true, value: { badInput: true } })
+  fireEvent.change(doors, { target: { value: "" } })
+  await financialPanel()
+  const financial = screen.getByRole("tab", { name: "Financial" })
+  financial.focus()
+  fireEvent.keyDown(financial, { key: "ArrowLeft" })
+  expect(((await screen.findByLabelText("Doors open")) as HTMLInputElement).value).toBe("22:00")
+  fireEvent.change(screen.getAllByPlaceholderText("Venue name")[0], { target: { value: "Moon Hall" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { venue_name: "Moon Hall" }))
+})

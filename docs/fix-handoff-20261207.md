@@ -9,11 +9,11 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 | BF01 | P1 | A note-only correction can remove a paid deposit from the total |  |
 | BF02 | P1 | An amount-only change can redenominate a fixed commission |  |
 | EVENT-01 | P1 | A title edit can reverse rescheduling or cancellation |  |
-| UI-CONTRAST | P1 | The dark-theme email error is hard to read |  |
-| BOOK-DATE-03 | P1 | New booking confirms a partially entered duration as empty |  |
-| UI-LOGIN | P2 | The visible login title is not a navigable heading |  |
-| UX-FOCUS | P2 | Escape loses the confirmation link’s keyboard position |  |
-| UI-AUTOFILL | P3 | Three public form fields lack autocomplete hints |  |
+| UI-CONTRAST | P1 | The dark-theme email error is hard to read | In review: PR #85 (sign-up field and form errors use `text-destructive-foreground`: 5.18:1 dark, 4.76:1 light on page and card; field association and focus on Email unchanged; `--destructive` token not changed) |
+| BOOK-DATE-03 | P1 | New booking confirms a partially entered duration as empty | In review: PR #85 (a partly typed date, start time or duration names its field and blocks the save; empty on purpose still saves; editor Doors open/close keep the last complete value across a tab switch, so it is not saved as cleared) |
+| UI-LOGIN | P2 | The visible login title is not a navigable heading | In review: PR #85 (login page is a `main` region with an `h1` "Welcome back"; tab order Email, Password, Login, Sign up; `CardTitle` unchanged) |
+| UX-FOCUS | P2 | Escape loses the confirmation link’s keyboard position | In review: PR #85 (Escape or Close returns to sign-up with focus on Continue confirmation, scrolled into view, without a scroll reset; desktop and browser Back not checked in a real browser) |
+| UI-AUTOFILL | P3 | Three public form fields lack autocomplete hints | In review: PR #85 (login Email `username`, login Password `current-password`, sign-up Email `email`) |
 | DATE-01 | P2 | Extra year keystrokes can turn 2026 into 2612 |  |
 | BOOK-PAY-04 | P2 | “Mark as paid today” can send yesterday |  |
 | BOOK-CRE-01 | P2 | Retrying an uncertain create can duplicate a record |  |
