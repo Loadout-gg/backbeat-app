@@ -27,24 +27,30 @@ export function Header({ title, userName = "User", avatarUrl, navigation }: Head
   const initials = displayName.split(" ").map((name) => name[0]).join("").toUpperCase().slice(0, 2)
 
   // Review SHELL-01: a failed sign-out is reported here and can be retried; only a confirmed one
-  // navigates to login (the action redirects). While it is in flight the session is still open.
+  // navigates to login. While it is in flight the session is still open.
+  // Payment drafts (Simone, 2026-12-09) are kept until the sign-out is confirmed: a pending or
+  // failed request leaves them untouched. On confirmation they are cleared synchronously, before
+  // the navigation starts, so none survives for the next user of this browser.
   const [signOutState, setSignOutState] = useState<"idle" | "pending" | "failed">("idle")
   const pendingSignOut = useRef(false)
   const handleSignOut = async () => {
     if (pendingSignOut.current) return
     pendingSignOut.current = true
     setSignOutState("pending")
-    invalidatePaymentDraftsOnLogout()
     try {
       const result = await signOut()
-      // A confirmed sign-out never returns here: it redirects. Anything returned is a failure.
-      setSignOutState(result && result.success === false ? "failed" : "idle")
+      if (result?.success === true) {
+        invalidatePaymentDraftsOnLogout()
+        // Stay pending and locked: the page is leaving. A full load also drops the client cache.
+        window.location.assign(new URL("/auth/login", window.location.origin).href)
+        return
+      }
+      setSignOutState("failed")
     } catch (error) {
       unstable_rethrow(error)
       setSignOutState("failed")
-    } finally {
-      pendingSignOut.current = false
     }
+    pendingSignOut.current = false
   }
 
   return (

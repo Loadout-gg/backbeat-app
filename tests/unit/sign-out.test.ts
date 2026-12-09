@@ -7,9 +7,10 @@ import { redirect } from "next/navigation"
 import { signOut } from "@/lib/actions/workspace"
 beforeEach(() => { vi.mocked(redirect).mockClear(); db.auth.signOut.mockReset() })
 
-it("SHELL-01 a confirmed sign-out reaches login", async () => {
+it("SHELL-01 a confirmed sign-out reports success so the caller clears drafts, then reaches login", async () => {
   db.auth.signOut.mockResolvedValue({ error: null })
-  await expect(signOut()).rejects.toThrow("REDIRECT:/auth/login")
+  expect(await signOut()).toEqual({ success: true })
+  expect(db.auth.signOut).toHaveBeenCalledOnce()
 })
 
 it("SHELL-01 a sign-out the provider rejects returns fixed copy and does not navigate to login", async () => {

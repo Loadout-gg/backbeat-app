@@ -91,16 +91,18 @@ export async function getCurrentUser() {
 }
 
 /**
- * Review SHELL-01: only a confirmed sign-out navigates to login. A provider error returns fixed
- * copy (the session is still open, so the page stays where it is); a thrown failure rejects.
+ * Review SHELL-01: only a confirmed sign-out reports success; the caller then clears browser
+ * drafts and navigates to login, so the cleanup always precedes the navigation. A provider error
+ * returns fixed copy (the session is still open, so the page stays where it is); a thrown
+ * failure rejects.
  */
-export async function signOut(): Promise<{ success: false; error: string }> {
+export async function signOut(): Promise<{ success: true } | { success: false; error: string }> {
   const supabase = await createClient()
   const { error } = await supabase.auth.signOut()
   if (error) {
     return { success: false, error: "Unable to sign out. Please try again." }
   }
-  redirect("/auth/login")
+  return { success: true }
 }
 
 export async function getCurrentWorkspaceId(): Promise<string> {
