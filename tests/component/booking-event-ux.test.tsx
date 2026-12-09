@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 
 const mocks = vi.hoisted(() => ({
   updateBooking: vi.fn(), updateBookingStatus: vi.fn(), deleteBooking: vi.fn(),
-  createBookingPayment: vi.fn(), updateBookingPayment: vi.fn(), voidBookingPayment: vi.fn(),
+  createBookingPayment: vi.fn(), updateBookingPayment: vi.fn(), markBookingPaymentPaidToday: vi.fn(), voidBookingPayment: vi.fn(),
   createEventFromBooking: vi.fn(), getBookingEventLink: vi.fn(),
   getEvent: vi.fn(), updateEvent: vi.fn(), deleteEvent: vi.fn(), listPromoters: vi.fn(), getEventBookingStatus: vi.fn(), getArtists: vi.fn(),
   router: { push: vi.fn(), refresh: vi.fn(), back: vi.fn() },
@@ -27,7 +27,7 @@ vi.mock("@/lib/actions/bookings", () => ({
   updateBooking: mocks.updateBooking, updateBookingStatus: mocks.updateBookingStatus, deleteBooking: mocks.deleteBooking,
 }))
 vi.mock("@/lib/actions/booking-payments", () => ({
-  createBookingPayment: mocks.createBookingPayment, updateBookingPayment: mocks.updateBookingPayment, voidBookingPayment: mocks.voidBookingPayment,
+  createBookingPayment: mocks.createBookingPayment, updateBookingPayment: mocks.updateBookingPayment, markBookingPaymentPaidToday: mocks.markBookingPaymentPaidToday, voidBookingPayment: mocks.voidBookingPayment,
 }))
 vi.mock("@/lib/actions/booking-events", () => ({
   createEventFromBooking: mocks.createEventFromBooking, getBookingEventLink: mocks.getBookingEventLink,

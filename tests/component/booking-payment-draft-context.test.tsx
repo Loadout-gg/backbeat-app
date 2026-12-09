@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { onAuthStateChange: mocks.subscribe } }) }));
 vi.mock("@/lib/actions/workspace", () => ({ signOut: mocks.signOut }));
 vi.mock("@/lib/actions/bookings", () => ({ updateBooking: mocks.updateBooking, updateBookingStatus: vi.fn(), deleteBooking: vi.fn() }));
-vi.mock("@/lib/actions/booking-payments", () => ({ createBookingPayment: mocks.create, updateBookingPayment: vi.fn(), voidBookingPayment: vi.fn() }));
+vi.mock("@/lib/actions/booking-payments", () => ({ createBookingPayment: mocks.create, updateBookingPayment: vi.fn(), markBookingPaymentPaidToday: vi.fn(), voidBookingPayment: vi.fn() }));
 import { EventBookingClient } from "@/app/dashboard/bookings/[id]/event-booking-client";
 import { Header } from "@/components/dashboard/header";
 

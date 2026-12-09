@@ -3,7 +3,7 @@ import React from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 const mocks = vi.hoisted(() => ({
-  createBookingPayment: vi.fn(), updateBookingPayment: vi.fn(), voidBookingPayment: vi.fn(),
+  createBookingPayment: vi.fn(), updateBookingPayment: vi.fn(), markBookingPaymentPaidToday: vi.fn(), voidBookingPayment: vi.fn(),
   reservePaymentReceipt: vi.fn(), finalizePaymentReceipt: vi.fn(), voidPaymentReceipt: vi.fn(), refresh: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh, push: vi.fn(), back: vi.fn() }) }))
@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: {
 vi.mock("@/lib/supabase/environment", () => ({ getSupabaseEnvironment: () => ({ url: "https://project.example.test", key: "public-key" }) }))
 vi.mock("@/lib/actions/bookings", () => ({ updateBooking: vi.fn(), updateBookingStatus: vi.fn(), deleteBooking: vi.fn() }))
 vi.mock("@/lib/actions/booking-payments", () => ({
-  createBookingPayment: mocks.createBookingPayment, updateBookingPayment: mocks.updateBookingPayment, voidBookingPayment: mocks.voidBookingPayment,
+  createBookingPayment: mocks.createBookingPayment, updateBookingPayment: mocks.updateBookingPayment, markBookingPaymentPaidToday: mocks.markBookingPaymentPaidToday, voidBookingPayment: mocks.voidBookingPayment,
 }))
 vi.mock("@/lib/actions/booking-payment-receipts", () => ({
   reservePaymentReceipt: mocks.reservePaymentReceipt, finalizePaymentReceipt: mocks.finalizePaymentReceipt, voidPaymentReceipt: mocks.voidPaymentReceipt,
@@ -93,10 +93,12 @@ it("with receipts in force a paid date without a stored receipt is outstanding a
 })
 
 it("offers mark as paid once the payment has a stored receipt, and no paid date on a new payment", async () => {
-  mocks.updateBookingPayment.mockResolvedValue({ success: true })
+  mocks.markBookingPaymentPaidToday.mockResolvedValue({ success: true })
   const panel = await open({ enabled: true, receipts: [stored("rec-3", "pay-3", "saldo.pdf")] })
   await act(async () => { fireEvent.click(panel.getByRole("button", { name: /Mark Balance .* as paid today/ })) })
-  expect(mocks.updateBookingPayment).toHaveBeenCalledExactlyOnceWith("pay-3", { paid_on: TODAY })
+  // BOOK-PAY-04: the client sends no date; the server computes today at the click.
+  expect(mocks.markBookingPaymentPaidToday).toHaveBeenCalledExactlyOnceWith("pay-3")
+  expect(mocks.updateBookingPayment).not.toHaveBeenCalled()
   await act(async () => { fireEvent.click(panel.getByRole("button", { name: /add payment/i })) })
   expect(panel.queryByLabelText(/Paid date/)).toBeNull()
   expect(panel.getByText("Paid date: add the payment, attach its receipt, then mark it as paid.")).toBeTruthy()
