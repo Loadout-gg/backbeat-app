@@ -35,9 +35,9 @@ it("updates a nonblank email (characterization)", async () => {
   expect(await updateArtist("artist-a", { email: "new@example.test" })).toEqual({ success: true })
   expect(query.update).toHaveBeenCalledWith({ email: "new@example.test" })
 })
-it.each([undefined, "", "   "])("falls back to stage name when real name is %s (characterization)", async (name) => {
+it.each([undefined, "", "   "])("R04: stores an empty real name, not the stage name, when real name is %s", async (name) => {
   await createArtist({ stage_name: "DJ Moon", name })
-  expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ name: "DJ Moon" }))
+  expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ name: "" }))
 })
 
 it.each([[0, 0], [null, null], [125, 125]] as const)("persists update fee %j without conflating zero and absent", async (value, expected) => {
