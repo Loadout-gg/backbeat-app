@@ -19,7 +19,7 @@ import {
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
   DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, UnavailablePart, selectClass, shortTime,
-  useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
+  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
 const LEG_FIELDS = [
@@ -54,10 +54,15 @@ interface BookingTravelPanelProps {
   today: string
 }
 
-export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs, travelProfile, transportToCity, today }: BookingTravelPanelProps) {
+export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs: legsRead, travelProfile, transportToCity: transportRead, today }: BookingTravelPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
+  // A failed refresh of a part that loaded before keeps its last data and open editor (R09).
+  const loadedLegs = useLastLoaded(legsRead, legsRead === null)
+  const legs = loadedLegs.value ?? null
+  const loadedTransport = useLastLoaded(transportRead, transportRead === undefined || transportRead === "unavailable")
+  const transportToCity = loadedTransport.value
 
   return (
     <div className="space-y-8">
@@ -67,6 +72,9 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
           <UnavailablePart retryLabel="Retry transport to the city">Transport to the city could not be loaded. Reload the page to try again.</UnavailablePart>
         </section>
       ) : <TransportToCityControl bookingId={bookingId} saved={transportToCity} />}
+      {loadedTransport.stale && (
+        <UnavailablePart retryLabel="Retry transport to the city">Transport to the city could not be refreshed. Showing the last loaded choice.</UnavailablePart>
+      )}
       <section aria-labelledby="travel-legs-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="travel-legs-heading" className="text-base font-medium text-foreground">Travel legs</h2>
@@ -84,6 +92,9 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
           <UnavailablePart retryLabel="Retry travel legs">Travel legs could not be loaded. Reload the page to try again.</UnavailablePart>
         ) : (
           <>
+            {loadedLegs.stale && (
+              <UnavailablePart retryLabel="Retry travel legs">Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept.</UnavailablePart>
+            )}
             {adding && (
               <LegForm bookingId={bookingId} onDone={() => setAdding(false)} />
             )}

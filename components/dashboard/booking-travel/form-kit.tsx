@@ -211,6 +211,19 @@ export function UnavailablePart({ children, retryLabel }: { children: ReactNode;
   )
 }
 
+/**
+ * Review R09 (Codex P2 on #86): a Retry re-reads every travel part, so a part that loaded before
+ * can fail on that request. It then keeps its last loaded value, so its list and any open editor
+ * (with its unsaved draft) stay mounted; `stale` says the refresh failed. A part that never loaded
+ * has no value and still shows its unavailable state.
+ */
+export function useLastLoaded<T>(current: T, unavailable: boolean): { value: T | undefined; stale: boolean } {
+  const [last, setLast] = useState<{ value: T } | null>(unavailable ? null : { value: current })
+  if (!unavailable && (last === null || last.value !== current)) setLast({ value: current })
+  if (!unavailable) return { value: current, stale: false }
+  return last ? { value: last.value, stale: true } : { value: undefined, stale: false }
+}
+
 /** "21:15:00" -> "21:15"; null stays null. Display only. */
 export function shortTime(value: string | null): string | null {
   return value ? value.slice(0, 5) : null

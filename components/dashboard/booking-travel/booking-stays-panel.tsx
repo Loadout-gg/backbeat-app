@@ -10,7 +10,7 @@ import {
 } from "@/lib/actions/booking-travel"
 import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailablePart, selectClass, shortTime,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailablePart, selectClass, shortTime, useLastLoaded,
   useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
@@ -63,10 +63,13 @@ interface BookingStaysPanelProps {
   stays: BookingStay[] | null
 }
 
-export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) {
+export function BookingStaysPanel({ bookingId, stays: staysRead }: BookingStaysPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
+  // A failed refresh after a successful read keeps the last stays and any open editor (R09).
+  const loadedStays = useLastLoaded(staysRead, staysRead === null)
+  const stays = loadedStays.value ?? null
 
   return (
     <section aria-labelledby="booking-stays-heading" className="space-y-4">
@@ -83,6 +86,9 @@ export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) 
         <UnavailablePart retryLabel="Retry accommodation">Accommodation could not be loaded. Reload the page to try again.</UnavailablePart>
       ) : (
         <>
+          {loadedStays.stale && (
+            <UnavailablePart retryLabel="Retry accommodation">Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept.</UnavailablePart>
+          )}
           {adding && <StayForm bookingId={bookingId} onDone={() => setAdding(false)} />}
           {stays.length === 0 && !adding && (
             <p className="text-sm text-muted-foreground">No accommodation yet.</p>

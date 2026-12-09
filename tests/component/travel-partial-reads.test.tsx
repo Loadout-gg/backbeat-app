@@ -82,3 +82,61 @@ it("R09 a request that cannot be scoped at all shows each part as unavailable, n
   for (const [, heading, message] of parts) expect(section(heading).getByRole("alert").textContent).toBe(message)
   expect(screen.queryByText(/^No (travel legs|accommodation) yet\.$/)).toBeNull()
 })
+
+// Codex P2 on #86: a section's Retry re-reads every part. A part that loaded before and fails on
+// that request keeps its last data and any open editor; only a never-loaded part shows unavailable.
+async function retryWith(view: ReturnType<typeof render>, retry: string, next: unknown) {
+  m.getBookingTravel.mockResolvedValueOnce(next)
+  m.refresh.mockImplementationOnce(async () => view.rerender(await open()))
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: retry })) })
+  await waitFor(() => expect(m.getBookingTravel).toHaveBeenCalledTimes(2))
+}
+
+it("R09 an open travel leg draft and the loaded legs survive an accommodation Retry whose legs read fails", async () => {
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, stays: "unavailable" })
+  const view = render(await open())
+  fireEvent.click(section("Travel legs").getByRole("button", { name: /^Edit travel leg:/ }))
+  fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "Unsaved Draft Air" } })
+
+  await retryWith(view, "Retry accommodation", { ...loaded, legs: "unavailable" })
+  await waitFor(() => expect(section("Accommodation").getByText("Hotel Moon")).toBeTruthy())
+  expect((screen.getByLabelText("Carrier") as HTMLInputElement).value).toBe("Unsaved Draft Air")
+  expect(section("Travel legs").getByRole("alert").textContent).toBe("Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept.")
+  expect(section("Travel legs").getByRole("button", { name: "Retry travel legs" })).toBeTruthy()
+  expect(screen.queryByText("Travel legs could not be loaded. Reload the page to try again.")).toBeNull()
+  expect(screen.queryByText(/^No travel legs yet\.$/)).toBeNull()
+})
+
+it("R09 an open accommodation draft and the loaded stays survive a travel legs Retry whose stays read fails", async () => {
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, legs: "unavailable" })
+  const view = render(await open())
+  fireEvent.click(section("Accommodation").getByRole("button", { name: "Edit accommodation: Hotel Moon" }))
+  fireEvent.change(screen.getByLabelText("Accommodation name"), { target: { value: "Unsaved Draft Hotel" } })
+
+  await retryWith(view, "Retry travel legs", { ...loaded, stays: "unavailable" })
+  await waitFor(() => expect(section("Travel legs").getByText(/Sky Air/)).toBeTruthy())
+  expect((screen.getByLabelText("Accommodation name") as HTMLInputElement).value).toBe("Unsaved Draft Hotel")
+  expect(section("Accommodation").getByRole("alert").textContent).toBe("Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept.")
+  expect(screen.queryByText("Accommodation could not be loaded. Reload the page to try again.")).toBeNull()
+  expect(screen.queryByText(/^No accommodation yet\.$/)).toBeNull()
+})
+
+it("R09 a loaded transport choice survives a Retry whose transport read fails", async () => {
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, legs: "unavailable" })
+  const view = render(await open())
+  await retryWith(view, "Retry travel legs", { ...loaded, transportToCity: "unavailable" })
+  await waitFor(() => expect(section("Travel legs").getByText(/Sky Air/)).toBeTruthy())
+  expect((screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement).value).toBe("promoter")
+  expect(screen.getByText("Transport to the city could not be refreshed. Showing the last loaded choice.")).toBeTruthy()
+  expect(screen.queryByText("Transport to the city could not be loaded. Reload the page to try again.")).toBeNull()
+})
+
+it("R09 a section that never loaded still shows unavailable with Retry after a failed Retry", async () => {
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, legs: "unavailable" })
+  const view = render(await open())
+  await retryWith(view, "Retry travel legs", { ...loaded, legs: "unavailable" })
+  expect(section("Travel legs").getByRole("alert").textContent).toBe("Travel legs could not be loaded. Reload the page to try again.")
+  expect(section("Travel legs").getByRole("button", { name: "Retry travel legs" })).toBeTruthy()
+  expect(screen.queryByText(/^No travel legs yet\.$/)).toBeNull()
+  expect(section("Travel legs").queryByRole("button", { name: /^Edit travel leg:/ })).toBeNull()
+})
