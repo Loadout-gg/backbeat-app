@@ -131,7 +131,11 @@ export default function NewArtistPage() {
     }))
   }
 
+  const formLocked = isLoading || savedArtistId !== null
+
+  // Leaving cannot cancel a request already sent, so close waits for its outcome.
   const handleClose = () => {
+    if (isLoading) return
     router.push("/dashboard/artists")
   }
 
@@ -214,7 +218,7 @@ export default function NewArtistPage() {
           {/* Header */}
           <div className="flex items-center justify-between gap-3 p-4 border-b sm:p-6">
             <h1 className="text-2xl font-semibold">Add artist</h1>
-            <Button variant="ghost" size="icon" onClick={handleClose} aria-label="Close without saving, back to artists">
+            <Button variant="ghost" size="icon" onClick={handleClose} disabled={isLoading} aria-label="Close without saving, back to artists">
               <X aria-hidden="true" className="h-5 w-5" />
             </Button>
           </div>
@@ -254,6 +258,9 @@ export default function NewArtistPage() {
               <div role="alert" className="mb-4 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md">{error}</div>
             )}
 
+            {/* While saving, and after the artist exists, the fields stay as sent: what is confirmed is what was sent.
+                A failed save unlocks them with the draft intact. */}
+            <fieldset disabled={formLocked} className="min-w-0">
             {/* Step 1: General Info */}
             {currentStep === 1 && (
               <div className="space-y-6">
@@ -635,6 +642,7 @@ export default function NewArtistPage() {
                 </section>
               </div>
             )}
+            </fieldset>
           </div>
 
           {/* Footer */}

@@ -34,7 +34,7 @@ describe("events read projection", () => {
     expect(lists).toHaveLength(2)
     for (const { columns } of lists) {
       expect(columns).toBe(
-        "id,title,date,location,status,artist_id,artists:artist_id(id,name,stage_name),promoters:promoter_id(id,name,company_name)",
+        "id,title,date,location,status,artist_id,start_time,artists:artist_id(id,name,stage_name),promoters:promoter_id(id,name,company_name)",
       )
     }
   })

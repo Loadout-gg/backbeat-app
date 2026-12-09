@@ -58,3 +58,16 @@ it("still requires every word when one is a phone fragment", () => {
   expect(ids("luca 079")).toEqual([])
   expect(ids("marta 5550")).toEqual([])
 })
+it("PROM-SEARCH: digits inside a name do not match an unrelated phone; formatted phones and names still match", () => {
+  const promoters = [
+    { id: "nord", name: "Nord", company_name: null, email: null, phone: "+39 055 320 2600" },
+    { id: "sonic", name: "Sonic2026", company_name: null, email: null, phone: null },
+  ]
+  const found = (query: string) => filterPromoters(promoters, query).map(item => item.id)
+  expect(found("Nothing2026")).toEqual([])
+  expect(found("Sonic2026")).toEqual(["sonic"])
+  expect(found("2026")).toEqual(["nord", "sonic"])
+  expect(found("(055)3202600")).toEqual(["nord"])
+  expect(found("055 320 2600")).toEqual(["nord"])
+  expect(found("nord")).toEqual(["nord"])
+})

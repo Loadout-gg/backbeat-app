@@ -108,6 +108,32 @@ it("artists list: without the team read, no referente filter is offered", () => 
   expect(screen.getByText("Assigned")).toBeTruthy()
 })
 
+it("ROSTER-03: an active filter whose team read fails on refresh shows every artist matching the search, then returns with the controls", () => {
+  const artists = [entry("a", "Aurora", ME), entry("b", "Borealis", BEA), entry("c", "Cirrus", null), entry("d", "Aurelia", BEA)]
+  const { rerender } = render(<ArtistsListClient artists={artists} referenteContext={member} />)
+  const rows = () => within(screen.getByRole("region", { name: "Artists table" })).getAllByRole("link")
+    .map((link) => link.textContent).filter((text) => !["View details", "Edit"].includes(text ?? ""))
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search artists" }), { target: { value: "Aur" } })
+  fireEvent.click(screen.getByRole("button", { name: "To assign" }))
+  // "To assign" + "Aur" matches nothing: the genuine empty state names both.
+  expect(screen.getByText("No artists match this search and filter.")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "My artists" }))
+  expect(rows()).toEqual(["Aurora"])
+
+  // Refresh: the team read fails, so the controls go and the filter no longer narrows the list.
+  rerender(<ArtistsListClient artists={artists} referenteContext={null} />)
+  expect(screen.queryByRole("navigation", { name: "Filter artists by referente" })).toBeNull()
+  expect(rows()).toEqual(["Aurelia", "Aurora"])
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search artists" }), { target: { value: "Zzz" } })
+  expect(screen.getByText("No artists match your search.")).toBeTruthy()
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search artists" }), { target: { value: "Aur" } })
+
+  // Team data returns: the controls and the earlier choice come back together.
+  rerender(<ArtistsListClient artists={artists} referenteContext={member} />)
+  expect(screen.getByRole("button", { name: "My artists" }).getAttribute("aria-pressed")).toBe("true")
+  expect(rows()).toEqual(["Aurora"])
+})
+
 const booking = (id: string, status: string, referente_user_id: string | null) => ({
   id, artist_id: ARTIST, date: "2030-05-01", start_time: "21:00:00", duration_minutes: null, status, hold_expires_on: null,
   created_at: "2026-11-01T00:00:00Z", referente_user_id, venue_name: `Venue ${id}`, venue_address: null, artist: { stage_name: "Aurora", name: null },

@@ -213,3 +213,16 @@ it("uses UTC when no calendar timezone is configured (boundary characterization)
   const page = await ArtistPage({ params: Promise.resolve({ id: artist.id }) })
   expect(page.props.calendarToday).toBe("2026-09-30")
 })
+it("AGENDA-01: a 09:00 event shows its time before a 20:00 booking; an event without a time follows both", async () => {
+  mocks.getBookings.mockResolvedValue([{ ...booking, date: "2026-10-02" }])
+  mocks.listEvents.mockResolvedValue([
+    { ...event, id: "untimed", title: "Untimed show", location: "Milan", start_time: null },
+    { ...event, id: "morning", title: "Morning show", start_time: "09:00:00" },
+  ])
+  render(await ArtistPage({ params: Promise.resolve({ id: artist.id }) }))
+  const links = screen.getAllByRole("link", { name: /Morning show|DJ Alice · Booking|Untimed show/ })
+  expect(links.map(link => link.textContent)).toEqual(["Morning show", "DJ Alice · Booking", "Untimed show"])
+  expect(screen.getByText("Rome • 09:00")).toBeTruthy()
+  // The unscheduled entry keeps no time label rather than borrowing one.
+  expect(screen.getByText("Milan")).toBeTruthy()
+})

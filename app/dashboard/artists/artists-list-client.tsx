@@ -59,9 +59,12 @@ export default function ArtistsListClient({ artists, loadError = false, referent
   }
 
   const [requestedPage, setPage] = useState(1)
+  // Without team data the filter controls are hidden, so a filter chosen earlier must not keep
+  // narrowing the list: show every artist matching the search. The choice returns with the controls.
+  const activeReferenteFilter: ReferenteFilter = referenteContext ? referenteFilter : "all"
   const filtered = useMemo(() => filterArtistDirectory(artists, query)
-    .filter((artist) => matchesArtistReferenteFilter(artist, referenteFilter, referenteContext?.currentUserId ?? null)),
-  [artists, query, referenteFilter, referenteContext])
+    .filter((artist) => matchesArtistReferenteFilter(artist, activeReferenteFilter, referenteContext?.currentUserId ?? null)),
+  [artists, query, activeReferenteFilter, referenteContext])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(requestedPage, pageCount)
   // Clamp before paint when refreshed data shrinks.
@@ -157,7 +160,7 @@ export default function ArtistsListClient({ artists, loadError = false, referent
           </div>
         ) : filtered.length === 0 ? (
           <div className="space-y-3 rounded-xl bg-background px-4 py-12 text-center text-sm">
-            <p>{referenteFilter === "all" ? "No artists match your search." : "No artists match this search and filter."}</p>
+            <p>{activeReferenteFilter === "all" ? "No artists match your search." : "No artists match this search and filter."}</p>
             <p className="text-muted-foreground">Try another name, genre or location, or clear the search to see all {artists.length} {artists.length === 1 ? "artist" : "artists"}.</p>
             <Button variant="outline" size="sm" onClick={() => { setQuery(""); setReferenteFilter("all"); setPage(1); searchRef.current?.focus() }}>Show all artists</Button>
           </div>
