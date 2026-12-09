@@ -9,34 +9,34 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 | BF01 | P1 | A note-only correction can remove a paid deposit from the total |  |
 | BF02 | P1 | An amount-only change can redenominate a fixed commission |  |
 | EVENT-01 | P1 | A title edit can reverse rescheduling or cancellation |  |
-| UI-CONTRAST | P1 | The dark-theme email error is hard to read | In review: PR #85 (sign-up field and form errors use `text-destructive-foreground`: 5.18:1 dark, 4.76:1 light on page and card; field association and focus on Email unchanged; `--destructive` token not changed) |
-| BOOK-DATE-03 | P1 | New booking confirms a partially entered duration as empty | In review: PR #85 (a partly typed date, start time or duration names its field and blocks the save; empty on purpose still saves; editor Doors open/close keep the last complete value across a tab switch, so it is not saved as cleared) |
-| UI-LOGIN | P2 | The visible login title is not a navigable heading | In review: PR #85 (login page is a `main` region with an `h1` "Welcome back"; tab order Email, Password, Login, Sign up; `CardTitle` unchanged) |
-| UX-FOCUS | P2 | Escape loses the confirmation link’s keyboard position | In review: PR #85 (Escape or Close returns to sign-up with focus on Continue confirmation, scrolled into view, without a scroll reset; desktop and browser Back not checked in a real browser) |
-| UI-AUTOFILL | P3 | Three public form fields lack autocomplete hints | In review: PR #85 (login Email `username`, login Password `current-password`, sign-up Email `email`) |
+| UI-CONTRAST | P1 | The dark-theme email error is hard to read | Merged into staging (#85), awaiting Alberto's retest (sign-up field and form errors use `text-destructive-foreground`: 5.18:1 dark, 4.76:1 light on page and card; field association and focus on Email unchanged; `--destructive` token not changed) |
+| BOOK-DATE-03 | P1 | New booking confirms a partially entered duration as empty | Merged into staging (#85), awaiting Alberto's retest (a partly typed date, start time or duration names its field and blocks the save; empty on purpose still saves; editor Doors open/close keep the last complete value across a tab switch, so it is not saved as cleared) |
+| UI-LOGIN | P2 | The visible login title is not a navigable heading | Merged into staging (#85), awaiting Alberto's retest (login page is a `main` region with an `h1` "Welcome back"; tab order Email, Password, Login, Sign up; `CardTitle` unchanged) |
+| UX-FOCUS | P2 | Escape loses the confirmation link’s keyboard position | Merged into staging (#85), awaiting Alberto's retest (Escape or Close returns to sign-up with focus on Continue confirmation, scrolled into view, without a scroll reset; desktop and browser Back not checked in a real browser) |
+| UI-AUTOFILL | P3 | Three public form fields lack autocomplete hints | Merged into staging (#85), awaiting Alberto's retest (login Email `username`, login Password `current-password`, sign-up Email `email`) |
 | DATE-01 | P2 | Extra year keystrokes can turn 2026 into 2612 |  |
 | BOOK-PAY-04 | P2 | “Mark as paid today” can send yesterday |  |
 | BOOK-CRE-01 | P2 | Retrying an uncertain create can duplicate a record |  |
 | BOOK-STATE-07 | P2 | A completed booking can be moved to tomorrow in the UTC calendar |  |
-| BF04 | P2 | The saved fee and the commission form use different amounts || In review: PR #83 (untouched fee follows a same-currency saved fee; an edited fee is kept and a notice names the new saved fee) |
-| AGENDA-01 | P2 | An early event follows a late booking | In review: PR #84 (event start time in the list read; a 09:00 event shows its time and precedes a 20:00 booking; an untimed event shows no time and follows the timed entries) |
-| DASH-01 | P2 | Six past events can hide tomorrow’s event | In review: PR #82 (Overdue and Upcoming blocks; KPI count and reads unchanged) |
-| R07 | P2 | “Booking saved.” does not include a new hotel draft || In review: PR #83 (after Update booking, each open travel-leg or accommodation form is named with its tab and its own Add/Save button; Update booking does not save it) |
-| TRAVEL-02 | P2 | A travel draft can suppress booking-save feedback || In review: PR #83 (Travel and Accommodation drafts no longer hide or clear the Update booking outcome; a booking field changed during the save still blocks "Booking saved.") |
-| TIME-01 | P3 | A 25-hour duration displays as blank || In review: PR #83 (24 h or more shows and edits as `hh:mm` text; an unrelated save does not resend it; "(next day)" unchanged) |
+| BF04 | P2 | The saved fee and the commission form use different amounts || Merged into staging (#83), awaiting Alberto's retest (untouched fee follows a same-currency saved fee; an edited fee is kept and a notice names the new saved fee) |
+| AGENDA-01 | P2 | An early event follows a late booking | Merged into staging (#84), awaiting Alberto's retest (event start time in the list read; a 09:00 event shows its time and precedes a 20:00 booking; an untimed event shows no time and follows the timed entries) |
+| DASH-01 | P2 | Six past events can hide tomorrow’s event | Merged into staging (#82), awaiting Alberto's retest (Overdue and Upcoming blocks; KPI count and reads unchanged) |
+| R07 | P2 | “Booking saved.” does not include a new hotel draft || Merged into staging (#83), awaiting Alberto's retest (after Update booking, each open travel-leg or accommodation form is named with its tab and its own Add/Save button; Update booking does not save it) |
+| TRAVEL-02 | P2 | A travel draft can suppress booking-save feedback || Merged into staging (#83), awaiting Alberto's retest (Travel and Accommodation drafts no longer hide or clear the Update booking outcome; a booking field changed during the save still blocks "Booking saved.") |
+| TIME-01 | P3 | A 25-hour duration displays as blank || Merged into staging (#83), awaiting Alberto's retest (24 h or more shows and edits as `hh:mm` text; an unrelated save does not resend it; "(next day)" unchanged) |
 | PROMOTER-01 | P2 | Editing the name can restore the old phone number |  |
-| ROSTER-02 | P2 | The artist wizard accepts edits after submission | In review: PR #84 (Add/Edit artist fields and Close are locked while saving; a failure unlocks with the draft kept) |
-| ROSTER-03 | P2 | A hidden assignee filter can empty the artist list | In review: PR #84 (without team data the stored filter is ignored, so the list shows every artist matching the search; the choice returns with the controls) |
-| PROM-SEARCH | P3 | Digits in a name match an unrelated phone number | In review: PR #84 (only phone-shaped words match phone digits: "Nothing2026" no longer finds Nord; names and "(055)3202600" still match) |
-| ROSTER-04 | P3 | An unchanged artist is announced as updated | In review: PR #84 (nothing changed: no write, no success dialog, no `?updated=1`; a real change is confirmed as before) |
-| WORKSPACE-01 | P2 | A configured user can be sent back to workspace setup |  |
-| WORKSPACE-02 | P2 | The submitted workspace name can still be edited on screen | In review: PR #84 (Full name and Workspace name locked while pending; draft kept after a failure; a changed name before a retry is flagged as not renaming an already-created workspace) |
-| SHELL-01 | P2 | A rejected sign-out has no distinct outcome |  |
-| BOOK-READ-08 | P2 | An unavailable booking or artist read can look like a missing record |  |
-| TRAVEL-03 | P2 | Transport and date-of-birth inputs can disagree with refreshed data || In review: PR #83 (transport and date of birth follow a re-read when untouched; date of birth locks while saving; a failed or unconfirmed transport save shows the latest read) |
-| TRAVEL-01 | P3 | A notes-only stay edit can truncate stored seconds || In review: PR #83 (stay times with non-zero seconds are edited with seconds, as travel legs, so a notes-only edit sends 06:45:30) |
-| TRAVEL-DOC-01 | P3 | Restore copy overstates how long a record is recoverable | In review: PR #84 (copy names each document's own restore deadline and that Restore needs the relationship resumed) |
-| TRAVEL-DOC-04 | P3 | The document notice promises an audit of every view | In review: PR #84 (notice lists the recorded actions; viewing and file saving are stated as not recorded) |
+| ROSTER-02 | P2 | The artist wizard accepts edits after submission | Merged into staging (#84), awaiting Alberto's retest (Add/Edit artist fields and Close are locked while saving; a failure unlocks with the draft kept) |
+| ROSTER-03 | P2 | A hidden assignee filter can empty the artist list | Merged into staging (#84), awaiting Alberto's retest (without team data the stored filter is ignored, so the list shows every artist matching the search; the choice returns with the controls) |
+| PROM-SEARCH | P3 | Digits in a name match an unrelated phone number | Merged into staging (#84), awaiting Alberto's retest (only phone-shaped words match phone digits: "Nothing2026" no longer finds Nord; names and "(055)3202600" still match) |
+| ROSTER-04 | P3 | An unchanged artist is announced as updated | Merged into staging (#84), awaiting Alberto's retest (nothing changed: no write, no success dialog, no `?updated=1`; a real change is confirmed as before) |
+| WORKSPACE-01 | P2 | A configured user can be sent back to workspace setup | In review: PR #86 (a failed onboarding-status read shows Retry, never "Create your workspace"; once the read recovers Retry opens the existing workspace; no row or `completed = false` is first-time setup as before; proxy routing and the onboarding page only, permissions, membership and RLS unchanged) |
+| WORKSPACE-02 | P2 | The submitted workspace name can still be edited on screen | Merged into staging (#84), awaiting Alberto's retest (Full name and Workspace name locked while pending; draft kept after a failure; a changed name before a retry is flagged as not renaming an already-created workspace) |
+| SHELL-01 | P2 | A rejected sign-out has no distinct outcome | In review: PR #86 (a returned or thrown sign-out failure shows "Unable to sign out. Please try again." with Try again, on the same page, no navigation to login; "Signing out…" while in flight, Sign out disabled; only a confirmed sign-out reaches login) |
+| BOOK-READ-08 | P2 | An unavailable booking or artist read can look like a missing record | In review: PR #86 (`getArtist`/`getBooking` reject a provider error with fixed copy, like `getEvent`/`getPromoter`; booking detail, artist profile and Edit artist show "… unavailable" with Retry on the same ID; "not found" only when no row is returned, and a row of another workspace or hidden by RLS gives exactly that same result; no writes) |
+| TRAVEL-03 | P2 | Transport and date-of-birth inputs can disagree with refreshed data || Merged into staging (#83), awaiting Alberto's retest (transport and date of birth follow a re-read when untouched; date of birth locks while saving; a failed or unconfirmed transport save shows the latest read) |
+| TRAVEL-01 | P3 | A notes-only stay edit can truncate stored seconds || Merged into staging (#83), awaiting Alberto's retest (stay times with non-zero seconds are edited with seconds, as travel legs, so a notes-only edit sends 06:45:30) |
+| TRAVEL-DOC-01 | P3 | Restore copy overstates how long a record is recoverable | Merged into staging (#84), awaiting Alberto's retest (copy names each document's own restore deadline and that Restore needs the relationship resumed) |
+| TRAVEL-DOC-04 | P3 | The document notice promises an audit of every view | Merged into staging (#84), awaiting Alberto's retest (notice lists the recorded actions; viewing and file saving are stated as not recorded) |
 | BOOK-RCPT-05 | Pre-activation | No recovery for an uploaded receipt after a finalization error |  |
 | BOOK-RCPT-10 | Pre-activation | Switching tabs drops a pending receipt-void reason |  |
 | TRAVEL-DOC-02 | Pre-activation | Scan recovery starts a new upload |  |
@@ -54,3 +54,22 @@ Earlier review items also in #83 (not rows of this handoff): BF03 (restore the s
 Intentionally unchanged / known limits (#83): an untouched row editor can still be replaced by another row's (nothing to lose); a time control holds at most 23:59, so durations of 24 h or more use `hh:mm` text; R07 identifies the open draft, it does not save it with Update booking; payment drafts on the Financial tab still reset the Update booking indicator (not in the handoff).
 
 Keep working (checked by existing tests, not changed by #83): DATA-01, BF05, BF08, "(next day)" label, formatted phone search (R06).
+
+## PR #86 notes (handoff batch 5, 2026-12-09)
+
+Alberto approved BOOK-READ-08, R09 (option A), WORKSPACE-01 and SHELL-01 on Telegram (2026-12-08 12:20) and reviews what each function returns on error. R09 is a [review finding](review-20261204.md), not a row of this handoff. No migration, SQL, RLS, Auth/session handling beyond sign-out feedback, DTO field, dependency or new feature. Each fix test was confirmed to fail with only that fix reverted (details in the PR).
+
+### Error contract for Alberto's review
+
+| Read | Success | Absent | Inaccessible (other workspace, hidden by RLS) | Provider error |
+|---|---|---|---|---|
+| `getArtist(id)` | `Artist` | `null` (also a malformed ID, without a request) | `null`, the same answer as absent: the query is scoped to the selected workspace and RLS returns no row | rejects `Error("Unable to load the artist.")`; only the SQLSTATE is logged |
+| `getBooking(id)` | `BookingWithArtist` | `null` (also a malformed ID or no session, without a query) | `null`, the same answer as absent | rejects `Error("Unable to load the booking.")`; only the SQLSTATE is logged |
+| `getBookingTravel(id)`, legs | `legs: TravelLeg[]` (complete, `[]` = none) | `[]` | `[]` (rows scoped to the selected workspace and booking) | `legs: "unavailable"`; stays and transport still returned |
+| `getBookingTravel(id)`, stays | `stays: BookingStay[]` (complete, `[]` = none) | `[]` | `[]` | `stays: "unavailable"`; legs and transport still returned |
+| `getBookingTravel(id)`, transport to the city | `transportToCity: value` or `null` (not set) | booking row missing: `"unavailable"` | `"unavailable"` (no booking row returned) | `"unavailable"`; legs and stays still returned |
+| `getBookingTravel(id)`, whole request | | | | rejects only when it cannot be scoped: `"Invalid booking ID"`, `"Not authenticated"`; the page then shows each part unavailable |
+| Onboarding status (proxy, `onboarding_status` `.single()`) | completed with a selected workspace: workspace routes, `/onboarding` → `/dashboard` | no row (`PGRST116`) or `completed = false`: first-time setup, as before | own row only (RLS) | page requests (GET) → `/onboarding?status=unavailable`, which shows only "We could not check your workspace. Please try again." and Retry; server-action POSTs and public routes pass through; Retry is a new request, so a recovered read opens `/dashboard` (marker dropped) |
+| `signOut()` | redirects to `/auth/login` | n/a | n/a | provider error: returns `{ success: false, error: "Unable to sign out. Please try again." }`, no redirect; thrown failure: rejects, no redirect. The header shows the error with Try again on the same page |
+
+Unchanged on purpose: `getCurrentUser` and `getCurrentWorkspaceId` (its own `redirect("/onboarding")` on a failed read now lands on the proxy, which marks a still-failing read); payment drafts are still invalidated when Sign out is chosen, before the outcome is known (safe side; a failed sign-out keeps the session but not the payment drafts); the travel sheet read (`getBookingTravelSheet`) still rejects as a whole; `getEvent`/`getPromoter` unchanged.
