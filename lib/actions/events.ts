@@ -35,10 +35,14 @@ export type Promoter = {
 
 // List rows carry only what the events list, dashboard and artist profile render.
 // public_token, workspace_id and created_at never leave the server through list reads.
-const EVENT_LIST_COLUMNS = "id,title,date,location,status,artist_id"
+// start_time (migration 008) lets the artist agenda place an event among same-day bookings.
+const EVENT_LIST_COLUMNS = "id,title,date,location,status,artist_id,start_time"
 const EVENT_LIST_SELECT = `${EVENT_LIST_COLUMNS},artists:artist_id(id,name,stage_name),promoters:promoter_id(id,name,company_name)`
 
-export type EventListRow = Pick<Event, "id" | "title" | "date" | "location" | "status" | "artist_id">
+export type EventListRow = Pick<Event, "id" | "title" | "date" | "location" | "status" | "artist_id"> & {
+  /** Null when the event has no start time. */
+  start_time?: string | null
+}
 
 export type EventWithRelations = EventListRow & {
   artists: { id: string; name: string; stage_name: string | null } | null

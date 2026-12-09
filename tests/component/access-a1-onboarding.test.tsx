@@ -75,3 +75,35 @@ it("waits for persisted identity and skips duplicate Full Name for named users",
  expect(updateProfile).not.toHaveBeenCalled()
  await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"))
 })
+it("WORKSPACE-02: the sent workspace name and the legacy Full name are locked while pending; a rejection keeps the draft and a retry does not imply a rename", async () => {
+ let rejectCreate!: (error: Error) => void
+ createWorkspace.mockReturnValueOnce(new Promise((_, reject) => { rejectCreate = reject }))
+ render(<OnboardingPage />)
+ const input = await screen.findByLabelText("Workspace name") as HTMLInputElement
+ fireEvent.change(input, { target: { value: "Ada Agency" } })
+ fireEvent.click(screen.getByRole("button", { name: "Create workspace" }))
+ await waitFor(() => expect(createWorkspace).toHaveBeenCalledWith("Ada Agency"))
+ expect(screen.getByRole("button", { name: "Creating workspace..." })).toBeTruthy()
+ expect(input.disabled).toBe(true)
+
+ rejectCreate(new Error("Unable to create workspace. Please try again."))
+ expect((await screen.findByRole("alert")).textContent).toBe("Unable to create workspace. Please try again.")
+ expect(input.disabled).toBe(false)
+ expect(input.value).toBe("Ada Agency")
+ // Same name: nothing to warn about.
+ expect(screen.queryByRole("note")).toBeNull()
+ fireEvent.change(input, { target: { value: "Ada Bookings" } })
+ expect(screen.getByRole("note").textContent).toBe("If the workspace “Ada Agency” was already created, trying again opens it with that name. A different name here does not rename it.")
+})
+it("WORKSPACE-02: the legacy Full name input is locked while its save is pending", async () => {
+ getCurrentUser.mockResolvedValue({ user: { id: "legacy" }, profile: { full_name: "Existing Legacy Name" }, onboardingStatus: { completed: false } })
+ let finish!: () => void
+ updateProfile.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve }))
+ render(<OnboardingPage />)
+ const input = await screen.findByLabelText("Full name") as HTMLInputElement
+ fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+ await waitFor(() => expect(updateProfile).toHaveBeenCalledWith("Existing Legacy Name"))
+ expect(input.disabled).toBe(true)
+ finish()
+ await screen.findByLabelText("Workspace name")
+})

@@ -78,13 +78,29 @@ it("EVENT-01: a changed genre list is sent whole; an untouched one is not", asyn
   expect(updateArtist).toHaveBeenCalledWith("artist-a", { genres: ["House", "Techno"] })
 })
 
-it("EVENT-01: saving with nothing changed writes nothing and still confirms", async () => {
+it("ROSTER-04: saving with nothing changed writes nothing and claims no update", async () => {
   getArtist.mockResolvedValue(stored)
   await open()
   continueTo(4)
   fireEvent.click(screen.getByRole("button", { name: "Save and complete" }))
-  expect(await screen.findByRole("dialog")).toBeTruthy()
+  expect((await screen.findByRole("status")).textContent).toBe("No changes to save. The artist was not updated.")
   expect(updateArtist).not.toHaveBeenCalled()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(screen.queryByText("Artist successfully updated.")).toBeNull()
+  expect(router.push).not.toHaveBeenCalled()
+})
+
+it("ROSTER-04: a real change is still confirmed and announced on the profile", async () => {
+  getArtist.mockResolvedValue(stored)
+  updateArtist.mockResolvedValue({ success: true })
+  await open()
+  fireEvent.change(screen.getByRole("textbox", { name: "Phone number" }), { target: { value: "+39 999" } })
+  continueTo(4)
+  await saveAll()
+  expect(await screen.findByText("Artist successfully updated.")).toBeTruthy()
+  expect(screen.queryByRole("status")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Ok" }))
+  expect(router.push).toHaveBeenCalledWith("/dashboard/artists/artist-a?updated=1")
 })
 
 it("EVENT-01: after a confirmed save, restoring the original value is a change against the saved one", async () => {
