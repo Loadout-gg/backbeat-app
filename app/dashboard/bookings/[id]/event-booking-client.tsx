@@ -119,6 +119,9 @@ const TABS = [
 ] as const;
 
 const LONG_DURATION_MINUTES = 24 * 60;
+// TIME-01 known limit: the hh:mm text field states its format, and its error names the field.
+const LONG_DURATION_HINT = "Hours and minutes (hh:mm), like 25:00 for 25 hours.";
+const LONG_DURATION_ERROR = "Duration: enter hours and minutes (hh:mm), like 25:00.";
 const formatLongDuration = (mins: number) => `${Math.floor(mins / 60).toString().padStart(2, "0")}:${(mins % 60).toString().padStart(2, "0")}`;
 /** "25:00" or "100:30" to minutes; null for anything that is not hours:minutes. */
 const parseLongDuration = (text: string): number | null => {
@@ -490,7 +493,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       return;
     }
     if (durationText !== null && durationText.trim() !== "" && parseLongDuration(durationText) === null) {
-      setSaveError("Enter the duration as hours and minutes, like 25:00.");
+      setSaveError(LONG_DURATION_ERROR);
+      setActiveTab("Performance");
       return;
     }
     const uncertain = uncertainFields.current;
@@ -935,6 +939,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                           type={durationText === null ? "time" : "text"}
                           inputMode={durationText === null ? undefined : "numeric"}
                           placeholder={durationText === null ? undefined : "hh:mm"}
+                          aria-describedby={durationText === null ? undefined : "booking-duration-hint"}
                           value={durationText ?? formatDuration(durationMinutes)}
                           onChange={(e) => {
                             if (durationText !== null) {
@@ -953,6 +958,9 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                           }}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
+                        {durationText !== null && (
+                          <p id="booking-duration-hint" className="mt-1 text-xs text-muted-foreground">{LONG_DURATION_HINT}</p>
+                        )}
                       </div>
                       <div className="min-w-0">
                         <label htmlFor="booking-end-time" className="text-xs font-medium text-foreground mb-1.5 block">
