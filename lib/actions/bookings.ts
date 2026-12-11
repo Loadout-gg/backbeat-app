@@ -106,6 +106,8 @@ const TRANSITION_BLOCK_MESSAGES: Record<BookingTransitionBlock, string> = {
   not_performed_yet: "A booking can be marked as completed only on or after its date.",
 };
 const BOOKING_NOT_FOUND = "Booking not found";
+// Fixed copy for a failed single-booking read; the provider message is never shown.
+const BOOKING_LOAD_FAILED = "Unable to load the booking.";
 const BOOKING_CHANGED_ELSEWHERE = "This booking was changed elsewhere. Reload and try again.";
 
 
@@ -379,14 +381,28 @@ export async function deleteBooking(
   return { success: true };
 }
 
+/**
+ * One booking of the selected workspace (review BOOK-READ-08). Resolves null only when no row is
+ * returned: a malformed ID, an absent row, a row of another workspace and a row hidden by RLS
+ * all look the same. A provider error rejects with fixed copy, so a failed read is never shown
+ * as "not found".
+ */
 export async function getBooking(
   bookingId: string
 ): Promise<BookingWithArtist | null> {
+  if (!bookingIdSchema.safeParse(bookingId).success) return null;
   const supabase = await createClient();
 
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
+  // Alberto, 2026-12-11 (4a): Auth being unavailable is a failed read, not a missing booking.
+  // Only a missing session (no user, or AuthSessionMissingError) keeps the null answer.
+  if (authError && authError.name !== "AuthSessionMissingError") {
+    console.error("Error fetching booking", { code: authError.code ?? "auth" });
+    throw new Error(BOOKING_LOAD_FAILED);
+  }
   if (!user) return null;
 
   const workspaceId = await getCurrentWorkspaceId();
@@ -402,12 +418,14 @@ export async function getBooking(
     )
     .eq("id", bookingId)
     .eq("workspace_id", workspaceId)
-    .single();
+    .maybeSingle();
 
-  if (error || !booking) {
-    console.error("Error fetching booking:", error);
-    return null;
+  if (error) {
+    // SQLSTATE only: the provider message can echo stored values.
+    console.error("Error fetching booking", { code: error.code ?? "unknown" });
+    throw new Error(BOOKING_LOAD_FAILED);
   }
+  if (!booking) return null;
 
   return booking as BookingWithArtist;
 }

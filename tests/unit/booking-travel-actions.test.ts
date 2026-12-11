@@ -143,11 +143,12 @@ it("reads legs and stays with explicit projections, scoped to workspace and book
   expect(query.eq).toHaveBeenCalledWith("booking_id", booking)
 })
 
-it("rejects a failed travel read with fixed copy instead of an empty list", async () => {
+it("reports every failed travel part as unavailable instead of an empty list (review R09)", async () => {
   query.range.mockResolvedValue({ data: null, count: null, error: { message: SECRET } })
+  query.maybeSingle.mockResolvedValueOnce({ data: null, error: { message: SECRET } })
   const log = vi.spyOn(console, "error").mockImplementation(() => {})
   try {
-    await expect(getBookingTravel(booking)).rejects.toThrow("Unable to load travel and accommodation. Please try again.")
+    expect(await getBookingTravel(booking)).toEqual({ legs: "unavailable", stays: "unavailable", transportToCity: "unavailable" })
     expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET)
   } finally { log.mockRestore() }
 })
