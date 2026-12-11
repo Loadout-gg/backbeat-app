@@ -120,9 +120,10 @@ function financeErrorMessage(error: ProviderError): string | null {
   return null;
 }
 /** SQLSTATEs raised by backbeat_enforce_booking_status (migration 006). */
+const COMPLETED_FUTURE_DATE_MESSAGE = "A completed booking cannot be moved to a future date.";
 function lifecycleErrorMessage(error: ProviderError): string | null {
   if (error?.code === "BB002") return TRANSITION_BLOCK_MESSAGES.not_allowed;
-  if (error?.code === "BB003") return "A completed booking cannot be moved to a future date.";
+  if (error?.code === "BB003") return COMPLETED_FUTURE_DATE_MESSAGE;
   return null;
 }
 
@@ -497,14 +498,17 @@ export async function updateBooking(
     }
   }
 
-  const updateQuery = supabase
+  // BOOK-STATE-07: the same day as the completion guard (configured calendar, UTC when unset).
+  // A completed booking keeps a date on or before today; the database backstop allows tomorrow (UTC).
+  const futureDate = validation.data.date !== undefined && validation.data.date > configuredCalendarDay();
+  let updateQuery = supabase
     .from("bookings")
     .update(dbPatch)
     .eq("id", bookingId)
     .eq("workspace_id", workspaceId);
-  const { data: changedBooking, error } = await (commissionCurrency
-    ? updateQuery.eq("fee_currency", commissionCurrency)
-    : updateQuery)
+  if (commissionCurrency) updateQuery = updateQuery.eq("fee_currency", commissionCurrency);
+  if (futureDate) updateQuery = updateQuery.neq("status", "completed");
+  const { data: changedBooking, error } = await updateQuery
     .select("id")
     .maybeSingle();
 
@@ -521,19 +525,24 @@ export async function updateBooking(
         ?? "Unable to save booking. Please try again.",
     };
   }
-  if (!changedBooking && commissionCurrency) {
-    // Distinguish a changed fee currency from a booking that is gone or out of scope.
+  if (!changedBooking && (commissionCurrency || futureDate)) {
+    // Distinguish a completed booking or a changed fee currency from a booking that is gone or out of scope.
     const { data: stillVisible, error: readError } = await supabase
       .from("bookings")
-      .select("id")
+      .select("id, status")
       .eq("id", bookingId)
       .eq("workspace_id", workspaceId)
       .maybeSingle();
     if (readError) {
-      console.error("Error reading the booking after a commission currency mismatch:", readError);
+      console.error("Error reading the booking after a conditional update matched no row:", readError);
       return { success: false, error: "Unable to save booking. Please try again." };
     }
-    if (stillVisible) return { success: false, error: COMMISSION_CURRENCY_CHANGED_MESSAGE };
+    if (stillVisible) {
+      if (futureDate && stillVisible.status === "completed") {
+        return { success: false, error: COMPLETED_FUTURE_DATE_MESSAGE };
+      }
+      return { success: false, error: commissionCurrency ? COMMISSION_CURRENCY_CHANGED_MESSAGE : BOOKING_CHANGED_ELSEWHERE };
+    }
   }
   if (!changedBooking) return { success: false, error: BOOKING_NOT_FOUND };
 

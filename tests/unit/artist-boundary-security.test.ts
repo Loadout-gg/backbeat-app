@@ -189,10 +189,10 @@ it("keeps an explicitly supplied update name separate and unchanged", async () =
 })
 
 it.each([undefined, "", "   "])(
-  "retains create fallback for absent/blank real name: %j",
+  "R04: stores an empty real name, never the stage name, for absent/blank input: %j",
   async (name) => {
     await create({ stage_name: "DJ Moon", name })
-    expect(query.insert.mock.calls[0][0].name).toBe("DJ Moon")
+    expect(query.insert.mock.calls[0][0].name).toBe("")
   },
 )
 

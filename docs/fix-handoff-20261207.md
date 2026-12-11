@@ -15,9 +15,9 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 | UX-FOCUS | P2 | Escape loses the confirmation link’s keyboard position | In review: PR #85 (Escape or Close returns to sign-up with focus on Continue confirmation, scrolled into view, without a scroll reset; desktop and browser Back not checked in a real browser) |
 | UI-AUTOFILL | P3 | Three public form fields lack autocomplete hints | In review: PR #85 (login Email `username`, login Password `current-password`, sign-up Email `email`) |
 | DATE-01 | P2 | Extra year keystrokes can turn 2026 into 2612 |  |
-| BOOK-PAY-04 | P2 | “Mark as paid today” can send yesterday |  |
+| BOOK-PAY-04 | P2 | “Mark as paid today” can send yesterday | In review: PR #87 (the server computes today at the click in `BACKBEAT_CALENDAR_TIME_ZONE`, UTC when unset; the client sends no date; the write applies only while the payment is unpaid, so a repeat keeps the recorded date; an explicitly chosen past paid date still uses the existing update path) |
 | BOOK-CRE-01 | P2 | Retrying an uncertain create can duplicate a record |  |
-| BOOK-STATE-07 | P2 | A completed booking can be moved to tomorrow in the UTC calendar |  |
+| BOOK-STATE-07 | P2 | A completed booking can be moved to tomorrow in the UTC calendar | In review: PR #87 (Update booking refuses a date after today in the configured calendar, UTC when unset, for a completed booking, the same day the completion guard uses; past dates, note-only edits and future dates of non-completed bookings unchanged; status never changes; no database or trigger change) |
 | BF04 | P2 | The saved fee and the commission form use different amounts || In review: PR #83 (untouched fee follows a same-currency saved fee; an edited fee is kept and a notice names the new saved fee) |
 | AGENDA-01 | P2 | An early event follows a late booking | In review: PR #84 (event start time in the list read; a 09:00 event shows its time and precedes a 20:00 booking; an untimed event shows no time and follows the timed entries) |
 | DASH-01 | P2 | Six past events can hide tomorrow’s event | In review: PR #82 (Overdue and Upcoming blocks; KPI count and reads unchanged) |

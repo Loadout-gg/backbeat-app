@@ -64,3 +64,17 @@ it("renders the footer year from the configured calendar day, not a hard-coded y
   render(<ArtistProfileClient artist={artist} bookings={[]} events={[]} calendarToday="2031-01-01" />)
   expect(within(screen.getByRole("contentinfo")).getByText("© 2031 Backbeat. All rights reserved.")).toBeTruthy()
 })
+
+it("R04: a blank legal name shows Not provided as display text; a stored name is shown unchanged", () => {
+  render(<ArtistProfileClient artist={{ ...artist, name: "", stage_name: "DJ Moon" }} bookings={[]} events={[]} calendarToday="2026-09-29" />)
+  expect(screen.getByText("Name: Not provided")).toBeTruthy()
+  expect(screen.queryByText("DJ Alice")).toBeNull()
+  cleanup()
+  // Existing record (stage name once copied into name): untouched, no "Not provided".
+  render(<ArtistProfileClient artist={{ ...artist, name: "Old Alias", stage_name: "Old Alias" }} bookings={[]} events={[]} calendarToday="2026-09-29" />)
+  expect(screen.queryByText("Name: Not provided")).toBeNull()
+  cleanup()
+  render(<ArtistProfileClient artist={artist} bookings={[]} events={[]} calendarToday="2026-09-29" />)
+  expect(screen.getAllByText("Alice").length).toBeGreaterThan(0)
+  expect(screen.queryByText("Name: Not provided")).toBeNull()
+})

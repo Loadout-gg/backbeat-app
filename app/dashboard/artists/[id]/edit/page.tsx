@@ -39,6 +39,8 @@ const MUSIC_GENRES = [
 
 const CURRENCIES = ["$", "€", "£", "¥"]
 const TRAVEL_FEE_OPTIONS = ["Included", "Not included", "Negotiable", "Per event"]
+// R03: a select item cannot carry an empty value; this one stands for "no travel fee recorded".
+const TRAVEL_FEE_NOT_SPECIFIED = "not-specified"
 const SOCIAL_LINK_TYPES = ["Website", "Instagram", "Facebook", "Twitter", "SoundCloud", "Spotify", "YouTube", "TikTok"]
 
 type FormData = {
@@ -235,8 +237,8 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
       ...text("email"),
       ...(!saved || formData.fee.trim() !== saved.fee.trim() || uncertain.has("fee") ? { fee: formData.fee.trim() ? Number(formData.fee) : null } : {}),
       ...(currencyDirty ? { currency: formData.currency } : {}),
-      // An empty travel fee has always meant "omit", never "clear": unchanged.
-      ...(changed("travel_fee") && formData.travel_fee ? { travel_fee: formData.travel_fee } : {}),
+      // R03 (Alberto, option A): an untouched travel fee is not written; one cleared on purpose saves null.
+      ...(changed("travel_fee") ? { travel_fee: formData.travel_fee || null } : {}),
       ...text("pricing_notes"),
       ...(socialLinksDirty ? { social_links: formData.social_links } : {}),
       ...text("overview"),
@@ -503,11 +505,13 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                       </div>
                       <div>
                         <Label htmlFor="travel_fee">Travel fee</Label>
-                        <Select value={formData.travel_fee} onValueChange={(value) => updateField("travel_fee", value)}>
+                        <Select value={formData.travel_fee || TRAVEL_FEE_NOT_SPECIFIED}
+                          onValueChange={(value) => updateField("travel_fee", value === TRAVEL_FEE_NOT_SPECIFIED ? "" : value)}>
                           <SelectTrigger id="travel_fee">
                             <SelectValue placeholder="Select an option" />
                           </SelectTrigger>
                           <SelectContent>
+                            <SelectItem value={TRAVEL_FEE_NOT_SPECIFIED}>Not specified</SelectItem>
                             {TRAVEL_FEE_OPTIONS.map((opt) => (
                               <SelectItem key={opt} value={opt}>{opt}</SelectItem>
                             ))}

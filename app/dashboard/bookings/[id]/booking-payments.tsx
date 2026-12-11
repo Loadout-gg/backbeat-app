@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RetryButton } from "@/components/retry-button";
 import { incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
-import { createBookingPayment, updateBookingPayment, voidBookingPayment } from "@/lib/actions/booking-payments";
+import { createBookingPayment, markBookingPaymentPaidToday, voidBookingPayment } from "@/lib/actions/booking-payments";
 import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
 import { ReceiptDownloadButton, ReceiptUploadButton, ReceiptVoidControl } from "@/components/dashboard/payment-receipt-controls";
 import {
@@ -443,7 +443,7 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                       )}
                       {today && !payment.paid_on && draft?.replaces !== payment.id && receipts !== null && (!receipts.enabled || hasReceipt) && (
                         <Button type="button" size="sm" variant="outline" aria-disabled={locked} aria-label={`Mark ${name} as paid today`}
-                          onClick={() => run(payment.id, () => updateBookingPayment(payment.id, { paid_on: today }), "Payment marked as paid.", setRowError)}>
+                          onClick={() => run(payment.id, () => markBookingPaymentPaidToday(payment.id), "Payment marked as paid.", setRowError)}>
                           Mark as paid today
                         </Button>
                       )}
