@@ -52,18 +52,20 @@ interface BookingTravelPanelProps {
   transportToCity?: TransportToCity | null | "unavailable"
   /** Configured calendar day, for the explicit expired state of a document. */
   today: string
+  /** Identifies this server read of the travel parts: a newer read discards a part's Retry result. */
+  readId?: string
 }
 
-export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs: legsRead, travelProfile, transportToCity: transportRead, today }: BookingTravelPanelProps) {
+export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs: legsRead, travelProfile, transportToCity: transportRead, today, readId }: BookingTravelPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
   // Retry re-reads only its own part, never the page (Alberto, 2026-12-11).
-  const legsRetry = useRetriedPart(legsRead, async () => {
+  const legsRetry = useRetriedPart(legsRead, readId, async () => {
     const travel = await getBookingTravel(bookingId)
     return travel.legs === "unavailable" ? undefined : travel.legs
   })
-  const transportRetry = useRetriedPart(transportRead, async () => {
+  const transportRetry = useRetriedPart(transportRead, readId, async () => {
     const travel = await getBookingTravel(bookingId)
     return travel.transportToCity === "unavailable" ? undefined : travel.transportToCity
   })

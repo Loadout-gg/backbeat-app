@@ -184,3 +184,73 @@ it.each([
   expect(section(heading).getByRole("alert").textContent).toBe(stale)
   expect(section(heading).queryByText(empty)).toBeNull()
 })
+
+// Codex P2 on #86 (discussion_r4888301984): a part's Retry result belongs to the page read it was
+// started from. Any newer page read of that part, success or failure, discards it.
+const sections = [
+  ["legs", "Travel legs", [], "Retry travel legs", "Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept."],
+  ["stays", "Accommodation", [], "Retry accommodation", "Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept."],
+  ["transportToCity", "Transport to the city", null, "Retry transport to the city", "Transport to the city could not be refreshed. Showing the last loaded choice."],
+] as const
+
+function openDraft(part: string) {
+  if (part === "legs") {
+    fireEvent.click(section("Travel legs").getByRole("button", { name: /^Edit travel leg:/ }))
+    fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "Unsaved Draft Air" } })
+  }
+  if (part === "stays") {
+    fireEvent.click(section("Accommodation").getByRole("button", { name: "Edit accommodation: Hotel Moon" }))
+    fireEvent.change(screen.getByLabelText("Accommodation name"), { target: { value: "Unsaved Draft Hotel" } })
+  }
+}
+
+function expectDraft(part: string) {
+  if (part === "legs") expect((screen.getByLabelText("Carrier") as HTMLInputElement).value).toBe("Unsaved Draft Air")
+  if (part === "stays") expect((screen.getByLabelText("Accommodation name") as HTMLInputElement).value).toBe("Unsaved Draft Hotel")
+}
+
+it.each(sections)("R09 a %s Retry result is discarded by a newer page read: a later failed read shows unavailable with Retry, the newer data and the open draft", async (part, _heading, empty, retry, stale) => {
+  m.getBookingTravel
+    .mockResolvedValueOnce({ ...loaded, [part]: "unavailable" })
+    .mockResolvedValueOnce({ ...loaded, [part]: empty })
+  const view = render(await open())
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: retry })) })
+  await waitFor(() => expect(screen.queryByRole("button", { name: retry })).toBeNull())
+
+  // A newer page read brings newer data; the user opens an editor on it.
+  m.getBookingTravel.mockResolvedValueOnce(loaded)
+  await act(async () => { view.rerender(await open()) })
+  expectLoaded(part)
+  openDraft(part)
+
+  // The page read after that fails for this part.
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, [part]: "unavailable" })
+  await act(async () => { view.rerender(await open()) })
+  expect(m.getBookingTravel).toHaveBeenCalledTimes(4)
+  expect(screen.getByText(stale)).toBeTruthy()
+  expect(screen.getByRole("button", { name: retry })).toBeTruthy()
+  // The open editor on the newer row is still there with its draft (the row itself is the editor now).
+  if (part === "transportToCity") expectLoaded(part)
+  expectDraft(part)
+  expect(screen.queryByText(/^No (travel legs|accommodation) yet\.$/)).toBeNull()
+})
+
+it.each(sections)("R09 a %s Retry result is discarded by a newer failed page read too: the part shows unavailable with Retry", async (part, _heading, _empty, retry, stale) => {
+  m.getBookingTravel
+    .mockResolvedValueOnce({ ...loaded, [part]: "unavailable" })
+    .mockResolvedValueOnce(loaded)
+  const view = render(await open())
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: retry })) })
+  await waitFor(() => expectLoaded(part))
+  openDraft(part)
+
+  // Two failed page reads in a row are still two reads: the Retry result is not shown as current.
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, [part]: "unavailable" })
+  await act(async () => { view.rerender(await open()) })
+  expect(m.getBookingTravel).toHaveBeenCalledTimes(3)
+  expect(screen.getByText(stale)).toBeTruthy()
+  expect(screen.getByRole("button", { name: retry })).toBeTruthy()
+  // The open editor on the newer row is still there with its draft (the row itself is the editor now).
+  if (part === "transportToCity") expectLoaded(part)
+  expectDraft(part)
+})

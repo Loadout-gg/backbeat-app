@@ -220,23 +220,33 @@ export function UnavailablePart({ children, retryLabel, retry }: { children: Rea
 /**
  * Alberto, 2026-12-11: Retry on a travel part calls that part's read directly instead of
  * refreshing the page, so a failing booking read cannot replace the editor and lose an open draft.
- * The value read on Retry is used until the page passes a new read (for example after a save).
- * `load` answers undefined when the part is still unavailable.
+ * The value read on Retry is used only until the next page read of the part arrives, success or
+ * failure (Codex P2 on #86): every change of `read` or `readId` starts a new page read, and a Retry
+ * result belongs to the page read it was started from. `readId` identifies one server read, so two
+ * failed page reads in a row are told apart. `load` answers undefined when the part is still unavailable.
  */
-export function useRetriedPart<T>(read: T, load: () => Promise<T | undefined>): { value: T } & PartRetry {
-  const [retried, setRetried] = useState<{ base: T; value: T } | null>(null)
+export function useRetriedPart<T>(read: T, readId: string | undefined, load: () => Promise<T | undefined>): { value: T } & PartRetry {
+  const [page, setPage] = useState({ read, readId, generation: 0 })
+  const [retried, setRetried] = useState<{ generation: number; value: T } | null>(null)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const inFlight = useRef(false)
-  const value = retried && Object.is(retried.base, read) ? retried.value : read
+  let generation = page.generation
+  if (!Object.is(page.read, read) || page.readId !== readId) {
+    generation = page.generation + 1
+    setPage({ read, readId, generation })
+    setRetried(null)
+    setFailed(false)
+  }
+  const value = retried && retried.generation === generation ? retried.value : read
   const retry = () => {
     if (inFlight.current) return
     inFlight.current = true
     setPending(true)
     setFailed(false)
-    const base = read
+    const startedAt = generation
     load().then(
-      (next) => { if (next === undefined) setFailed(true); else setRetried({ base, value: next }) },
+      (next) => { if (next === undefined) setFailed(true); else setRetried({ generation: startedAt, value: next }) },
       () => setFailed(true),
     ).finally(() => { inFlight.current = false; setPending(false) })
   }

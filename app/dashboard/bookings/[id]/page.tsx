@@ -97,6 +97,8 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
     // Rank follows the saved booking's artist, date and status, not the draft date.
     holdPosition = holdRank(artistBookings, booking);
   }
+  // One id per server read of the travel parts: a part's Retry result never outlives a newer read (Codex P2 on #86).
+  const travelReadId = crypto.randomUUID();
   const artistName = booking.artist.stage_name || booking.artist.name || "Unknown";
 
   return (
@@ -120,9 +122,10 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
           travelProfile={travelProfile}
           transportToCity={travel ? travel.transportToCity : "unavailable"}
           today={configuredCalendarDay()}
+          readId={travelReadId}
         />
       }
-      accommodationPanel={<BookingStaysPanel bookingId={booking.id} stays={travel && travel.stays !== "unavailable" ? travel.stays : null} />}
+      accommodationPanel={<BookingStaysPanel bookingId={booking.id} stays={travel && travel.stays !== "unavailable" ? travel.stays : null} readId={travelReadId} />}
       referentePanel={
         <ReferenteControl
           subject={{ kind: "booking", id: booking.id, status: booking.status }}

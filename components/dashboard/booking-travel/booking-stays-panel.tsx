@@ -61,14 +61,16 @@ interface BookingStaysPanelProps {
   bookingId: string
   /** null: the scoped read failed; the panel says so instead of showing an empty list. */
   stays: BookingStay[] | null
+  /** Identifies this server read of the travel parts: a newer read discards a Retry result. */
+  readId?: string
 }
 
-export function BookingStaysPanel({ bookingId, stays: staysRead }: BookingStaysPanelProps) {
+export function BookingStaysPanel({ bookingId, stays: staysRead, readId }: BookingStaysPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
   // Retry re-reads only the stays, never the page (Alberto, 2026-12-11).
-  const staysRetry = useRetriedPart(staysRead, async () => {
+  const staysRetry = useRetriedPart(staysRead, readId, async () => {
     const travel = await getBookingTravel(bookingId)
     return travel.stays === "unavailable" ? undefined : travel.stays
   })
