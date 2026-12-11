@@ -15,18 +15,18 @@ A Settings area with two pages: **Workspace** (shared, edited by the master) and
 
 ### 1.2 Product choices (Simone, 2026-12-11), verbatim
 
-1. First version contains: workspace time zone; date format and time format; default currency for new bookings; workspace name and logo; user profile (full name, email, password).
+1. First version contains: workspace time zone; date format and time format; default currency for new bookings; workspace name and logo; user profile (full name, email, password). (Scope of the default currency as revised in choice 5.)
 2. Only a master changes workspace settings. Admins and members see them read-only.
 3. One time zone per workspace, plus a personal display preference per user ("Use the workspace time zone" on/off + own zone).
 4. The personal time zone changes only how times are displayed to that user. What "today" means (paid today BOOK-PAY-04, hold expiry, completed-booking rule BOOK-STATE-07) always follows the workspace time zone.
-5. Default currency applies to new bookings only; existing bookings keep theirs.
+5. Default currency prefills the fee currency of any booking that has no fee yet, new or existing. A booking with a saved fee keeps its currency. (Revised by Simone 2026-12-11 after Codex review; originally 'new bookings only'.)
 6. Changing email requires confirmation from the new address; the old one works until confirmed.
 
 ### 1.3 Screens (mockup, described)
 
 **Settings › Workspace (master view)**
 - Card "Workspace": workspace name (text), logo (upload with preview).
-- Card "Date, time and currency": time zone (select), default currency for new bookings (select), date format (select), time format 24-hour / 12-hour, and a preview line showing an example date and time in the chosen settings.
+- Card "Date, time and currency": time zone (select), default currency (select; the mockup label reads "for new bookings", the scope is choice 5 as revised), date format (select), time format 24-hour / 12-hour, and a preview line showing an example date and time in the chosen settings.
 - Footer note on who can edit (only the master; admins and members see these settings read-only).
 - Buttons: Discard / Save workspace settings.
 - Admin and member view (choice 2): the same cards read-only, no Save.
@@ -171,7 +171,7 @@ Proposed behavior (decisions 3, 4, 5):
 - **Database backstop:** `CURRENT_DATE + 1` (UTC) stays; it already covers every zone up to UTC+14. Zones behind UTC are stricter in the app than in the database, as today.
 - **Personal zone (choice 3, 4):** affects only display of **instants** (decision 5 a): archive time of deleted documents, payment history times, and any future "last edited" stamps. It never converts booking, show, travel or stay times, which are already in the venue's local clock (F2); converting them would show a 22:00 show in Rome as 16:00 to a user in New York. It never changes "today", hold expiry, Overdue/Upcoming or any write.
 - **Date/time formats (decision 7):** one display module (e.g. `lib/display-format.ts`) taking `{ dateFormat, timeFormat }`; all surfaces in 3.3 move to it. Native date inputs and CSV export keep ISO `YYYY-MM-DD` (machine and browser formats). Proposed vocabularies: date `DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`, `D MMM YYYY`; time `24h`, `12h`. Defaults when unset: `DD/MM/YYYY`, `24h` (closest to the current travel sheet and booking times; Simone's call).
-- **Default currency (decision 8):** prefill the fee currency select when a booking has no fee yet (`event-booking-client.tsx:206`), and the artist default-commission editor's initial currency. Nothing is stored on the booking until the user saves a fee, so existing bookings are untouched by construction (choice 5) and the 004 CHECK is unchanged.
+- **Default currency (decision 8):** prefill the fee currency select when a booking has no fee yet (`event-booking-client.tsx:206`), and the artist default-commission editor's initial currency. Nothing is stored on the booking until the user saves a fee. Existing bookings without a fee show the current workspace default too (choice 5 as revised), and a later change of the default changes their prefill; a booking with a saved fee keeps its currency. The 004 CHECK is unchanged.
 
 ## 7. Email and password change
 
@@ -208,7 +208,7 @@ In all cases: new-password rules are the provider's (min length from hosted conf
 5. Personal time zone scope: **a** display of instants only (never booking/show/travel wall-clock times, never "today"), or **b** also convert show times?
 6. Personal preference storage: **a** nullable `profiles.display_time_zone`, or **b** separate `user_preferences` table?
 7. Format scope: **a** every displayed date/time in the app and the travel sheet (inputs and CSV stay ISO), or **b** app screens only, travel sheet unchanged?
-8. Default currency: **a** prefill only (fee editor and default-commission editor), nothing stored until a fee is saved, or **b** store the currency on the booking at creation (requires changing the 004 CHECK)?
+8. Default currency: **a** prefill only (fee editor and default-commission editor), nothing stored until a fee is saved; existing bookings without a fee are prefilled too, or **b** store the currency on the booking at creation, new bookings only (requires changing the 004 CHECK)?
 9. Logo: **a** private bucket with user-session Storage policies and signed URLs, **b** public bucket, or **c** defer the logo?
 10. Password change: **a** app verifies the current password by a separate sign-in, **b** provider reauthentication code, or **c** session only?
 11. Email change confirmation: **a** code entered in the app (`verifyOtp` `email_change`), or **b** link to a new `/auth/confirm` route? (Either way: you set "secure email change" off on staging for choice 6, or tell Simone to change choice 6.)

@@ -84,7 +84,7 @@ Booking creation and currency
 | E13 | Installed package | `@supabase/auth-js` 2.93.1 `dist/module/lib/types.d.ts:366-390`; `GoTrueClient.d.ts:224-227,289` | `UserAttributes { email?, phone?, password?, nonce? ("Call reauthenticate() to obtain the nonce first"), data? }`; `reauthenticate()` "Sends a reauthentication OTP to the user's email"; `updateUser(attributes, options?)`. No current-password field | Behavior of hosted secure-change settings not tested |
 | E14 | Source | `lib/supabase/privileged.ts:11-16,28,43-48` | Service-role credential used only for receipts/travel-document buckets behind flags | Logo option A does not use it |
 | E15 | Third-party report | Alberto, Telegram 2026-12-08 12:21, relayed by Simone | Settings area for user and workspace, e.g. time information, as first feature after the fixes | Message not in the repository |
-| E16 | Product record | Simone, 2026-12-11 (task prompt); Design canvas `https://claude.ai/artifact/NwieoQZZYERJJF2sGZRu82` (private) | Choices 1-6 and the two screens of REQUEST 1.2-1.3 | Canvas not attached; described from Simone's task text |
+| E16 | Product record | Simone, 2026-12-11 (task prompt); Design canvas `https://claude.ai/artifact/NwieoQZZYERJJF2sGZRu82` (private) | Choices 1-6 and the two screens of REQUEST 1.2-1.3; choice 5 revised by Simone 2026-12-11 14:14 after the Codex review of PR #91 (prefill for any booking without a fee, new or existing) | Canvas not attached; described from Simone's task text |
 
 ## Not verified
 
