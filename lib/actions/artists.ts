@@ -213,7 +213,9 @@ export async function createArtist(
     .from("artists")
     .insert({
       workspace_id: workspaceId,
-      name: input.name?.trim() || input.stage_name,
+      // R04 (Alberto): no legal name -> empty string (artists.name is NOT NULL), never the stage
+      // name, so a later rename cannot leave the old alias as the name. Shown as "Not provided".
+      name: input.name?.trim() || "",
       stage_name: input.stage_name,
       surname: input.surname || null,
       location: input.location || null,

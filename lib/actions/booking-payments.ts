@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { readCompleteCollection } from "@/lib/read-complete-collection";
 import { getCurrentWorkspaceId } from "./workspace";
 import { bookingIdSchema } from "@/lib/booking-validation";
+import { configuredCalendarDay } from "@/lib/calendar-day";
 import { RECEIPT_REQUIRED_MESSAGE } from "@/lib/payment-receipt-file";
 import {
   PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CORRECT_INSTEAD_MESSAGE, PAYMENT_CURRENCY_MESSAGE, PAYMENT_HISTORY_RESERVED_MESSAGE,
@@ -175,6 +176,54 @@ export async function updateBookingPayment(paymentId: string, patch: UpdatePayme
   if (!changed) return { success: false, error: PAYMENT_NOT_FOUND };
 
   revalidate(changed.booking_id);
+  return { success: true };
+}
+
+/**
+ * "Mark as paid today" (BOOK-PAY-04). The day is computed here, at the click, in the configured
+ * calendar (BACKBEAT_CALENDAR_TIME_ZONE, UTC when unset): a tab left open across midnight
+ * cannot send yesterday. The write applies only while the payment is still unpaid, so a
+ * repeated click or a retry after a lost response never rewrites a recorded paid date.
+ */
+export async function markBookingPaymentPaidToday(paymentId: string): Promise<Result> {
+  if (!bookingIdSchema.safeParse(paymentId).success) return { success: false, error: INVALID_PAYMENT_ID };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Not authenticated" };
+  const workspaceId = await getCurrentWorkspaceId();
+
+  const { data: changed, error } = await supabase
+    .from("booking_payments")
+    .update({ paid_on: configuredCalendarDay() })
+    .eq("id", paymentId)
+    .eq("workspace_id", workspaceId)
+    .is("paid_on", null)
+    .select("id, booking_id")
+    .maybeSingle();
+  if (error) {
+    console.error("Error marking booking payment as paid:", error);
+    return { success: false, error: error.code === "BB006" ? PAYMENT_HISTORY_RESERVED_MESSAGE
+      : error.code === "BB050" ? RECEIPT_REQUIRED_MESSAGE
+      : error.code === "BB004" ? PAYMENT_CURRENCY_MESSAGE : SAVE_FAILED };
+  }
+  if (changed) {
+    revalidate(changed.booking_id);
+    return { success: true };
+  }
+  // Zero rows: already paid (a repeat keeps the recorded date), or missing/out of scope.
+  const { data: current, error: readError } = await supabase
+    .from("booking_payments")
+    .select("id, booking_id, paid_on")
+    .eq("id", paymentId)
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+  if (readError) {
+    console.error("Error reading booking payment after mark-as-paid matched no row:", readError);
+    return { success: false, error: SAVE_FAILED };
+  }
+  if (!current) return { success: false, error: PAYMENT_NOT_FOUND };
+  if (!current.paid_on) return { success: false, error: SAVE_FAILED };
+  revalidate(current.booking_id);
   return { success: true };
 }
 

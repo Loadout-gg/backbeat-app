@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 const mocks = vi.hoisted(() => ({
   updateBooking: vi.fn(), updateBookingStatus: vi.fn(), deleteBooking: vi.fn(),
-  createBookingPayment: vi.fn(), updateBookingPayment: vi.fn(), voidBookingPayment: vi.fn(),
+  createBookingPayment: vi.fn(), updateBookingPayment: vi.fn(), markBookingPaymentPaidToday: vi.fn(), voidBookingPayment: vi.fn(),
   updateArtistDefaultCommission: vi.fn(), refresh: vi.fn(), push: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh, push: mocks.push, back: vi.fn() }) }))
@@ -19,7 +19,7 @@ vi.mock("@/lib/actions/bookings", () => ({
 }))
 vi.mock("@/lib/actions/booking-payments", () => ({
   createBookingPayment: mocks.createBookingPayment, updateBookingPayment: mocks.updateBookingPayment,
-  voidBookingPayment: mocks.voidBookingPayment,
+  markBookingPaymentPaidToday: mocks.markBookingPaymentPaidToday, voidBookingPayment: mocks.voidBookingPayment,
 }))
 vi.mock("@/lib/actions/artists", () => ({ updateArtistDefaultCommission: mocks.updateArtistDefaultCommission }))
 import { EventBookingClient } from "@/app/dashboard/bookings/[id]/event-booking-client"
@@ -58,7 +58,7 @@ const click = async (name: string | RegExp, scope = screen) => { await act(async
 
 beforeEach(() => {
   vi.clearAllMocks()
-  for (const action of [mocks.updateBooking, mocks.deleteBooking, mocks.createBookingPayment, mocks.updateBookingPayment, mocks.voidBookingPayment, mocks.updateArtistDefaultCommission]) {
+  for (const action of [mocks.updateBooking, mocks.deleteBooking, mocks.createBookingPayment, mocks.updateBookingPayment, mocks.markBookingPaymentPaidToday, mocks.voidBookingPayment, mocks.updateArtistDefaultCommission]) {
     action.mockResolvedValue({ success: true })
   }
   window.sessionStorage.clear()
@@ -128,7 +128,9 @@ it("says so when no payment is recorded", async () => {
 it("marks a payment as paid today with the server date and refreshes", async () => {
   await open({}, [balance])
   await click("Mark Balance EUR 700.00 as paid today")
-  expect(mocks.updateBookingPayment).toHaveBeenCalledExactlyOnceWith("pay-2", { paid_on: TODAY })
+  // BOOK-PAY-04: no client date is sent; the server computes today at the click.
+  expect(mocks.markBookingPaymentPaidToday).toHaveBeenCalledExactlyOnceWith("pay-2")
+  expect(mocks.updateBookingPayment).not.toHaveBeenCalled()
   expect(mocks.refresh).toHaveBeenCalledOnce()
   expect(within(screen.getByRole("region", { name: "Payments" })).getByRole("status").textContent).toBe("Payment marked as paid.")
   expect(mocks.updateBooking).not.toHaveBeenCalled()
@@ -510,7 +512,7 @@ it("still edits and marks existing payments while a fee change is unsaved", asyn
   await open({}, [balance])
   fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "1200" } })
   await click("Mark Balance EUR 700.00 as paid today")
-  expect(mocks.updateBookingPayment).toHaveBeenCalledExactlyOnceWith("pay-2", { paid_on: TODAY })
+  expect(mocks.markBookingPaymentPaidToday).toHaveBeenCalledExactlyOnceWith("pay-2")
 })
 it("keeps the fee currency editable without payments", async () => {
   const panel = await open()

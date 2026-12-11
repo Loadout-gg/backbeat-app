@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from "react";
 import { BOOKING_FEE_CURRENCIES, parseBookingFee, formatBookingFeeInput, type BookingFeeCurrency, type BookingFeeError } from "@/lib/booking-fee";
-import { createBookingSchema } from "@/lib/booking-validation";
-import { incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
+import { createBookingSchema, updateBookingSchema } from "@/lib/booking-validation";
+import { OPERATIONAL_DATE_RANGE, dateRangeIssue, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
 import {
   BOOKING_DETAIL_FIELDS, bookingDetailDraft, bookingDetailValue, sameBookingDetail,
   type BookingDetailDraft, type BookingDetailKey, type BookingShowDetails,
@@ -119,6 +119,9 @@ const TABS = [
 ] as const;
 
 const LONG_DURATION_MINUTES = 24 * 60;
+// TIME-01 known limit: the hh:mm text field states its format, and its error names the field.
+const LONG_DURATION_HINT = "Hours and minutes (hh:mm), like 25:00 for 25 hours.";
+const LONG_DURATION_ERROR = "Duration: enter hours and minutes (hh:mm), like 25:00.";
 const formatLongDuration = (mins: number) => `${Math.floor(mins / 60).toString().padStart(2, "0")}:${(mins % 60).toString().padStart(2, "0")}`;
 /** "25:00" or "100:30" to minutes; null for anything that is not hours:minutes. */
 const parseLongDuration = (text: string): number | null => {
@@ -126,14 +129,16 @@ const parseLongDuration = (text: string): number | null => {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 };
 
-// Review R07: open travel-leg and accommodation forms are separate drafts with their own save.
-// Names what is still unsaved and how to save it, or null when no such form is open.
-function openLogisticsDrafts(root: HTMLElement | null): string | null {
+// Review R07: open travel-leg, accommodation and payment forms are separate drafts with their own
+// save. Names what is still unsaved and how to save it, or null when no such form is open. The
+// payment draft is passed in: it lives in page state and survives the Financial tab unmounting.
+function openLogisticsDrafts(root: HTMLElement | null, paymentDraftOpen = false): string | null {
   if (!root) return null;
   const parts: string[] = [];
   if (root.querySelector('form[aria-label$="travel leg"]')) parts.push("an open travel leg form (Travel tab: Add travel leg or Save travel leg)");
   if (root.querySelector('form[aria-label$="accommodation"]')) parts.push("an open accommodation form (Accommodation tab: Add accommodation or Save accommodation)");
-  return parts.length === 0 ? null : `Not saved yet: ${parts.join(" and ")}.`;
+  if (paymentDraftOpen) parts.push("an open payment form (Financial tab: Save new payment or Save correction)");
+  return parts.length === 0 ? null : `Not saved yet: ${parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ")}.`;
 }
 
 export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel, referentePanel }: EventBookingClientProps) {
@@ -313,6 +318,9 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const deleteBlocked = isCompleted || hasPayments || hasLinkedEvent;
   // Owned here, not by the panel: the Financial tab content unmounts on a tab change.
   const paymentsState = useBookingPaymentsState(draftOwnerId, booking.workspace_id, booking.id, payments);
+  // F36: read when an Update booking save completes, so its status names an open payment form.
+  const paymentDraftOpen = useRef(false);
+  useEffect(() => { paymentDraftOpen.current = paymentsState.draft !== null; }, [paymentsState.draft]);
   // A status notice describes the last status change only: a payment action that starts or reports
   // its own result replaces it. Errors are separate state and are not touched.
   const paymentKey = `${paymentsState.busy ?? ""}|${paymentsState.notice}`;
@@ -485,18 +493,23 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       return;
     }
     if (durationText !== null && durationText.trim() !== "" && parseLongDuration(durationText) === null) {
-      setSaveError("Enter the duration as hours and minutes, like 25:00.");
-      return;
-    }
-    if (!createBookingSchema.shape.date.safeParse(bookingDate).success) {
-      setSaveError("Enter a valid booking date");
+      setSaveError(LONG_DURATION_ERROR);
+      setActiveTab("Performance");
       return;
     }
     const uncertain = uncertainFields.current;
+    // DATE-01: the accepted range applies to a date this save writes. The date is sent only when
+    // changed, so an unrelated edit (a note) never depends on it.
+    const bookingDateChanged = bookingDate !== (baseline.current ?? editBaseline(booking)).date || uncertain.has("date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || (bookingDateChanged && !createBookingSchema.shape.date.safeParse(bookingDate).success)) {
+      setSaveError(dateRangeIssue(bookingDate, "a booking date", OPERATIONAL_DATE_RANGE) ?? "Enter a valid booking date");
+      setActiveTab("Performance");
+      return;
+    }
     const holdExpiryChanged = booking.status === "hold" &&
       (holdExpiresOn !== (baseline.current ?? editBaseline(booking)).holdExpiresOn || uncertain.has("hold_expires_on"));
-    if (holdExpiryChanged && holdExpiresOn && !createBookingSchema.shape.date.safeParse(holdExpiresOn).success) {
-      setSaveError("Enter a valid hold expiry date");
+    if (holdExpiryChanged && holdExpiresOn && !updateBookingSchema.shape.hold_expires_on.safeParse(holdExpiresOn).success) {
+      setSaveError(dateRangeIssue(holdExpiresOn, "a hold expiry date", OPERATIONAL_DATE_RANGE) ?? "Enter a valid hold expiry date");
       return;
     }
     const fee = parseBookingFee(feeAmount, feeCurrency);
@@ -615,7 +628,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       setCommissionDirty(false);
       setCommissionPrefilled(false);
       setIsSaved(draftRevision.current === submittedRevision);
-      setLogisticsDraftOpen(openLogisticsDrafts(editorRoot.current));
+      setLogisticsDraftOpen(openLogisticsDrafts(editorRoot.current, paymentDraftOpen.current));
       refreshAfterWrite();
     } catch {
       // The write may have committed: keep these fields in every later save until one is confirmed.
@@ -664,8 +677,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     <>
     {referentePanel && <div className="mx-auto mb-4 w-full min-w-0 max-w-5xl">{referentePanel}</div>}
     <div ref={editorRoot} className="w-full min-w-0 max-w-5xl mx-auto" onChangeCapture={(event) => {
-      // Review TRAVEL-02: Travel and Accommodation drafts have their own save. Typing there neither
-      // hides nor invalidates the outcome of Update booking; only a booking field does.
+      // Review TRAVEL-02 / F36: Travel, Accommodation and payment drafts have their own save. Typing
+      // there neither hides nor invalidates the outcome of Update booking; only a booking field does.
       if (event.target instanceof Element && event.target.closest("[data-own-save]")) return;
       draftRevision.current += 1; setIsSaved(false);
     }}>
@@ -747,7 +760,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           {statusTargets.length > 0 && (
             <p id="booking-status-scope" className="text-sm text-muted-foreground">
               Status changes apply immediately to the saved booking on {savedDateLabel(booking.date)}.
-              Other booking edits on this page are saved only with Update booking; travel and accommodation forms have their own save.
+              Other booking edits on this page are saved only with Update booking; travel, accommodation and payment forms have their own save.
             </p>
           )}
           {draftDateChanged && (
@@ -926,6 +939,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                           type={durationText === null ? "time" : "text"}
                           inputMode={durationText === null ? undefined : "numeric"}
                           placeholder={durationText === null ? undefined : "hh:mm"}
+                          aria-describedby={durationText === null ? undefined : "booking-duration-hint"}
                           value={durationText ?? formatDuration(durationMinutes)}
                           onChange={(e) => {
                             if (durationText !== null) {
@@ -944,6 +958,9 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                           }}
                           className="min-w-0 h-9 text-sm placeholder:text-foreground"
                         />
+                        {durationText !== null && (
+                          <p id="booking-duration-hint" className="mt-1 text-xs text-muted-foreground">{LONG_DURATION_HINT}</p>
+                        )}
                       </div>
                       <div className="min-w-0">
                         <label htmlFor="booking-end-time" className="text-xs font-medium text-foreground mb-1.5 block">
@@ -1473,7 +1490,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
                 Free text, saved with Update booking. No tax is calculated from it.
               </p>
             </div>
-            <div className="mt-8 max-w-3xl border-t border-border pt-6">
+            <div data-own-save="" className="mt-8 max-w-3xl border-t border-border pt-6">
               <BookingPayments
                 bookingId={booking.id}
                 feeMinor={booking.fee_amount_minor}

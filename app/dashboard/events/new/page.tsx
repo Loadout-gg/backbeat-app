@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { createEvent, listPromoters, type PromoterOption } from "@/lib/actions/events"
 import { getArtists, type ArtistOption } from "@/lib/actions/artists"
+import { OPERATIONAL_DATE_RANGE, dateRangeIssue } from "@/lib/calendar-date"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { PromoterForm } from "@/components/dashboard/promoter-form"
 
@@ -53,13 +54,16 @@ export default function NewEventPage() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (isLoading || lookupState !== "ready") return
-    setIsLoading(true)
-    setError(null)
-
     const formData = new FormData(e.currentTarget)
     const title = formData.get("title") as string
     const date = formData.get("date") as string
     const location = formData.get("location") as string
+    // DATE-01: nothing is sent for a year outside the accepted range; the form keeps its values.
+    const dateIssue = dateRangeIssue(date, "an event date", OPERATIONAL_DATE_RANGE)
+    if (dateIssue) { setError(dateIssue); return }
+
+    setIsLoading(true)
+    setError(null)
 
     try {
       const result = await createEvent({

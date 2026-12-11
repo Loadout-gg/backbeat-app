@@ -279,7 +279,30 @@ it("TIME-01: a long duration can be edited, and text that is not hours:minutes i
   updateBooking.mockClear()
   fireEvent.change(duration, { target: { value: "abc" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  expect((await screen.findByRole("alert")).textContent).toBe("Enter the duration as hours and minutes, like 25:00.")
+  expect((await screen.findByRole("alert")).textContent).toBe("Duration: enter hours and minutes (hh:mm), like 25:00.")
+  expect(updateBooking).not.toHaveBeenCalled()
+})
+
+it("TIME-01 known limit: a 24h+ duration states its hh:mm format, names the field when refused, and survives an unrelated save and a reload", async () => {
+  updateBooking.mockResolvedValue({ success: true })
+  const view = render(<EventBookingClient booking={{ ...booking, duration_minutes: 1530 }} />)
+  const duration = screen.getByLabelText("Duration") as HTMLInputElement
+  expect(duration.value).toBe("25:30")
+  const hint = document.getElementById(duration.getAttribute("aria-describedby") ?? "")
+  expect(hint?.textContent).toBe("Hours and minutes (hh:mm), like 25:00 for 25 hours.")
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Unrelated" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { notes: "Unrelated" }))
+  expect(duration.value).toBe("25:30")
+  view.unmount()
+  render(<EventBookingClient booking={{ ...booking, duration_minutes: 1530, notes: "Unrelated" }} />)
+  const reloaded = screen.getByLabelText("Duration") as HTMLInputElement
+  expect(reloaded.value).toBe("25:30")
+  expect(document.getElementById(reloaded.getAttribute("aria-describedby") ?? "")?.textContent).toContain("hh:mm")
+  updateBooking.mockClear()
+  fireEvent.change(reloaded, { target: { value: "25h" } })
+  fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
+  expect((await screen.findByRole("alert")).textContent).toMatch(/^Duration: /)
   expect(updateBooking).not.toHaveBeenCalled()
 })
 

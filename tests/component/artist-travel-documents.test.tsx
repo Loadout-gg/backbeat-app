@@ -260,12 +260,12 @@ it("LIFE-07 / LIFE-08 deleted documents: recovery view with the window, expired 
   m.restore.mockResolvedValueOnce({ success: true })
   renderSection({ ...profile, archived })
   const row = screen.getByRole("article", { name: "Deleted travel document: Passport" })
-  expect(row.textContent).toContain("Deleted 2026-11-01. Can be restored until 2027-11-01.")
+  expect(row.textContent).toContain("Deleted 2026-11-01 10:00 UTC. Can be restored until 2027-11-01.")
   expect(within(row).getByText("Expired")).toBeTruthy()
   expect(row.textContent).not.toContain("YA0000001")
   expect(within(row).queryByRole("button", { name: /Download/ })).toBeNull()
   const closed = screen.getByRole("article", { name: "Deleted travel document: ID card" })
-  expect(closed.textContent).toContain("Relationship ended 2025-10-01. Can no longer be restored.")
+  expect(closed.textContent).toContain("Relationship ended 2025-10-01 10:00 UTC. Can no longer be restored.")
   expect(within(closed).queryByRole("button", { name: /Restore/ })).toBeNull()
   fireEvent.click(within(row).getByRole("button", { name: "Restore travel document: Passport" }))
   await waitFor(() => expect(m.restore).toHaveBeenCalledExactlyOnceWith("artist-a", "old-1"))
@@ -384,9 +384,9 @@ it("TRAVEL-DOC-01: restore copy states each document's own deadline and that Res
   expect(relationship.textContent).toContain("one deleted earlier keeps its earlier deadline")
   expect(relationship.textContent).toContain("Restore is available only after you resume the relationship, before that deadline")
   expect(screen.getByRole("article", { name: "Deleted travel document: ID card" }).textContent)
-    .toContain("Deleted 2026-03-01. Can be restored until 2027-03-01, after the relationship is resumed.")
+    .toContain("Deleted 2026-03-01 10:00 UTC. Can be restored until 2027-03-01, after the relationship is resumed.")
   expect(screen.getByRole("article", { name: "Deleted travel document: Passport" }).textContent)
-    .toContain("Relationship ended 2026-11-20. Can be restored until 2027-11-20, after the relationship is resumed.")
+    .toContain("Relationship ended 2026-11-20 09:00 UTC. Can be restored until 2027-11-20, after the relationship is resumed.")
   expect(screen.queryByRole("button", { name: /Restore travel document/ })).toBeNull()
   unmount()
   renderSection()
@@ -400,4 +400,20 @@ it("TRAVEL-DOC-04: the notice lists the recorded actions and says viewing and fi
   expect(notice.textContent).not.toContain("each of those actions is recorded")
   expect(notice.textContent).toContain("Adding, editing, deleting and restoring a document, uploading a scan and each download link request are recorded automatically.")
   expect(notice.textContent).toContain("Viewing is not recorded, and a recorded download link does not show whether the file was saved.")
+})
+
+it("R11: two deleted documents of the same holder and day are told apart by the archive time, and nothing else is exposed", () => {
+  const first = { ...archived[0], id: "same-1", archived_at: "2026-11-01T09:15:42.123+00:00" }
+  const second = { ...archived[0], id: "same-2", archived_at: "2026-11-01T16:40:05+00:00" }
+  renderSection({ ...profile, archived: [first, second] })
+  const rows = screen.getAllByRole("article", { name: "Deleted travel document: Passport" })
+  expect(rows.map(row => row.textContent)).toEqual([
+    expect.stringContaining("Deleted 2026-11-01 09:15 UTC."),
+    expect.stringContaining("Deleted 2026-11-01 16:40 UTC."),
+  ])
+  expect(rows[0].textContent).not.toBe(rows[1].textContent)
+  for (const row of rows) {
+    expect(row.textContent).not.toContain("YA0000001")
+    expect(row.textContent).not.toContain("2020-01-01")
+  }
 })

@@ -33,6 +33,14 @@ interface ArtistTravelDocumentsSectionProps {
 
 /** UTC calendar day of a timestamp, for the fixed-format dates of the recovery window. */
 const day = (timestamp: string) => timestamp.slice(0, 10)
+/**
+ * R11: archive day and time (UTC) from the `archived_at` already in the restore DTO, so two
+ * deleted documents of the same holder can be told apart. No other document field is shown.
+ */
+const archivedMoment = (timestamp: string) => {
+  const at = new Date(timestamp)
+  return Number.isNaN(at.getTime()) ? day(timestamp) : `${at.toISOString().slice(0, 10)} ${at.toISOString().slice(11, 16)} UTC`
+}
 
 function formatBytes(bytes: number | null): string | null {
   if (bytes === null) return null
@@ -275,7 +283,7 @@ function ArchivedDocumentRow({ artistId, document, today, ended }: {
       {expired && <Badge variant="destructive">Expired</Badge>}
       {document.hasScan && <span className="text-muted-foreground">With scan</span>}
       <span className="text-muted-foreground">
-        {document.cause === "relationship_ended" ? "Relationship ended" : "Deleted"} {day(document.archived_at)}.{" "}
+        {document.cause === "relationship_ended" ? "Relationship ended" : "Deleted"} {archivedMoment(document.archived_at)}.{" "}
         {document.restorable
           ? ended
             ? `Can be restored until ${day(document.restore_until)}, after the relationship is resumed.`

@@ -5,6 +5,7 @@ import { readCompleteCollection } from "@/lib/read-complete-collection"
 import { createClient } from "@/lib/supabase/server"
 import { getCurrentWorkspaceId } from "./workspace"
 import { revalidatePath } from "next/cache"
+import { OPERATIONAL_DATE_RANGE, dateRangeMessage, isDateInRange } from "@/lib/calendar-date"
 import { z } from "zod"
 import { BOOKING_EVENT_COPY, bookingEventErrorCopy } from "@/lib/booking-event"
 import { bookingFeeShape, type BookingFeeCurrency } from "@/lib/booking-fee"
@@ -118,7 +119,8 @@ const createEventSchema = z.object({
     .refine(
       value => !value.startsWith("0000-"),
       "Enter a valid event date",
-    ),
+    )
+    .refine(value => isDateInRange(value, OPERATIONAL_DATE_RANGE), dateRangeMessage("an event date", OPERATIONAL_DATE_RANGE)),
   location: z.string()
     .trim()
     .optional(),

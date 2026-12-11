@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { onAuthStateChange: mocks.subscribe } }) }));
 vi.mock("@/lib/actions/workspace", () => ({ signOut: mocks.signOut }));
 vi.mock("@/lib/actions/bookings", () => ({ updateBooking: mocks.updateBooking, updateBookingStatus: vi.fn(), deleteBooking: vi.fn() }));
-vi.mock("@/lib/actions/booking-payments", () => ({ createBookingPayment: mocks.create, updateBookingPayment: vi.fn(), voidBookingPayment: vi.fn() }));
+vi.mock("@/lib/actions/booking-payments", () => ({ createBookingPayment: mocks.create, updateBookingPayment: vi.fn(), markBookingPaymentPaidToday: vi.fn(), voidBookingPayment: vi.fn() }));
 import { EventBookingClient } from "@/app/dashboard/bookings/[id]/event-booking-client";
 import { Header } from "@/components/dashboard/header";
 
@@ -589,4 +589,41 @@ it("BF03: restore offers the currency of the latest read when it changed under a
   expect(screen.queryByRole("button", { name: /Restore saved currency/ })).toBeNull();
   await click("Update booking");
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, expect.objectContaining({ fee_amount_minor: 16000, fee_currency: "USD" }));
+});
+
+it("F36: typing in a payment draft keeps Booking saved.; a later booking field change clears it", async () => {
+  render(editor()); await financial();
+  fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Reverse charge" } });
+  await click("Update booking");
+  expect(await screen.findByText("Booking saved.")).toBeTruthy();
+  await enterDraft("Deposit draft");
+  fireEvent.change(screen.getByLabelText("Payment type"), { target: { value: "balance" } });
+  expect(screen.getByText("Booking saved.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Changed after save" } });
+  expect(screen.queryByText("Booking saved.")).toBeNull();
+});
+
+it("F36: a payment draft typed while Update booking is pending keeps the outcome and names the open payment form", async () => {
+  let resolve!: (value: { success: boolean }) => void;
+  mocks.updateBooking.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  render(editor()); await financial();
+  fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Reverse charge" } });
+  await click("Update booking");
+  await enterDraft("Deposit draft");
+  await act(async () => { resolve({ success: true }); });
+  expect(await screen.findByText("Booking details saved. Not saved yet: an open payment form (Financial tab: Save new payment or Save correction).")).toBeTruthy();
+});
+
+it("F36: a booking field changed while Update booking is pending still blocks Booking saved.", async () => {
+  let resolve!: (value: { success: boolean }) => void;
+  mocks.updateBooking.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  render(editor()); await financial();
+  fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Reverse charge" } });
+  await click("Update booking");
+  await enterDraft("Deposit draft");
+  fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Typed during save" } });
+  await act(async () => { resolve({ success: true }); });
+  expect(mocks.updateBooking).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Booking saved.")).toBeNull();
+  expect(screen.queryByText(/Booking details saved/)).toBeNull();
 });

@@ -7,8 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RetryButton } from "@/components/retry-button";
-import { incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
-import { createBookingPayment, updateBookingPayment, voidBookingPayment } from "@/lib/actions/booking-payments";
+import { OPERATIONAL_DATE_RANGE, dateRangeIssue, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
+import { createBookingPayment, markBookingPaymentPaidToday, voidBookingPayment } from "@/lib/actions/booking-payments";
 import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
 import { ReceiptDownloadButton, ReceiptUploadButton, ReceiptVoidControl } from "@/components/dashboard/payment-receipt-controls";
 import {
@@ -285,6 +285,9 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
     if (incomplete) { setFormError(incompleteDateTimeMessage(incomplete)); return; }
     if (draft.dueOn && !DATE.test(draft.dueOn)) { setFormError("Enter a valid due date"); return; }
     if (draft.paidOn && !DATE.test(draft.paidOn)) { setFormError("Enter a valid paid date"); return; }
+    const dateIssue = dateRangeIssue(draft.dueOn, "a due date", OPERATIONAL_DATE_RANGE)
+      ?? dateRangeIssue(draft.paidOn, "a paid date", OPERATIONAL_DATE_RANGE);
+    if (dateIssue) { setFormError(dateIssue); return; }
     if (draft.note.trim().length > MAX_PAYMENT_NOTE_LENGTH) {
       setFormError(`Payment note must be at most ${MAX_PAYMENT_NOTE_LENGTH} characters`);
       return;
@@ -443,7 +446,7 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                       )}
                       {today && !payment.paid_on && draft?.replaces !== payment.id && receipts !== null && (!receipts.enabled || hasReceipt) && (
                         <Button type="button" size="sm" variant="outline" aria-disabled={locked} aria-label={`Mark ${name} as paid today`}
-                          onClick={() => run(payment.id, () => updateBookingPayment(payment.id, { paid_on: today }), "Payment marked as paid.", setRowError)}>
+                          onClick={() => run(payment.id, () => markBookingPaymentPaidToday(payment.id), "Payment marked as paid.", setRowError)}>
                           Mark as paid today
                         </Button>
                       )}

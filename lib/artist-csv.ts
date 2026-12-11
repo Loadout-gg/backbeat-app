@@ -41,12 +41,14 @@ const TEXT_FIELDS = [
 ] as const
 
 const text = (value: string | null | undefined) => value ?? ""
+/** R04: display text for a blank legal name. Export only; never written back as the name. */
+export const ARTIST_NAME_NOT_PROVIDED = "Not provided"
 
 /** Explicit, ordered column list. Header names are a stable contract: append, never rename or reorder. */
 export const ARTIST_CSV_COLUMNS: readonly { header: string; value: (row: ArtistExportRow) => string }[] = [
   { header: "Artist ID", value: (row) => row.id },
   { header: "Stage name", value: (row) => text(row.stage_name) },
-  { header: "Name", value: (row) => text(row.name) },
+  { header: "Name", value: (row) => row.name?.trim() ? row.name : ARTIST_NAME_NOT_PROVIDED },
   { header: "Surname", value: (row) => text(row.surname) },
   { header: "Email", value: (row) => text(row.email) },
   { header: "Phone", value: (row) => text(row.phone) },

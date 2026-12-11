@@ -27,6 +27,7 @@ import { NewBookingModal } from "@/components/dashboard/new-booking-modal"
 import { RetryButton } from "@/components/retry-button"
 import { ArtistDefaultCommission } from "./artist-default-commission"
 import { formatArtistBaseRate } from "@/lib/artist-base-rate"
+import { ARTIST_NAME_NOT_PROVIDED } from "@/lib/artist-csv"
 import { bookingTimeSortKey, formatBookingTime, formatBookingTimeRange } from "@/lib/booking-display"
 import { eventDateParts } from "@/lib/event-date-display"
 
@@ -203,7 +204,8 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
           </div>
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold">{displayName}</h1>
-            {realName && <p className="text-muted-foreground">{realName}</p>}
+            {realName ? <p className="text-muted-foreground">{realName}</p>
+              : !artist.name?.trim() && <p className="text-muted-foreground">Name: {ARTIST_NAME_NOT_PROVIDED}</p>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
