@@ -6,7 +6,7 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 
 | ID | Priority | Finding | Status |
 |---|---|---|---|
-| BF01 | P1 | A note-only correction can remove a paid deposit from the total |  |
+| BF01 | P1 | A note-only correction can remove a paid deposit from the total | ARCH request: PR #88, awaiting Alberto (ARCH-20261211-payment-correction r01; docs only, no code change) |
 | BF02 | P1 | An amount-only change can redenominate a fixed commission |  |
 | EVENT-01 | P1 | A title edit can reverse rescheduling or cancellation |  |
 | UI-CONTRAST | P1 | The dark-theme email error is hard to read | In review: PR #85 (sign-up field and form errors use `text-destructive-foreground`: 5.18:1 dark, 4.76:1 light on page and card; field association and focus on Email unchanged; `--destructive` token not changed) |

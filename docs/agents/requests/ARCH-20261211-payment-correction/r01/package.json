@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261211-payment-correction",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (fix handoff of 7 December 2026)",
+  "task_reference": "Fix handoff sent by Alberto on Telegram 2026-12-07 22:10 against release a9d550c5, finding BF01 (P1); Alberto's constraints on Telegram 2026-12-08 12:20 and 2026-12-09 12:31; docs/BACKLOG.md F38",
+  "source": {
+    "head": "a4ad1047069685c51e9f28ee714e46897c88ffd7",
+    "branch": "staging",
+    "worktree_state": "docs/arch-payment-correction-r01 created from origin/staging a4ad104; only this package and status notes in docs/ added."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 20086,
+      "sha256": "e2b944cfcd789cc983cbd5b987f3f49875d43c742995c639700ee5d956424348"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 9889,
+      "sha256": "025a357021f611cf24ba69f80eb6eb22db065b35b3fb4cc14aa7ab1484399b0e"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. No application code, test, migration or SQL file is changed by this package; no hosted database was read or written. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
