@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from "react";
 import { BOOKING_FEE_CURRENCIES, parseBookingFee, formatBookingFeeInput, type BookingFeeCurrency, type BookingFeeError } from "@/lib/booking-fee";
-import { createBookingSchema } from "@/lib/booking-validation";
-import { incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
+import { createBookingSchema, updateBookingSchema } from "@/lib/booking-validation";
+import { OPERATIONAL_DATE_RANGE, dateRangeIssue, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
 import {
   BOOKING_DETAIL_FIELDS, bookingDetailDraft, bookingDetailValue, sameBookingDetail,
   type BookingDetailDraft, type BookingDetailKey, type BookingShowDetails,
@@ -488,15 +488,19 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
       setSaveError("Enter the duration as hours and minutes, like 25:00.");
       return;
     }
-    if (!createBookingSchema.shape.date.safeParse(bookingDate).success) {
-      setSaveError("Enter a valid booking date");
+    const uncertain = uncertainFields.current;
+    // DATE-01: the accepted range applies to a date this save writes. The date is sent only when
+    // changed, so an unrelated edit (a note) never depends on it.
+    const bookingDateChanged = bookingDate !== (baseline.current ?? editBaseline(booking)).date || uncertain.has("date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || (bookingDateChanged && !createBookingSchema.shape.date.safeParse(bookingDate).success)) {
+      setSaveError(dateRangeIssue(bookingDate, "a booking date", OPERATIONAL_DATE_RANGE) ?? "Enter a valid booking date");
+      setActiveTab("Performance");
       return;
     }
-    const uncertain = uncertainFields.current;
     const holdExpiryChanged = booking.status === "hold" &&
       (holdExpiresOn !== (baseline.current ?? editBaseline(booking)).holdExpiresOn || uncertain.has("hold_expires_on"));
-    if (holdExpiryChanged && holdExpiresOn && !createBookingSchema.shape.date.safeParse(holdExpiresOn).success) {
-      setSaveError("Enter a valid hold expiry date");
+    if (holdExpiryChanged && holdExpiresOn && !updateBookingSchema.shape.hold_expires_on.safeParse(holdExpiresOn).success) {
+      setSaveError(dateRangeIssue(holdExpiresOn, "a hold expiry date", OPERATIONAL_DATE_RANGE) ?? "Enter a valid hold expiry date");
       return;
     }
     const fee = parseBookingFee(feeAmount, feeCurrency);
