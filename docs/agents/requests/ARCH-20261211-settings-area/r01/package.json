@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261211-settings-area",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (settings area proposal, 2026-12-11)",
+  "task_reference": "Alberto on Telegram 2026-12-08 12:21 (settings area for user and workspace as first feature after the fixes); Simone's product choices 2026-12-11; mockup 'Backbeat — area impostazioni' (private Design canvas); docs/BACKLOG.md F43",
+  "source": {
+    "head": "d71ea1d040d6c6872363dc76d1a4672c9e10ac7f",
+    "branch": "staging",
+    "worktree_state": "docs/arch-settings-area-r01 created from origin/staging d71ea1d; only this package and status notes in docs/ added."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 26112,
+      "sha256": "c1c43b0579810b3640599cf4bf40df376d21bae58443dc90e770725cc63f91d9"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 11668,
+      "sha256": "0b6a68147bb5f083b8a1238b5436c0499d54d2c698f1864a2baa37b033e4a3d4"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only; scope not open. No application code, test, migration or SQL file is changed by this package; no hosted database, Storage, Auth or Vercel setting was read or written. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
