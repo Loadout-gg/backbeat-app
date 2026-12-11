@@ -395,7 +395,14 @@ export async function getBooking(
 
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
+  // Alberto, 2026-12-11 (4a): Auth being unavailable is a failed read, not a missing booking.
+  // Only a missing session (no user, or AuthSessionMissingError) keeps the null answer.
+  if (authError && authError.name !== "AuthSessionMissingError") {
+    console.error("Error fetching booking", { code: authError.code ?? "auth" });
+    throw new Error(BOOKING_LOAD_FAILED);
+  }
   if (!user) return null;
 
   const workspaceId = await getCurrentWorkspaceId();

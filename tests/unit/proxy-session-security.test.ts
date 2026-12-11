@@ -329,12 +329,22 @@ const target = (response: Response) => {
 
 it("WORKSPACE-01 routes a failed status read to the Retry state, never to bare setup", async () => {
   onboarding.single.mockResolvedValue(unavailable)
-  expect(target(await updateSession(request("/dashboard")))).toBe("/onboarding?status=unavailable")
+  expect(target(await updateSession(request("/")))).toBe("/onboarding?status=unavailable")
   expect(target(await updateSession(request("/onboarding")))).toBe("/onboarding?status=unavailable")
   // Already marked: no redirect loop.
   expect(target(await updateSession(request("/onboarding?status=unavailable")))).toBeNull()
   // A server action is left to the action itself.
   expect(target(await updateSession(new NextRequest("https://app.backbeat.test/onboarding", { method: "POST" })))).toBeNull()
+})
+
+it("WORKSPACE-01 leaves a workspace page on its own URL when the status read fails (Alberto, 2026-12-11)", async () => {
+  onboarding.single.mockResolvedValue(unavailable)
+  // The page's own read (getCurrentWorkspaceId) reports the failure; Retry stays on this record.
+  for (const path of ["/dashboard", "/dashboard/bookings/11111111-1111-4111-8111-111111111111", "/dashboard/artists/11111111-1111-4111-8111-111111111111"]) {
+    expect(target(await updateSession(request(path)))).toBeNull()
+  }
+  await expect(getCurrentWorkspaceId()).rejects.toThrow("Unable to load your workspace. Please try again.")
+  expect(membership.single).not.toHaveBeenCalled()
 })
 
 it("WORKSPACE-01 returns to the existing workspace once the status read recovers", async () => {

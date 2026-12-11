@@ -40,3 +40,17 @@ it("WORKSPACE-01 true first-time setup is unchanged without the marker", async (
   expect(await screen.findByText("Create your workspace")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
 })
+
+// Alberto, 2026-12-11: the page's own status read is a second read. When it fails too, only Retry.
+it("WORKSPACE-01 a second failed status read (the page's own) shows only Retry, never 'Create your workspace'", async () => {
+  at("")
+  getCurrentUser.mockResolvedValue({ user: { id: "existing" }, profile: { first_name: "Ada", last_name: "Lovelace", full_name: "Ada Lovelace" }, onboardingStatus: null, onboardingStatusUnavailable: true, workspace: null })
+  render(<OnboardingPage />)
+  expect((await screen.findByRole("alert")).textContent).toBe("We could not check your workspace. Please try again.")
+  expect(screen.queryByText("Create your workspace")).toBeNull()
+  expect(screen.queryByLabelText("Workspace name")).toBeNull()
+  expect(screen.queryByLabelText("Full name")).toBeNull()
+  expect(createWorkspace).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(assign).toHaveBeenCalledWith("https://app.backbeat.test/onboarding")
+})

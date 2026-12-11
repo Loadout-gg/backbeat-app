@@ -85,7 +85,10 @@ export async function updateSession(request: NextRequest) {
     const marked = pathname.startsWith("/onboarding") &&
       request.nextUrl.searchParams.get(ONBOARDING_STATUS_PARAM) === ONBOARDING_STATUS_UNAVAILABLE
     // A server action POST is left to the action; routing changes only page requests.
-    if (marked || request.method !== "GET") return supabaseResponse
+    // Workspace pages are left to their own reads (Alberto, 2026-12-11): getCurrentWorkspaceId
+    // rejects a failed read, so the page shows its unavailable state and Retry on the same URL.
+    const workspacePage = pathname !== "/" && !pathname.startsWith("/onboarding")
+    if (marked || request.method !== "GET" || workspacePage) return supabaseResponse
     const url = request.nextUrl.clone()
     url.pathname = "/onboarding"
     url.search = `?${ONBOARDING_STATUS_PARAM}=${ONBOARDING_STATUS_UNAVAILABLE}`

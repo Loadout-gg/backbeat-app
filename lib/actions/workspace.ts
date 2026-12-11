@@ -76,17 +76,22 @@ export async function getCurrentUser() {
   const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).single()
 
   // Get onboarding status
-  const { data: onboardingStatus } = await supabase
+  const { data: onboardingStatus, error: onboardingError } = await supabase
     .from("onboarding_status")
     .select("*, workspaces(*)")
     .eq("user_id", user.id)
     .single()
 
+  // Review WORKSPACE-01 (Alberto, 2026-12-11): a failed read is not "no workspace". Only PGRST116
+  // (no row) is first-time setup; any other error is reported so onboarding offers only Retry.
+  const onboardingStatusUnavailable = Boolean(onboardingError) && onboardingError?.code !== "PGRST116"
+
   return {
     user,
     profile,
-    onboardingStatus,
-    workspace: onboardingStatus?.workspaces ?? null,
+    onboardingStatus: onboardingStatusUnavailable ? null : onboardingStatus,
+    onboardingStatusUnavailable,
+    workspace: onboardingStatusUnavailable ? null : onboardingStatus?.workspaces ?? null,
   }
 }
 
@@ -105,6 +110,13 @@ export async function signOut(): Promise<{ success: true } | { success: false; e
   return { success: true }
 }
 
+/**
+ * The selected workspace of the signed-in user, after an active-membership check.
+ * Review WORKSPACE-01 (Alberto, 2026-12-11): a failed status read is not "no workspace". It
+ * rejects with fixed copy, so a page shows its own unavailable state with Retry on the same URL
+ * and a server action leaves the form in place. Only a status that is truly absent (no row,
+ * PGRST116, or no selection) goes to onboarding. Membership verification is unchanged.
+ */
 export async function getCurrentWorkspaceId(): Promise<string> {
   const supabase = await createClient()
 
@@ -121,6 +133,11 @@ export async function getCurrentWorkspaceId(): Promise<string> {
     .eq("user_id", user.id)
     .single()
 
+  if (error && error.code !== "PGRST116") {
+    // SQLSTATE only: the provider message is never logged or returned.
+    console.error("Error loading onboarding status", { code: error.code ?? "unknown" })
+    throw new Error("Unable to load your workspace. Please try again.")
+  }
   if (error || !onboardingStatus?.workspace_id) {
     redirect("/onboarding")
   }

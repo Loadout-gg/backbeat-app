@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
-import { RetryButton } from "@/components/retry-button"
 
 /**
  * Duplicate-submit guard shared by the travel, accommodation and travel-document forms:
@@ -198,22 +197,55 @@ export function UnavailableNotice({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-lg border border-border p-4 text-sm text-muted-foreground">{children}</p>
 }
 
+/** Retry of one travel part: re-reads that part only (see useRetriedPart). */
+export type PartRetry = { retry: () => void; pending: boolean; failed: boolean }
+
 /**
- * Review R09: one travel part whose read failed, with its own retry. Retry re-reads the page on
- * the server; the other parts and any open draft on this page are kept.
+ * Review R09: one travel part whose read failed, with its own retry. Retry re-reads only this
+ * part (useRetriedPart), never the whole page, so the booking editor and every open draft stay
+ * mounted even when the booking read itself is failing (Alberto, 2026-12-11).
  */
-export function UnavailablePart({ children, retryLabel }: { children: ReactNode; retryLabel: string }) {
+export function UnavailablePart({ children, retryLabel, retry }: { children: ReactNode; retryLabel: string; retry: PartRetry }) {
   return (
     <div className="space-y-2">
       <UnavailableNotice>{children}</UnavailableNotice>
-      <RetryButton label={retryLabel} />
+      {retry.failed && !retry.pending && <p role="status" className="text-sm text-muted-foreground">Still unavailable. Please try again.</p>}
+      <Button type="button" variant="outline" disabled={retry.pending} aria-label={retryLabel} onClick={retry.retry}>
+        {retry.pending ? "Retrying…" : retryLabel}
+      </Button>
     </div>
   )
 }
 
 /**
- * Review R09 (Codex P2 on #86): a Retry re-reads every travel part, so a part that loaded before
- * can fail on that request. It then keeps its last loaded value, so its list and any open editor
+ * Alberto, 2026-12-11: Retry on a travel part calls that part's read directly instead of
+ * refreshing the page, so a failing booking read cannot replace the editor and lose an open draft.
+ * The value read on Retry is used until the page passes a new read (for example after a save).
+ * `load` answers undefined when the part is still unavailable.
+ */
+export function useRetriedPart<T>(read: T, load: () => Promise<T | undefined>): { value: T } & PartRetry {
+  const [retried, setRetried] = useState<{ base: T; value: T } | null>(null)
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const inFlight = useRef(false)
+  const value = retried && Object.is(retried.base, read) ? retried.value : read
+  const retry = () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setPending(true)
+    setFailed(false)
+    const base = read
+    load().then(
+      (next) => { if (next === undefined) setFailed(true); else setRetried({ base, value: next }) },
+      () => setFailed(true),
+    ).finally(() => { inFlight.current = false; setPending(false) })
+  }
+  return { value, retry, pending, failed }
+}
+
+/**
+ * Review R09 (Codex P2 on #86): a page refresh (after a save) re-reads every travel part, so a
+ * part that loaded before can fail on that request. It then keeps its last loaded value, so its list and any open editor
  * (with its unsaved draft) stay mounted; `stale` says the refresh failed. A part that never loaded
  * has no value and still shows its unavailable state.
  */

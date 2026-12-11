@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Review R09 (handoff batch 5): legs, accommodation and transport to the city load independently.
 // router.refresh is mocked to re-render the server page: page-wiring evidence, not a Next runtime refresh.
+// Alberto, 2026-12-11: a part's Retry re-reads only that part (getBookingTravel), never the page.
 import React from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -70,10 +71,11 @@ it.each(parts)("R09 a failed %s read shows only that part as unavailable, with i
   for (const [other] of parts) if (other !== part) expectLoaded(other)
   expect(screen.getAllByRole("button", { name: /^Retry / }).map(button => button.textContent)).toEqual([retry])
 
-  m.refresh.mockImplementationOnce(async () => view.rerender(await open()))
+  m.refresh.mockImplementation(async () => view.rerender(await open()))
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: retry })) })
   await waitFor(() => expectLoaded(part))
   expect(screen.queryByRole("button", { name: /^Retry / })).toBeNull()
+  for (const [other] of parts) expectLoaded(other)
 })
 
 it("R09 a request that cannot be scoped at all shows each part as unavailable, never as empty", async () => {
@@ -83,22 +85,22 @@ it("R09 a request that cannot be scoped at all shows each part as unavailable, n
   expect(screen.queryByText(/^No (travel legs|accommodation) yet\.$/)).toBeNull()
 })
 
-// Codex P2 on #86: a section's Retry re-reads every part. A part that loaded before and fails on
-// that request keeps its last data and any open editor; only a never-loaded part shows unavailable.
-async function retryWith(view: ReturnType<typeof render>, retry: string, next: unknown) {
+// Codex P2 on #86: a page refresh (router.refresh after a save) re-reads every part. A part that
+// loaded before and fails on that request keeps its last data and any open editor; only a
+// never-loaded part shows unavailable. A part's own Retry then re-reads only that part.
+async function refreshWith(view: ReturnType<typeof render>, next: unknown) {
   m.getBookingTravel.mockResolvedValueOnce(next)
-  m.refresh.mockImplementationOnce(async () => view.rerender(await open()))
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: retry })) })
+  await act(async () => { view.rerender(await open()) })
   await waitFor(() => expect(m.getBookingTravel).toHaveBeenCalledTimes(2))
 }
 
-it("R09 an open travel leg draft and the loaded legs survive an accommodation Retry whose legs read fails", async () => {
+it("R09 an open travel leg draft and the loaded legs survive a page refresh whose legs read fails", async () => {
   m.getBookingTravel.mockResolvedValueOnce({ ...loaded, stays: "unavailable" })
   const view = render(await open())
   fireEvent.click(section("Travel legs").getByRole("button", { name: /^Edit travel leg:/ }))
   fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "Unsaved Draft Air" } })
 
-  await retryWith(view, "Retry accommodation", { ...loaded, legs: "unavailable" })
+  await refreshWith(view, { ...loaded, legs: "unavailable" })
   await waitFor(() => expect(section("Accommodation").getByText("Hotel Moon")).toBeTruthy())
   expect((screen.getByLabelText("Carrier") as HTMLInputElement).value).toBe("Unsaved Draft Air")
   expect(section("Travel legs").getByRole("alert").textContent).toBe("Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept.")
@@ -107,13 +109,13 @@ it("R09 an open travel leg draft and the loaded legs survive an accommodation Re
   expect(screen.queryByText(/^No travel legs yet\.$/)).toBeNull()
 })
 
-it("R09 an open accommodation draft and the loaded stays survive a travel legs Retry whose stays read fails", async () => {
+it("R09 an open accommodation draft and the loaded stays survive a page refresh whose stays read fails", async () => {
   m.getBookingTravel.mockResolvedValueOnce({ ...loaded, legs: "unavailable" })
   const view = render(await open())
   fireEvent.click(section("Accommodation").getByRole("button", { name: "Edit accommodation: Hotel Moon" }))
   fireEvent.change(screen.getByLabelText("Accommodation name"), { target: { value: "Unsaved Draft Hotel" } })
 
-  await retryWith(view, "Retry travel legs", { ...loaded, stays: "unavailable" })
+  await refreshWith(view, { ...loaded, stays: "unavailable" })
   await waitFor(() => expect(section("Travel legs").getByText(/Sky Air/)).toBeTruthy())
   expect((screen.getByLabelText("Accommodation name") as HTMLInputElement).value).toBe("Unsaved Draft Hotel")
   expect(section("Accommodation").getByRole("alert").textContent).toBe("Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept.")
@@ -121,10 +123,10 @@ it("R09 an open accommodation draft and the loaded stays survive a travel legs R
   expect(screen.queryByText(/^No accommodation yet\.$/)).toBeNull()
 })
 
-it("R09 a loaded transport choice survives a Retry whose transport read fails", async () => {
+it("R09 a loaded transport choice survives a page refresh whose transport read fails", async () => {
   m.getBookingTravel.mockResolvedValueOnce({ ...loaded, legs: "unavailable" })
   const view = render(await open())
-  await retryWith(view, "Retry travel legs", { ...loaded, transportToCity: "unavailable" })
+  await refreshWith(view, { ...loaded, transportToCity: "unavailable" })
   await waitFor(() => expect(section("Travel legs").getByText(/Sky Air/)).toBeTruthy())
   expect((screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement).value).toBe("promoter")
   expect(screen.getByText("Transport to the city could not be refreshed. Showing the last loaded choice.")).toBeTruthy()
@@ -132,11 +134,53 @@ it("R09 a loaded transport choice survives a Retry whose transport read fails", 
 })
 
 it("R09 a section that never loaded still shows unavailable with Retry after a failed Retry", async () => {
-  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, legs: "unavailable" })
-  const view = render(await open())
-  await retryWith(view, "Retry travel legs", { ...loaded, legs: "unavailable" })
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, legs: "unavailable" }).mockResolvedValueOnce({ ...loaded, legs: "unavailable" })
+  render(await open())
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry travel legs" })) })
+  await waitFor(() => expect(section("Travel legs").getByRole("status").textContent).toBe("Still unavailable. Please try again."))
   expect(section("Travel legs").getByRole("alert").textContent).toBe("Travel legs could not be loaded. Reload the page to try again.")
   expect(section("Travel legs").getByRole("button", { name: "Retry travel legs" })).toBeTruthy()
   expect(screen.queryByText(/^No travel legs yet\.$/)).toBeNull()
   expect(section("Travel legs").queryByRole("button", { name: /^Edit travel leg:/ })).toBeNull()
+})
+
+// Alberto, 2026-12-11, point 3: Retry on a travel section while the booking read itself fails.
+it("R09 a travel Retry while the booking read also fails keeps the open drafts, and they are still there after recovery", async () => {
+  const { getBooking } = await import("@/lib/actions/bookings")
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, stays: "unavailable" })
+  const view = render(await open())
+  m.refresh.mockImplementation(async () => view.rerender(await open()))
+  fireEvent.click(section("Travel legs").getByRole("button", { name: /^Edit travel leg:/ }))
+  fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "Unsaved Draft Air" } })
+
+  // The booking read fails from now on; the accommodation read is still failing too.
+  vi.mocked(getBooking).mockRejectedValue(new Error("Unable to load the booking."))
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, stays: "unavailable" })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry accommodation" })) })
+  await waitFor(() => expect(section("Accommodation").getByRole("status").textContent).toBe("Still unavailable. Please try again."))
+  expect(screen.queryByRole("heading", { name: "Booking unavailable" })).toBeNull()
+  expect((screen.getByLabelText("Carrier") as HTMLInputElement).value).toBe("Unsaved Draft Air")
+
+  // Recovery: the accommodation read works again. The draft is still there.
+  m.getBookingTravel.mockResolvedValueOnce(loaded)
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry accommodation" })) })
+  await waitFor(() => expect(section("Accommodation").getByText("Hotel Moon")).toBeTruthy())
+  expect((screen.getByLabelText("Carrier") as HTMLInputElement).value).toBe("Unsaved Draft Air")
+  expect(vi.mocked(getBooking)).toHaveBeenCalledTimes(1)
+  expect(m.refresh).not.toHaveBeenCalled()
+  vi.mocked(getBooking).mockReset()
+})
+
+// Alberto, 2026-12-11, point 4b: an empty list read before is not "none" after a failed re-read.
+it.each([
+  ["stays", "Accommodation", /^No accommodation yet\.$/, "Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept."],
+  ["legs", "Travel legs", /^No travel legs yet\.$/, "Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept."],
+] as const)("R09 an empty %s list is not shown as 'none yet' after a failed re-read", async (part, heading, empty, stale) => {
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, [part]: [] })
+  const view = render(await open())
+  expect(section(heading).getByText(empty)).toBeTruthy()
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, [part]: "unavailable" })
+  await act(async () => { view.rerender(await open()) })
+  expect(section(heading).getByRole("alert").textContent).toBe(stale)
+  expect(section(heading).queryByText(empty)).toBeNull()
 })

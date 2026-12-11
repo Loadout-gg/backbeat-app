@@ -107,6 +107,24 @@ it("BOOK-READ-08 a transient fault recovers on the same ID", async () => {
   expect(await getBooking(OWN)).toMatchObject({ id: OWN })
 })
 
+// Alberto, 2026-12-11 (4a): Auth temporarily unavailable is a failed read, not a missing booking.
+it("BOOK-READ-08 getBooking rejects an unavailable Auth service instead of reporting not found", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    db.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { name: "AuthRetryableFetchError", status: 0, message: "PRIVATE_PROVIDER_DETAIL" } } as never)
+    await expect(getBooking(OWN)).rejects.toThrow("Unable to load the booking.")
+    expect(state.log).toEqual([])
+    expect(JSON.stringify(log.mock.calls)).not.toContain("PRIVATE_PROVIDER_DETAIL")
+  } finally { log.mockRestore() }
+  // A missing session keeps the null answer, as before.
+  db.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { name: "AuthSessionMissingError", status: 400, message: "Auth session missing!" } } as never)
+  expect(await getBooking(OWN)).toBeNull()
+  db.auth.getUser.mockResolvedValueOnce({ data: { user: null } } as never)
+  expect(await getBooking(OWN)).toBeNull()
+  // Recovery on the same ID.
+  expect(await getBooking(OWN)).toMatchObject({ id: OWN })
+})
+
 it("R09 reads legs, stays and transport to the city together when all succeed", async () => {
   expect(await getBookingTravel(OWN)).toMatchObject({
     legs: [{ id: "leg-1" }], stays: [{ id: "stay-1" }], transportToCity: "promoter",

@@ -29,17 +29,22 @@ export default function OnboardingPage() {
   const [loadAttempt, setLoadAttempt] = useState(0)
   // Review WORKSPACE-01: the proxy marks a request whose onboarding status could not be read.
   // An existing workspace must not be offered "Create your workspace": only Retry is shown.
-  const statusUnavailable = useSyncExternalStore(
+  const statusMarked = useSyncExternalStore(
     subscribeToNothing,
     () => new URLSearchParams(window.location.search).get("status") === "unavailable",
     () => false,
   )
+  // Alberto, 2026-12-11: the page's own status read can fail too (a second failure after the
+  // proxy's). That is still not "no workspace": only Retry is shown, never "Create your workspace".
+  const [statusReadFailed, setStatusReadFailed] = useState(false)
+  const statusUnavailable = statusMarked || statusReadFailed
   useEffect(() => {
     if (statusUnavailable) return
     let active = true
     getCurrentUser().then((current) => {
       if (!active) return
       if (!current?.user) { push("/auth/login"); return }
+      if (current.onboardingStatusUnavailable) { setStatusReadFailed(true); return }
       if (current.onboardingStatus?.completed && current.workspace) { push("/dashboard"); return }
       const profile = current.profile
       if (!profile) throw new Error("Profile unavailable")

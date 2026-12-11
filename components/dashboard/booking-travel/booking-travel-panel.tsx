@@ -8,7 +8,7 @@ import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
-  createTravelLeg, deleteTravelLeg, updateBookingTransportToCity, updateTravelLeg, type TravelLeg,
+  createTravelLeg, deleteTravelLeg, getBookingTravel, updateBookingTransportToCity, updateTravelLeg, type TravelLeg,
 } from "@/lib/actions/booking-travel"
 import type { ArtistTravelProfile } from "@/lib/actions/artist-travel-documents"
 import {
@@ -19,7 +19,7 @@ import {
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
   DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, UnavailablePart, selectClass, shortTime,
-  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useReportEditorState, type EditorState,
+  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useRetriedPart, useReportEditorState, type EditorState,
 } from "./form-kit"
 
 const LEG_FIELDS = [
@@ -58,10 +58,19 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
+  // Retry re-reads only its own part, never the page (Alberto, 2026-12-11).
+  const legsRetry = useRetriedPart(legsRead, async () => {
+    const travel = await getBookingTravel(bookingId)
+    return travel.legs === "unavailable" ? undefined : travel.legs
+  })
+  const transportRetry = useRetriedPart(transportRead, async () => {
+    const travel = await getBookingTravel(bookingId)
+    return travel.transportToCity === "unavailable" ? undefined : travel.transportToCity
+  })
   // A failed refresh of a part that loaded before keeps its last data and open editor (R09).
-  const loadedLegs = useLastLoaded(legsRead, legsRead === null)
+  const loadedLegs = useLastLoaded(legsRetry.value, legsRetry.value === null)
   const legs = loadedLegs.value ?? null
-  const loadedTransport = useLastLoaded(transportRead, transportRead === undefined || transportRead === "unavailable")
+  const loadedTransport = useLastLoaded(transportRetry.value, transportRetry.value === undefined || transportRetry.value === "unavailable")
   const transportToCity = loadedTransport.value
 
   return (
@@ -69,11 +78,11 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
       {transportToCity === undefined || transportToCity === "unavailable" ? (
         <section aria-labelledby="transport-to-city-unavailable-heading" className="space-y-2">
           <h2 id="transport-to-city-unavailable-heading" className="text-base font-medium text-foreground">Transport to the city</h2>
-          <UnavailablePart retryLabel="Retry transport to the city">Transport to the city could not be loaded. Reload the page to try again.</UnavailablePart>
+          <UnavailablePart retryLabel="Retry transport to the city" retry={transportRetry}>Transport to the city could not be loaded. Reload the page to try again.</UnavailablePart>
         </section>
       ) : <TransportToCityControl bookingId={bookingId} saved={transportToCity} />}
       {loadedTransport.stale && (
-        <UnavailablePart retryLabel="Retry transport to the city">Transport to the city could not be refreshed. Showing the last loaded choice.</UnavailablePart>
+        <UnavailablePart retryLabel="Retry transport to the city" retry={transportRetry}>Transport to the city could not be refreshed. Showing the last loaded choice.</UnavailablePart>
       )}
       <section aria-labelledby="travel-legs-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -89,16 +98,17 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
           Dates and times are local to each place, as written on the ticket. No time zone conversion is applied.
         </p>
         {legs === null ? (
-          <UnavailablePart retryLabel="Retry travel legs">Travel legs could not be loaded. Reload the page to try again.</UnavailablePart>
+          <UnavailablePart retryLabel="Retry travel legs" retry={legsRetry}>Travel legs could not be loaded. Reload the page to try again.</UnavailablePart>
         ) : (
           <>
             {loadedLegs.stale && (
-              <UnavailablePart retryLabel="Retry travel legs">Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept.</UnavailablePart>
+              <UnavailablePart retryLabel="Retry travel legs" retry={legsRetry}>Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept.</UnavailablePart>
             )}
             {adding && (
               <LegForm bookingId={bookingId} onDone={() => setAdding(false)} />
             )}
-            {legs.length === 0 && !adding && (
+            {/* After a failed refresh the last list may be out of date: never claim there are none. */}
+            {legs.length === 0 && !adding && !loadedLegs.stale && (
               <p className="text-sm text-muted-foreground">No travel legs yet.</p>
             )}
             {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}

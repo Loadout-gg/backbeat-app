@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
-  createBookingStay, deleteBookingStay, updateBookingStay, type BookingStay,
+  createBookingStay, deleteBookingStay, getBookingTravel, updateBookingStay, type BookingStay,
 } from "@/lib/actions/booking-travel"
 import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailablePart, selectClass, shortTime, useLastLoaded,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailablePart, selectClass, shortTime, useLastLoaded, useRetriedPart,
   useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
@@ -67,8 +67,13 @@ export function BookingStaysPanel({ bookingId, stays: staysRead }: BookingStaysP
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
+  // Retry re-reads only the stays, never the page (Alberto, 2026-12-11).
+  const staysRetry = useRetriedPart(staysRead, async () => {
+    const travel = await getBookingTravel(bookingId)
+    return travel.stays === "unavailable" ? undefined : travel.stays
+  })
   // A failed refresh after a successful read keeps the last stays and any open editor (R09).
-  const loadedStays = useLastLoaded(staysRead, staysRead === null)
+  const loadedStays = useLastLoaded(staysRetry.value, staysRetry.value === null)
   const stays = loadedStays.value ?? null
 
   return (
@@ -83,14 +88,15 @@ export function BookingStaysPanel({ bookingId, stays: staysRead }: BookingStaysP
         )}
       </div>
       {stays === null ? (
-        <UnavailablePart retryLabel="Retry accommodation">Accommodation could not be loaded. Reload the page to try again.</UnavailablePart>
+        <UnavailablePart retryLabel="Retry accommodation" retry={staysRetry}>Accommodation could not be loaded. Reload the page to try again.</UnavailablePart>
       ) : (
         <>
           {loadedStays.stale && (
-            <UnavailablePart retryLabel="Retry accommodation">Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept.</UnavailablePart>
+            <UnavailablePart retryLabel="Retry accommodation" retry={staysRetry}>Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept.</UnavailablePart>
           )}
           {adding && <StayForm bookingId={bookingId} onDone={() => setAdding(false)} />}
-          {stays.length === 0 && !adding && (
+          {/* Review 4b (Alberto, 2026-12-11): after a failed re-read the last list may be out of date. */}
+          {stays.length === 0 && !adding && !loadedStays.stale && (
             <p className="text-sm text-muted-foreground">No accommodation yet.</p>
           )}
           {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}
