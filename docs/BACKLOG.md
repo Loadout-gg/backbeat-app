@@ -53,6 +53,7 @@ Status values: `Proposed` (not yet discussed) · `Needs decision` · `Ready` · 
 | F40 | Fix handoff UX-ORIENT: the public copy does not explain how to enter an existing agency. Question for usability testing, not a mandatory fix | Low | Low | Simone (product copy) | Proposed |
 | F41 | Fix handoff UI-BORDER: the resting field border blends into the dark card. Question for usability testing, not a mandatory fix | Low | Low | Simone (visual) | Proposed |
 | F42 | Fix handoff UX-VIEW: recovery links start below the fold on short viewports. Question for usability testing, not a mandatory fix | Low | Low | Simone (layout) | Proposed |
+| F43 | Fix handoff BF02 (stale booking save re-denominates a fixed commission) and BOOK-CRE-01 (retried creation duplicates a booking or standalone event), plus the R04 residual (profile hides "Name: Not provided" when only a surname is stored), on Alberto's decisions on Telegram 2026-12-08 and 2026-12-11. Application only: version compare-and-set on `bookings.updated_at`, client UUID as the created row id. No migration, SQL, RLS, grant or dependency change ([handoff status](fix-handoff-20261207.md)) | High | Medium | Simone (ordinary product/UX on staging) within Alberto's decisions | In review: PR #93 |
 
 ## Code review findings
 

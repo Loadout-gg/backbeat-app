@@ -136,5 +136,5 @@ it("BOOK-DATE-03: a partly typed duration is named on the field and blocks the s
   expect(duration.getAttribute("aria-invalid")).toBeNull()
   fireEvent.click(save)
   await screen.findByText(/Booking saved for/)
-  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2030-01-02", startTime: "21:00", durationMinutes: 0 }))
+  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2030-01-02", startTime: "21:00", durationMinutes: 0 }), expect.any(String))
 })

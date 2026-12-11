@@ -193,5 +193,5 @@ it.each(["artists", "promoters"] as const)("S15: waits for pending %s options be
   expect(createEvent).toHaveBeenCalledExactlyOnceWith({
     title: "Retained while loading", date: "2030-01-02", location: undefined,
     status: "in_progress", artist_id: undefined, promoter_id: undefined,
-  })
+  }, expect.any(String))
 })

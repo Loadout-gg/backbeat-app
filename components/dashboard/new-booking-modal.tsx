@@ -84,6 +84,10 @@ export function NewBookingModal({
   // DATE-01: a year outside 2000 to 2100 (year "26" arrives as 0026) blocks the save on this field.
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
+  // BOOK-CRE-01: one id per creation intent (this opening of the dialog), sent again on every
+  // retry, so a save whose answer was lost cannot create a second booking. A confirmed booking
+  // ends the intent; the next opening starts a new one, so identical bookings stay possible.
+  const creationKey = useRef<string | null>(null);
 
   const lifecycle = useRef({
     mounted: false,
@@ -135,7 +139,9 @@ export function NewBookingModal({
     setDateRangeError(null);
     setCompletion(null);
 
+    creationKey.current = null;
     if (!open) return;
+    creationKey.current = crypto.randomUUID();
 
     // A controlled open/identity transition initializes this modal's draft.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -265,6 +271,8 @@ export function NewBookingModal({
       lifecycle.current.saveRequest === request;
     const [hours, minutes] = submitted.duration.split(":").map(Number);
     const durationMinutes = (hours || 0) * 60 + (minutes || 0);
+    creationKey.current ??= crypto.randomUUID();
+    const operationId = creationKey.current;
 
     try {
       const result = await createBooking({
@@ -274,7 +282,7 @@ export function NewBookingModal({
         durationMinutes,
         notes: submitted.notes || undefined,
         ...(submitted.promoterId ? { promoterId: submitted.promoterId } : {}),
-      });
+      }, operationId);
 
       if (!isCurrent()) return;
 
@@ -285,6 +293,8 @@ export function NewBookingModal({
           );
           return;
         }
+        // This intent is done: whatever happens next is a new booking.
+        if (creationKey.current === operationId) creationKey.current = null;
         setCompletion({
           session,
           request,

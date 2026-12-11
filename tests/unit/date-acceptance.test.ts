@@ -16,8 +16,15 @@ import {
 import { createBookingSchema, updateBookingSchema } from "@/lib/booking-validation"
 import { bookingStaySchema, dateOfBirthSchema, firstIssue, travelDocumentSchema, travelLegSchema } from "@/lib/booking-travel-validation"
 import { createPaymentSchema, updatePaymentSchema } from "@/lib/booking-finance"
-import { createBooking, updateBooking } from "@/lib/actions/bookings"
-import { createEvent, updateEvent } from "@/lib/actions/events"
+import { createBooking as createBookingWithKey, updateBooking as updateBookingAt } from "@/lib/actions/bookings"
+import { createEvent as createEventWithKey, updateEvent } from "@/lib/actions/events"
+// BOOK-CRE-01: every call is one creation intent with its own key.
+const createBooking = (input: Parameters<typeof createBookingWithKey>[0]) => createBookingWithKey(input, crypto.randomUUID())
+// BF02: the version of the copy the draft was loaded from, sent back untouched.
+const SEEN_VERSION = "2026-12-01T10:00:00.123456+00:00"
+const updateBooking = (bookingId: string, patch: Parameters<typeof updateBookingAt>[1]) => updateBookingAt(bookingId, patch, SEEN_VERSION)
+// BOOK-CRE-01: every call is one creation intent with its own key.
+const createEvent = (input: Parameters<typeof createEventWithKey>[0]) => createEventWithKey(input, crypto.randomUUID())
 import { createBookingPayment, updateBookingPayment } from "@/lib/actions/booking-payments"
 import { createBookingStay, createTravelLeg, updateBookingStay, updateTravelLeg } from "@/lib/actions/booking-travel"
 import { createArtistTravelDocument, updateArtistTravelDocument } from "@/lib/actions/artist-travel-documents"

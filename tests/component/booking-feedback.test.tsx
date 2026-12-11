@@ -58,7 +58,7 @@ it("associates negative-fee feedback with the amount and sends focus directly to
   fireEvent.click(save)
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
   expect(document.activeElement).toBe(save)
-  expect(updateBooking).toHaveBeenCalledWith(booking.id, { fee_amount_minor: 90000, fee_currency: "EUR" })
+  expect(updateBooking).toHaveBeenCalledWith(booking.id, { fee_amount_minor: 90000, fee_currency: "EUR" }, expect.any(String))
 })
 
 it.each([
@@ -143,7 +143,7 @@ it("preserves same-ID drafts on refreshed props and never replays consumed valid
     date: "2030-01-22", start_time: "00:30", notes: "New note", venue_name: "New Hall",
     venue_address: "New address", contact_name_main: "Sam", contact_phone_main: "+44 2000000000", contact_email_main: "sam@backbeat.test",
     fee_amount_minor: 90000, fee_currency: "EUR",
-  })
+  }, expect.any(String))
 })
 
 it.each([
@@ -158,7 +158,7 @@ it.each([
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
   // "Booking saved." appears once the refresh transition has rendered (F23).
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Booking saved."))
-  expect(updateBooking).toHaveBeenCalledWith(booking.id, expect.objectContaining({ fee_amount_minor: minor, fee_currency: code || null }))
+  expect(updateBooking).toHaveBeenCalledWith(booking.id, expect.objectContaining({ fee_amount_minor: minor, fee_currency: code || null }), expect.any(String))
   expect(screen.getByText("€1,200")).toBeTruthy()
   const payload = updateBooking.mock.calls[0][1]
   for (const key of ["artist", "fee", "status"]) expect(payload).not.toHaveProperty(key)
@@ -228,5 +228,5 @@ it("keeps the save control focusable while pending and exposes a durable saved s
   rerender(<EventBookingClient booking={{ ...booking, date: "2030-01-22", artist: { ...booking.artist } }} />)
   expect(screen.getByRole("status").textContent).toBe("Booking saved.")
   expect(document.activeElement).toBe(save)
-  expect(updateBooking).toHaveBeenCalledWith(booking.id, { date: "2030-01-22" })
+  expect(updateBooking).toHaveBeenCalledWith(booking.id, { date: "2030-01-22" }, expect.any(String))
 })

@@ -12,7 +12,12 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({ fro
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentWorkspaceId: mocks.workspace }))
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }))
 import { createBookingPayment, deleteBookingPayment, getBookingPayments, updateBookingPayment, voidBookingPayment } from "@/lib/actions/booking-payments"
-import { createBooking, deleteBooking, updateBooking } from "@/lib/actions/bookings"
+import { createBooking as createBookingWithKey, deleteBooking, updateBooking as updateBookingAt } from "@/lib/actions/bookings"
+// BOOK-CRE-01: every call is one creation intent with its own key.
+const createBooking = (input: Parameters<typeof createBookingWithKey>[0]) => createBookingWithKey(input, crypto.randomUUID())
+// BF02: the version of the copy the draft was loaded from, sent back untouched.
+const SEEN_VERSION = "2026-12-01T10:00:00.123456+00:00"
+const updateBooking = (bookingId: string, patch: Parameters<typeof updateBookingAt>[1]) => updateBookingAt(bookingId, patch, SEEN_VERSION)
 import { updateArtistDefaultCommission } from "@/lib/actions/artists"
 
 const BOOKING = "11111111-1111-4111-8111-111111111111"
@@ -243,7 +248,7 @@ it("does not pre-read anything for a patch without the fee", async () => {
   queue("bookings", { data: { id: BOOKING }, error: null })
   expect(await updateBooking(BOOKING, { notes: "x", tax_note: " VAT note " })).toEqual({ success: true })
   expect(table("bookings").update).toHaveBeenCalledExactlyOnceWith({ notes: "x", tax_note: "VAT note", updated_at: expect.any(String) })
-  expect(table("bookings").select.mock.calls).toEqual([["id"]])
+  expect(table("bookings").select.mock.calls).toEqual([["id, updated_at"]])
 })
 it.each([
   [{ code: "BB005", message: "secret" }, LOCKED],
@@ -259,10 +264,11 @@ it("binds a fixed commission sent without the fee to the currency it was entered
   expect(await updateBooking(BOOKING, { commission_type: "fixed", commission_value: 5825, commission_mode: "on_top", expected_fee_currency: "EUR" })).toEqual({ success: true })
   const query = table("bookings")
   expect(query.update.mock.calls[0][0]).toEqual({ commission_type: "fixed", commission_value: 5825, commission_mode: "on_top", updated_at: expect.any(String) })
-  expect(query.eq.mock.calls).toEqual([["id", BOOKING], ["workspace_id", WORKSPACE], ["fee_currency", "EUR"]])
+  expect(query.eq.mock.calls).toEqual([["id", BOOKING], ["workspace_id", WORKSPACE], ["updated_at", SEEN_VERSION], ["fee_currency", "EUR"]])
 })
 it("refuses a fixed commission whose fee currency changed concurrently, without reinterpreting it", async () => {
-  queue("bookings", { data: null, error: null }, { data: { id: BOOKING }, error: null })
+  // Zero rows, the booking is visible and still at the version the draft saw: the currency moved.
+  queue("bookings", { data: null, error: null }, { data: { id: BOOKING }, error: null }, { data: { id: BOOKING }, error: null })
   expect(await updateBooking(BOOKING, { commission_type: "fixed", commission_value: 5825, commission_mode: "on_top", expected_fee_currency: "EUR" }))
     .toEqual({ success: false, error: CURRENCY_CHANGED })
   expect(mocks.revalidatePath).not.toHaveBeenCalled()
@@ -332,7 +338,7 @@ it.each([
   expect(table("artists").select).toHaveBeenCalledWith("id, default_commission_type, default_commission_value, default_commission_mode, default_commission_currency")
   expect(table("artists").eq.mock.calls).toEqual([["id", ARTIST], ["workspace_id", WORKSPACE]])
   expect(table("bookings").insert).toHaveBeenCalledExactlyOnceWith({
-    workspace_id: WORKSPACE, artist_id: ARTIST, date: "2026-12-12", start_time: "21:00", duration_minutes: 90,
+    id: expect.any(String), workspace_id: WORKSPACE, artist_id: ARTIST, date: "2026-12-12", start_time: "21:00", duration_minutes: 90,
     notes: null, status: "in_progress", ...commission,
   })
 })
