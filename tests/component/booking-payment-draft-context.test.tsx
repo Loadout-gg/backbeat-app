@@ -529,7 +529,7 @@ it("does not reconcile an EUR draft against a recorded row with the same key in 
   const id = JSON.parse(original!).operationId;
   cleanup(); render(editor({ ...booking, fee_currency: "USD" }, A, [{
     id, booking_id: booking.id, kind: "deposit", currency: "USD", amount_minor: 15000, note: PRIVATE,
-    due_on: null, paid_on: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+    due_on: null, paid_on: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00",
   }]));
   await financial();
   expect(rawDraft()).toBe(original);
@@ -545,7 +545,7 @@ it("BF03: a currency draft left behind when the first payment lands can be resto
   fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Reverse charge" } });
   const payment: BookingPayment = {
     id: "pay-1", booking_id: booking.id, kind: "deposit", amount_minor: 15000, currency: "EUR",
-    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00",
   };
   view.rerender(editor(booking, A, [payment]));
   expect(currency.disabled).toBe(true);
@@ -565,7 +565,7 @@ it("BF03: restore offers the currency of the latest read when it changed under a
   fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "160" } });
   const payment: BookingPayment = {
     id: "pay-1", booking_id: booking.id, kind: "deposit", amount_minor: 15000, currency: "USD",
-    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00",
   };
   view.rerender(editor({ ...booking, fee_currency: "USD" }, A, [payment]));
   expect(currency.disabled).toBe(true);

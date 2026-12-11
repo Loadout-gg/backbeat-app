@@ -22,6 +22,8 @@ const WORKSPACE = "selected-workspace"
 const payment = { kind: "deposit", amount_minor: 30000, currency: "EUR" } as const
 const row = { id: PAYMENT, booking_id: BOOKING, kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: null, paid_on: null, note: null }
 const ORIGINAL = "44444444-4444-4444-8444-444444444444"
+// The original's updated_at as the API returns it; sent back untouched (BF01, migration 015).
+const VERSION = "2026-12-11T12:39:41.123456+00:00"
 
 const queue = (table: string, ...results: Result[]) => mocks.queues.set(table, [...(mocks.queues.get(table) ?? []), ...results])
 const table = (name: string) => mocks.tables.get(name)!
@@ -55,7 +57,7 @@ it("reads the payments of one booking in the selected workspace with explicit fi
   queue("booking_payments", { data: [{ ...row, workspace_id: "leak", created_at: "x" }], error: null, count: 1 })
   expect(await getBookingPayments(BOOKING)).toEqual([{ ...row, workspace_id: "leak", created_at: "x" }])
   const query = table("booking_payments")
-  expect(query.select).toHaveBeenCalledWith("id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, voided_at, void_kind, void_reason, replaces_payment_id", { count: "exact" })
+  expect(query.select).toHaveBeenCalledWith("id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, voided_at, void_kind, void_reason, replaces_payment_id, updated_at", { count: "exact" })
   expect(query.eq.mock.calls).toEqual([["workspace_id", WORKSPACE], ["booking_id", BOOKING]])
   expect(query.order.mock.calls.map(call => call[0])).toEqual(["due_on", "created_at", "id"])
 })
@@ -406,25 +408,27 @@ it.each([
 it("records a correction as a new payment that names the original, in one insert", async () => {
   queue("bookings", { data: { id: BOOKING } })
   queue("booking_payments", { data: { id: PAYMENT }, error: null })
-  expect(await createBookingPayment(BOOKING, { ...payment, amount_minor: 35000 }, PAYMENT, ORIGINAL.toUpperCase())).toEqual({ success: true })
+  expect(await createBookingPayment(BOOKING, { ...payment, amount_minor: 35000 }, PAYMENT, ORIGINAL.toUpperCase(), VERSION)).toEqual({ success: true })
   expect(table("booking_payments").insert).toHaveBeenCalledExactlyOnceWith({
     kind: "deposit", amount_minor: 35000, currency: "EUR", due_on: null, paid_on: null, note: null,
-    replaces_payment_id: ORIGINAL, id: PAYMENT, workspace_id: WORKSPACE, booking_id: BOOKING,
+    replaces_payment_id: ORIGINAL, replaces_version: VERSION, id: PAYMENT, workspace_id: WORKSPACE, booking_id: BOOKING,
   })
   expect(table("booking_payments").update).not.toHaveBeenCalled()
 })
 it("adopts a replayed correction (BB007 once the original is corrected) only when the row under its key is identical", async () => {
   queue("bookings", { data: { id: BOOKING } })
-  queue("booking_payments", { error: { code: "BB007" } }, { data: { ...row, replaces_payment_id: ORIGINAL } })
-  expect(await createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL)).toEqual({ success: true })
-  expect(table("booking_payments").select).toHaveBeenLastCalledWith("kind, amount_minor, currency, due_on, paid_on, note, replaces_payment_id")
+  // Insert refused, the row under the key read back, then its version compared by the database.
+  queue("booking_payments", { error: { code: "BB007" } }, { data: { ...row, replaces_payment_id: ORIGINAL } }, { data: { id: PAYMENT } })
+  expect(await createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL, VERSION)).toEqual({ success: true })
+  expect(table("booking_payments").select.mock.calls.map(call => call[0])).toEqual(["id", "kind, amount_minor, currency, due_on, paid_on, note, replaces_payment_id", "id"])
+  expect(table("booking_payments").eq).toHaveBeenLastCalledWith("replaces_version", VERSION)
   queue("bookings", { data: { id: BOOKING } })
   queue("booking_payments", { error: { code: "BB007" } }, { data: null })
-  expect(await createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL)).toEqual({ success: false,
+  expect(await createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL, VERSION)).toEqual({ success: false,
     error: "This payment was already voided or corrected. Reload the booking to see its history." })
   queue("bookings", { data: { id: BOOKING } })
   queue("booking_payments", { error: { code: "BB007" } }, { data: { ...row, replaces_payment_id: PAYMENT } })
-  expect(await createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL)).toEqual({ success: false,
+  expect(await createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL, VERSION)).toEqual({ success: false,
     error: "Unable to confirm this payment. Check the booking before starting another payment." })
 })
 it("does not treat BB007 on a plain payment as a replay", async () => {

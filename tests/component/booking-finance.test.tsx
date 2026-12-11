@@ -36,7 +36,7 @@ const base: BookingWithArtist = {
   duration_minutes: 60, notes: null, status: "confirmed", created_at: "2026-01-02", updated_at: "",
   artist: { id: "artist-a", stage_name: "DJ Moon", name: "Luna", surname: null, location: null, fee: null, currency: "EUR", profile_image_url: null },
 }
-const H = { voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null } as const
+const H = { voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00" } as const
 const deposit: BookingPayment = { ...H, id: "pay-1", booking_id: "booking-a", kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: "2026-11-01", paid_on: "2026-11-02", note: "bank transfer" }
 const balance: BookingPayment = { ...H, id: "pay-2", booking_id: "booking-a", kind: "balance", amount_minor: 70000, currency: "EUR", due_on: "2026-11-20", paid_on: null, note: null }
 const later: BookingPayment = { ...H, id: "pay-3", booking_id: "booking-a", kind: "other", amount_minor: 500, currency: "EUR", due_on: "2026-12-30", paid_on: null, note: null }
@@ -271,7 +271,7 @@ it("keeps a correction draft across booking tabs and saves it as a new payment r
   await goToTab("Financial")
   expect((within(screen.getByRole("group", { name: "Correct payment" })).getByLabelText("Payment amount (EUR)") as HTMLInputElement).value).toBe("350")
   await click("Save correction")
-  expect(mocks.createBookingPayment).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({ amount_minor: 35000, currency: "EUR" }), expect.stringMatching(/^[0-9a-f-]{36}$/), "pay-2")
+  expect(mocks.createBookingPayment).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({ amount_minor: 35000, currency: "EUR" }), expect.stringMatching(/^[0-9a-f-]{36}$/), "pay-2", balance.updated_at)
   expect(mocks.updateBookingPayment).not.toHaveBeenCalled()
 })
 it("locks the payment editor while a save is pending, so its completion cannot close another editor", async () => {
@@ -330,7 +330,7 @@ it("corrects a paid payment as a new payment prefilled from the original, in the
   await click("Save correction")
   expect(mocks.createBookingPayment).toHaveBeenCalledExactlyOnceWith("booking-a", {
     kind: "deposit", amount_minor: 35000, due_on: "2026-11-01", paid_on: "2026-11-02", note: "bank transfer", currency: "EUR",
-  }, expect.stringMatching(/^[0-9a-f-]{36}$/), "pay-1")
+  }, expect.stringMatching(/^[0-9a-f-]{36}$/), "pay-1", deposit.updated_at)
   expect(mocks.updateBookingPayment).not.toHaveBeenCalled()
   expect(within(screen.getByRole("region", { name: "Payments" })).getByRole("status").textContent).toBe("Payment corrected.")
 })
