@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { OPERATIONAL_DATE_RANGE, dateRangeMessage, isDateInRange } from "./calendar-date"
 import {
   BOOKING_FEE_CURRENCIES, MAX_BOOKING_FEE_MINOR, formatBookingFeeInput, parseBookingFee,
   type BookingFeeCurrency,
@@ -336,7 +337,9 @@ export function formatArtistDefaultCommission(artistDefault: ArtistDefaultCommis
     artistDefault.mode === "on_top" ? "on top of the fee" : "included in the fee"}`
 }
 
-const optionalDate = (message: string) => z.string().date(message).nullable().optional()
+// DATE-01: `what` names the date in the out-of-range message ("a due date").
+const optionalDate = (message: string, what: string) => z.string().date(message)
+  .refine(value => isDateInRange(value, OPERATIONAL_DATE_RANGE), dateRangeMessage(what, OPERATIONAL_DATE_RANGE)).nullable().optional()
 const paymentNote = z.string().trim()
   .max(MAX_PAYMENT_NOTE_LENGTH, `Payment note must be at most ${MAX_PAYMENT_NOTE_LENGTH} characters`)
   .nullable().optional().transform((value) => value === "" ? null : value)
@@ -344,8 +347,8 @@ const paymentFields = {
   kind: z.enum(PAYMENT_KINDS, "Choose a payment type"),
   amount_minor: z.number("Enter a payment amount").finite().int()
     .min(1, "Enter a payment amount greater than zero").max(MAX_BOOKING_FEE_MINOR, "Payment amount is too large"),
-  due_on: optionalDate("Enter a valid due date"),
-  paid_on: optionalDate("Enter a valid paid date"),
+  due_on: optionalDate("Enter a valid due date", "a due date"),
+  paid_on: optionalDate("Enter a valid paid date", "a paid date"),
   note: paymentNote,
 }
 /** Create allowlist. The currency is checked against the booking fee currency by the action. */
@@ -357,7 +360,7 @@ export const createPaymentSchema = z.object({
  * Update allowlist (migration 010): only a first paid date. Every other change is a correction
  * (a new payment that replaces the original) or a void; null never clears a paid date.
  */
-export const updatePaymentSchema = z.object({ paid_on: optionalDate("Enter a valid paid date") }).strict()
+export const updatePaymentSchema = z.object({ paid_on: optionalDate("Enter a valid paid date", "a paid date") }).strict()
   .refine((value) => value.paid_on !== undefined, "Nothing to update")
 /** Void reason, e.g. "Event cancelled": required, trimmed, at most 500 characters. */
 export const voidPaymentReasonSchema = z.string().trim()

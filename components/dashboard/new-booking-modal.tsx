@@ -18,7 +18,7 @@ import { createBooking, type BookingCalendarItem, type CreatedBooking } from "@/
 import { formatArtistBaseRate } from "@/lib/artist-base-rate";
 import { findSameDayBookings, isPastBookingDate, sameDayWarning } from "@/lib/booking-display";
 import { BookingPromoterSelect } from "@/components/dashboard/booking-promoter-select";
-import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
+import { OPERATIONAL_DATE_RANGE, dateRangeIssue, dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
 
 type ModalStep = "select-artist" | "booking-details" | "success";
 
@@ -81,6 +81,8 @@ export function NewBookingModal({
   const [promoterId, setPromoterId] = useState("");
   // Review BOOK-DATE-03: a partly typed control reads as "" (badInput); it is named, not saved as empty.
   const [incompleteField, setIncompleteField] = useState<string | null>(null);
+  // DATE-01: a year outside 2000 to 2100 (year "26" arrives as 0026) blocks the save on this field.
+  const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
 
   const lifecycle = useRef({
@@ -130,6 +132,7 @@ export function NewBookingModal({
     setArtistsError(null);
     setSaveError(null);
     setIncompleteField(null);
+    setDateRangeError(null);
     setCompletion(null);
 
     if (!open) return;
@@ -239,6 +242,15 @@ export function NewBookingModal({
       return;
     }
     setIncompleteField(null);
+    const rangeIssue = dateRangeIssue(date, "a booking date", OPERATIONAL_DATE_RANGE);
+    if (rangeIssue) {
+      // Nothing is sent; the draft stays as typed.
+      setSaveError(null);
+      setDateRangeError(rangeIssue);
+      document.getElementById("new-booking-date")?.focus();
+      return;
+    }
+    setDateRangeError(null);
 
     const session = current.session;
     const request = ++current.saveRequest;
@@ -556,16 +568,20 @@ export function NewBookingModal({
                         id="new-booking-date"
                         type="date"
                         value={date}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(e) => { setDate(e.target.value); setDateRangeError(null); }}
+                        onBlur={(e) => setDateRangeError(dateRangeIssue(e.currentTarget.value, "a booking date", OPERATIONAL_DATE_RANGE))}
                         className="pl-9"
                         placeholder="Pick a date"
-                        aria-describedby={dateIncomplete["aria-describedby"]}
-                        aria-invalid={dateIncomplete["aria-invalid"]}
+                        aria-describedby={[dateIncomplete["aria-describedby"], dateRangeError ? "new-booking-date-range" : ""].filter(Boolean).join(" ") || undefined}
+                        aria-invalid={dateIncomplete["aria-invalid"] || (dateRangeError ? true : undefined)}
                         onInput={dateIncomplete.onInput}
                         disabled={isSaving}
                       />
                     </div>
                     {dateIncomplete.note}
+                    {dateRangeError && (
+                      <p id="new-booking-date-range" className="mt-2 text-sm text-destructive-foreground">{dateRangeError}</p>
+                    )}
                     {isPastDate && (
                       <p id="new-booking-past-date" role="status" className="mt-2 text-sm text-muted-foreground">
                         This date is in the past. You can still save the booking; it will be listed in Bookings, not in the upcoming calendar.

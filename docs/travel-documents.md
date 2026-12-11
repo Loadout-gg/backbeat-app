@@ -44,7 +44,7 @@ Deal types and the field: landed = artist organizes and pays travel to the city 
 
 All four: RLS on, one policy per operation, `backbeat_is_active_member(workspace_id)`. A session reads cards that are `active` or `archived` (an archived card is fully readable through the API by the members who can restore it; the app shows only the reduced recovery view); a card claimed by the purge, or purged, is no longer readable. `anon` has nothing. The trusted server role (`service_role`) has **no table privilege** on them: it can only execute the functions granted to it.
 
-`nationality`, `issuing_country`, `issued_on`, `expires_on` and `holder_name` are independent fields; none is derived from another and no order rule ties issue date and expiry.
+`nationality`, `issuing_country`, `issued_on`, `expires_on` and `holder_name` are independent fields; none is derived from another. Since DOC-01 (decision D2 of ARCH-20261207-date-acceptance, 2026-12-09) an expiry before the issue date is refused when both are present; the accepted years are in the [architecture date rule](agents/architecture.md). Application-level only, no CHECK.
 
 `artists.date_of_birth` (D4, described separately): a nullable `date` on the artist row, added by 009, CHECK not before 1900-01-01, not in the future (application). Read only by `getArtistTravelProfile`; written only by `updateArtistDateOfBirth`, which updates that one column. It is not a document field, is not the issue date, does not follow the document lifecycle (it is not archived by "End relationship") and is not in the document audit. Like every artist column it is writable by an active member through the existing table grant. No other use is attributed to it.
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date"
+import { OPERATIONAL_DATE_RANGE, dateRangeIssue, dateTimeControls, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date"
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -97,6 +97,8 @@ export function EventEditClient({ event, bookingStatus = null, linkedPromoter, a
     if (incomplete) { setError(incompleteDateTimeMessage(incomplete)); return }
     if (!title.trim()) { setError("Event title is required"); return }
     if (!date) { setError("Enter a valid event date"); return }
+    const dateIssue = dateRangeIssue(date, "an event date", OPERATIONAL_DATE_RANGE)
+    if (dateIssue) { setError(dateIssue); return }
     if (!knownStatus) { setError("Choose a valid status"); return }
     if (startTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) { setError("Enter a valid start time"); return }
     const fee = parseBookingFee(feeAmount, feeCurrency)

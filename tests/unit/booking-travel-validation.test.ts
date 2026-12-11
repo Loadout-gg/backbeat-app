@@ -91,8 +91,8 @@ it("DATA-01 nationality and issue date are optional, trimmed, date-only and inde
     expect(firstIssue(travelDocumentSchema.safeParse({ doc_type: "passport", number: "1", issued_on }).error!)).toBe("Enter a valid issue date")
   }
   expect(firstIssue(travelDocumentSchema.safeParse({ doc_type: "passport", number: "1", nationality: "x".repeat(101) }).error!)).toBe("Nationality must be at most 100 characters")
-  // An issue date after the expiry date is the document's business, not a validation rule here.
-  expect(travelDocumentSchema.safeParse({ doc_type: "passport", number: "1", issued_on: "2030-01-01", expires_on: "2029-01-01" }).success).toBe(true)
+  // DOC-01 (decision D2, 2026-12-09): an expiry before the issue date is refused.
+  expect(firstIssue(travelDocumentSchema.safeParse({ doc_type: "passport", number: "1", issued_on: "2030-01-01", expires_on: "2029-01-01" }).error!)).toBe("Expiry date cannot be before the issue date")
 })
 
 it("CORE-06 the card schema is strict: a reason, a scan path or a lifecycle field is not an accepted input", () => {
