@@ -213,7 +213,7 @@ it("BB-09: preserves a pending draft on same-ID RSC refresh and confirms the sub
   expect(screen.getByText("Artist A", { exact: true })).toBeTruthy()
   expect(screen.queryByText("Refreshed name")).toBeNull()
   expect(createBooking).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ artistId: artistA.id, notes: "Submitted note" }),
+    expect.objectContaining({ artistId: artistA.id, notes: "Submitted note" }), expect.any(String)
   )
 })
 

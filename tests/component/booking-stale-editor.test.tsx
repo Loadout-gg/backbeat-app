@@ -37,7 +37,7 @@ it("BF05: a note saved after a refresh brought a colleague's hold expiry leaves 
   await openFinancial()
   fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Reverse charge" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { tax_note: "Reverse charge" })
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { tax_note: "Reverse charge" }, expect.any(String))
 })
 
 it("BF05: clearing the refreshed expiry on purpose still sends an explicit null", async () => {
@@ -45,7 +45,7 @@ it("BF05: clearing the refreshed expiry on purpose still sends an explicit null"
   view.rerender(editor({ hold_expires_on: "2027-01-10" }))
   fireEvent.change(screen.getByLabelText("Hold expires on (optional)"), { target: { value: "" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { hold_expires_on: null })
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { hold_expires_on: null }, expect.any(String))
 })
 
 it("BF05: an expiry the operator typed is kept when a refresh brings another one, and is sent", async () => {
@@ -54,19 +54,19 @@ it("BF05: an expiry the operator typed is kept when a refresh brings another one
   view.rerender(editor({ hold_expires_on: "2027-01-10" }))
   expect((screen.getByLabelText("Hold expires on (optional)") as HTMLInputElement).value).toBe("2027-02-01")
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { hold_expires_on: "2027-02-01" })
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { hold_expires_on: "2027-02-01" }, expect.any(String))
 })
 
 it("BF05: after a confirmed save a second save does not resend the expiry", async () => {
   const view = render(editor({ hold_expires_on: "2027-01-10" }))
   fireEvent.change(screen.getByLabelText("Hold expires on (optional)"), { target: { value: "2027-01-20" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenLastCalledWith("booking-a", { hold_expires_on: "2027-01-20" })
+  expect(mocks.updateBooking).toHaveBeenLastCalledWith("booking-a", { hold_expires_on: "2027-01-20" }, expect.any(String))
   view.rerender(editor({ hold_expires_on: "2027-01-20" }))
   await openFinancial()
   fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Note" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenLastCalledWith("booking-a", { tax_note: "Note" })
+  expect(mocks.updateBooking).toHaveBeenLastCalledWith("booking-a", { tax_note: "Note" }, expect.any(String))
 })
 
 it("BF04: a fee changed elsewhere in the same currency realigns the untouched fee field, so an included commission up to it is accepted", async () => {
@@ -80,7 +80,7 @@ it("BF04: a fee changed elsewhere in the same currency realigns the untouched fe
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", {
     commission_type: "fixed", commission_value: 12500, commission_mode: "included", expected_fee_currency: "EUR",
-  })
+  }, expect.any(String))
 })
 
 it("BF04: a fee the operator edited is kept when a refresh brings another saved fee, and is sent", async () => {
@@ -90,7 +90,7 @@ it("BF04: a fee the operator edited is kept when a refresh brings another saved 
   view.rerender(editor({ fee_amount_minor: 15000, fee_currency: "EUR" }))
   expect((screen.getByLabelText("Booking fee amount") as HTMLInputElement).value).toBe("120")
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { fee_amount_minor: 12000, fee_currency: "EUR" })
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { fee_amount_minor: 12000, fee_currency: "EUR" }, expect.any(String))
 })
 
 it("BF04: an edited fee kept over a refreshed saved fee is identified with the saved value", async () => {

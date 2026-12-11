@@ -78,7 +78,7 @@ it.each([
   await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce())
   expect(updateBooking).toHaveBeenCalledWith(
     booking.id,
-    expect.objectContaining({ notes: "Updated legacy booking" }),
+    expect.objectContaining({ notes: "Updated legacy booking" }), expect.any(String)
   )
 })
 

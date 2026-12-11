@@ -7,7 +7,12 @@ const { db, query, workspace } = vi.hoisted(() => {
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => db) }))
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentWorkspaceId: workspace }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
-import { createBooking, updateBooking, updateBookingStatus, deleteBooking, getBookings, getBooking } from "@/lib/actions/bookings"
+import { createBooking as createBookingWithKey, updateBooking as updateBookingAt, updateBookingStatus, deleteBooking, getBookings, getBooking } from "@/lib/actions/bookings"
+// BOOK-CRE-01: every call is one creation intent with its own key.
+const createBooking = (input: Parameters<typeof createBookingWithKey>[0]) => createBookingWithKey(input, crypto.randomUUID())
+// BF02: the version of the copy the draft was loaded from, sent back untouched.
+const SEEN_VERSION = "2026-12-01T10:00:00.123456+00:00"
+const updateBooking = (bookingId: string, patch: Parameters<typeof updateBookingAt>[1]) => updateBookingAt(bookingId, patch, SEEN_VERSION)
 import { revalidatePath } from "next/cache"
 const id = "11111111-1111-4111-8111-111111111111"
 const input = { artistId: id, date: "2026-10-12", startTime: "19:00", durationMinutes: 60 }

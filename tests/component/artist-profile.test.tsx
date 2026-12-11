@@ -65,6 +65,20 @@ it("renders the footer year from the configured calendar day, not a hard-coded y
   expect(within(screen.getByRole("contentinfo")).getByText("© 2031 Backbeat. All rights reserved.")).toBeTruthy()
 })
 
+it("R04 (PR #87 residual): with only a surname stored, the surname is shown and Name: Not provided stays visible", () => {
+  render(<ArtistProfileClient artist={{ ...artist, name: "", surname: "Rossi", stage_name: "DJ Moon" }} bookings={[]} events={[]} calendarToday="2026-09-29" />)
+  expect(screen.getByText("Name: Not provided")).toBeTruthy()
+  expect(screen.getAllByText("Rossi").length).toBeGreaterThan(0)
+  cleanup()
+  render(<ArtistProfileClient artist={{ ...artist, name: null as unknown as string, surname: "Rossi", stage_name: "DJ Moon" }} bookings={[]} events={[]} calendarToday="2026-09-29" />)
+  expect(screen.getByText("Name: Not provided")).toBeTruthy()
+  cleanup()
+  // A stored name with a surname shows the full name and no "Not provided".
+  render(<ArtistProfileClient artist={{ ...artist, name: "Alice", surname: "Rossi" }} bookings={[]} events={[]} calendarToday="2026-09-29" />)
+  expect(screen.getAllByText("Alice Rossi").length).toBeGreaterThan(0)
+  expect(screen.queryByText("Name: Not provided")).toBeNull()
+})
+
 it("R04: a blank legal name shows Not provided as display text; a stored name is shown unchanged", () => {
   render(<ArtistProfileClient artist={{ ...artist, name: "", stage_name: "DJ Moon" }} bookings={[]} events={[]} calendarToday="2026-09-29" />)
   expect(screen.getByText("Name: Not provided")).toBeTruthy()
