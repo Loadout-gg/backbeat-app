@@ -204,8 +204,9 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
           </div>
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold">{displayName}</h1>
-            {realName ? <p className="text-muted-foreground">{realName}</p>
-              : !artist.name?.trim() && <p className="text-muted-foreground">Name: {ARTIST_NAME_NOT_PROVIDED}</p>}
+            {realName && <p className="text-muted-foreground">{realName}</p>}
+            {/* R04: a blank legal name says so, also when only a surname is stored (PR #87 residual). */}
+            {!artist.name?.trim() && <p className="text-muted-foreground">Name: {ARTIST_NAME_NOT_PROVIDED}</p>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 xl:shrink-0">

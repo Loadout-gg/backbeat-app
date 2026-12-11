@@ -130,6 +130,13 @@ const createEventSchema = z.object({
   promoter_id: z.guid("Choose a valid promoter").optional(),
 })
 
+const EVENT_CREATE_FAILED = "Unable to create event. Please try again."
+
+/**
+ * BOOK-CRE-01: `operationId` is the new event's id and the idempotency key. The page creates one
+ * per creation intent and sends it again on a retry, so a retry after a lost response, or a
+ * second submit while the page is still navigating away, adopts the event already created.
+ */
 export async function createEvent(input: {
   title: string
   date: string
@@ -137,33 +144,52 @@ export async function createEvent(input: {
   status?: "in_progress" | "confirmed" | "cancelled"
   artist_id?: string
   promoter_id?: string
-}): Promise<{ success: boolean; eventId?: string; error?: string }> {
+}, operationId: string): Promise<{ success: boolean; eventId?: string; error?: string }> {
   const validation = createEventSchema.safeParse(input)
   if (!validation.success) {
     return { success: false, error: validation.error.issues[0].message }
   }
+  if (!z.guid().safeParse(operationId).success) return { success: false, error: EVENT_CREATE_FAILED }
 
   const value = validation.data
   const supabase = await createClient()
   const workspaceId = await getCurrentWorkspaceId()
 
+  const submitted = {
+    title: value.title,
+    date: value.date,
+    location: value.location || null,
+    status: value.status,
+    artist_id: value.artist_id ?? null,
+    promoter_id: value.promoter_id ?? null,
+  }
   const { data, error } = await supabase
     .from("events")
-    .insert({
-      title: value.title,
-      date: value.date,
-      location: value.location || null,
-      status: value.status,
-      artist_id: value.artist_id ?? null,
-      promoter_id: value.promoter_id ?? null,
-      workspace_id: workspaceId,
-    })
+    .insert({ id: operationId, ...submitted, workspace_id: workspaceId })
     .select("id")
     .single()
 
+  if (error?.code === "23505") {
+    // Adopt only this workspace's standalone event with the submitted details. A row this user
+    // cannot read, or other details, get the generic copy: never say that the id exists.
+    const { data: existing, error: readError } = await supabase
+      .from("events")
+      .select("id,title,date,location,status,artist_id,promoter_id,booking_id")
+      .eq("id", operationId)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle()
+    const row = existing as (Record<string, unknown> & { id: string }) | null
+    if (readError || !row || row.booking_id != null
+      || Object.entries(submitted).some(([key, stored]) => (row[key] ?? null) !== stored)) {
+      return { success: false, error: EVENT_CREATE_FAILED }
+    }
+    revalidatePath("/dashboard/events")
+    revalidatePath("/dashboard")
+    return { success: true, eventId: row.id }
+  }
   if (error) return { success: false, error: error.message }
   if (!data || !z.guid().safeParse(data.id).success) {
-    return { success: false, error: "Unable to create event. Please try again." }
+    return { success: false, error: EVENT_CREATE_FAILED }
   }
 
   revalidatePath("/dashboard/events")

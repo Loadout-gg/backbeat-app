@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from "react";
 import { BOOKING_FEE_CURRENCIES, parseBookingFee, formatBookingFeeInput, type BookingFeeCurrency, type BookingFeeError } from "@/lib/booking-fee";
 import { createBookingSchema, updateBookingSchema } from "@/lib/booking-validation";
+import { BOOKING_CURRENT_LOADED_NOTICE, BOOKING_SAVE_CONFLICT_MESSAGE } from "@/lib/booking-version";
 import { OPERATIONAL_DATE_RANGE, dateRangeIssue, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
 import {
   BOOKING_DETAIL_FIELDS, bookingDetailDraft, bookingDetailValue, sameBookingDetail,
@@ -190,6 +191,14 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   // Fields sent by a save whose outcome was not confirmed: their stored value is unknown,
   // so they are resent with the current draft until a save is confirmed.
   const uncertainFields = useRef(new Set<string>());
+  // BF02: the version (updated_at, untouched string) of the saved copy this draft started from.
+  // Every save is checked against it in the same statement that writes; it moves only with a
+  // confirmed save, a load of the current booking, or a refresh while nothing is being edited.
+  const draftVersion = useRef(booking.updated_at);
+  const seenVersion = useRef(booking.updated_at);
+  const [saveConflict, setSaveConflict] = useState(false);
+  const [loadPending, setLoadPending] = useState(false);
+  const [currentLoaded, setCurrentLoaded] = useState(false);
   const [holdExpiresOn, setHoldExpiresOn] = useState(booking.hold_expires_on ?? "");
   // Review BF05: a refresh can bring an expiry set elsewhere. An untouched draft follows it; an edited
   // draft keeps the user's value. Either way the expiry is compared with the baseline, never with props.
@@ -447,6 +456,85 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const holdPriority = holdRankLabel(holdPosition ?? null);
   const completionHint = booking.status === "confirmed" && !!today && isPastBookingDate(booking.date, today);
 
+  /** BF02: put every booking draft field (not travel, accommodation or payment forms) on this saved copy. */
+  const loadSavedBooking = (saved: BookingWithArtist) => {
+    baseline.current = editBaseline(saved);
+    uncertainFields.current.clear();
+    draftVersion.current = saved.updated_at;
+    seenVersion.current = saved.updated_at;
+    const fee = { fee_amount_minor: saved.fee_amount_minor, fee_currency: saved.fee_currency };
+    const commission = bookingCommission(saved);
+    setHoldExpiresOn(saved.hold_expires_on ?? "");
+    setBookingDate(saved.date);
+    setFeeAmount(formatBookingFeeInput(saved.fee_amount_minor, saved.fee_currency));
+    setFeeCurrency(saved.fee_currency ?? "");
+    setFeeDirty(false);
+    setFeeBaseline(fee);
+    setFeeDraftRead(fee);
+    setFeeSync({ savedCurrency: saved.fee_currency, savedAmount: saved.fee_amount_minor, rebasePending: false, commissionHydrationPending: false });
+    setFeeError(null);
+    setCommissionType(commission?.type ?? "");
+    setCommissionValue(!commission ? "" : commission.type === "percent" ? formatBasisPoints(commission.value)
+      : formatBookingFeeInput(commission.value, saved.fee_currency ?? "EUR"));
+    setCommissionMode(commission?.mode ?? DEFAULT_COMMISSION_MODE);
+    setCommissionDirty(false);
+    setCommissionPrefilled(false);
+    setCommissionError(null);
+    setTaxNote(saved.tax_note ?? "");
+    setStartTime(saved.start_time ? saved.start_time.slice(0, 5) : "10:30");
+    setDurationMinutes(saved.duration_minutes || 0);
+    setDurationText((saved.duration_minutes ?? 0) >= LONG_DURATION_MINUTES ? formatLongDuration(saved.duration_minutes ?? 0) : null);
+    setNotes(saved.notes || "");
+    setVenueName(saved.venue_name ?? "");
+    setVenueAddress(saved.venue_address ?? "");
+    setDetails(bookingDetailDraft(saved));
+    setPartialDetails({});
+    setContactNameMain(saved.contact_name_main ?? "");
+    setContactPhoneMain(saved.contact_phone_main ?? "");
+    setContactEmailMain(saved.contact_email_main ?? "");
+    setPromoterId(saved.promoter_id ?? "");
+  };
+  /** True while any booking field differs from the copy the draft started from. */
+  const hasBookingDraft = () => {
+    const saved = baseline.current ?? editBaseline(booking);
+    return uncertainFields.current.size > 0 || feeDirty || commissionDirty
+      || Object.keys(partialDetails).length > 0
+      || (durationText !== null && parseLongDuration(durationText) !== durationMinutes)
+      || bookingDate !== saved.date || startTime !== saved.startTime || durationMinutes !== saved.durationMinutes
+      || notes !== saved.notes || promoterId !== saved.promoterId || holdExpiresOn !== saved.holdExpiresOn
+      || !sameText(taxNote, saved.taxNote) || !sameText(venueName, saved.venueName) || !sameText(venueAddress, saved.venueAddress)
+      || !sameText(contactNameMain, saved.contactNameMain) || !sameText(contactPhoneMain, saved.contactPhoneMain)
+      || !sameText(contactEmailMain, saved.contactEmailMain)
+      || BOOKING_DETAIL_FIELDS.some((field) => !sameBookingDetail(details[field.key], saved.details[field.key]));
+  };
+  // BF02: a refreshed copy with a new version. Nothing edited: the form follows it (so a later edit
+  // starts from what is saved now). Something edited: the draft and its version are kept, and the
+  // save is refused as a conflict. After "Load current booking", the refreshed copy replaces the draft.
+  useEffect(() => {
+    const incoming = booking.updated_at;
+    if (loadPending) {
+      if (isRefreshing || incoming === draftVersion.current) return;
+      setLoadPending(false);
+      setSaveConflict(false);
+      setSaveError(null);
+      loadSavedBooking(booking);
+      setCurrentLoaded(true);
+      return;
+    }
+    if (incoming === seenVersion.current) return;
+    seenVersion.current = incoming;
+    // The version this editor's own confirmed save returned: nothing new to load.
+    if (incoming === draftVersion.current) return;
+    if (!saveInFlight.current && !hasBookingDraft()) loadSavedBooking(booking);
+    // Runs for a new saved version or a requested load, not for each keystroke of the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booking, loadPending, isRefreshing]);
+  const loadCurrentBooking = () => {
+    if (isRefreshing || saveInFlight.current) return;
+    setLoadPending(true);
+    refreshAfterWrite();
+  };
+
   const handleStatusChange = async (target: BookingStatus) => {
     if (statusInFlight.current || isRefreshing) return;
     statusInFlight.current = true;
@@ -482,6 +570,8 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     setStatusNotice("");
     setStatusChangedTo(null);
     setSaveError(null);
+    setSaveConflict(false);
+    setCurrentLoaded(false);
     setFeeError(null);
     // Review DATA-01: a partly typed date or time reads as empty and would clear the saved value.
     const incomplete = incompleteDateTimeField(
@@ -605,7 +695,13 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     };
 
     try {
-      const result = await updateBooking(booking.id, patch);
+      const result = await updateBooking(booking.id, patch, draftVersion.current);
+      if (result.conflict) {
+        // BF02: nothing was written. The draft stays as typed until the user loads the current booking.
+        setSaveConflict(true);
+        setSaveError(BOOKING_SAVE_CONFLICT_MESSAGE);
+        return;
+      }
       if (!result.success) {
         setSaveError(result.error === "Booking not found"
           ? UNAVAILABLE_SAVE
@@ -615,6 +711,7 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
         return;
       }
       baseline.current = submitted;
+      if (result.version) draftVersion.current = result.version;
       if (feePatch) setFeeBaseline(feePatch);
       if (feePatch || commissionPatch) {
         // A fee acknowledgement supersedes the deferred rebase. A commission-only
@@ -1589,8 +1686,19 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
           </div>
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             {saveError && <p role="alert" className="max-w-md text-sm text-destructive">{saveError}</p>}
+            {saveConflict && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={loadCurrentBooking}
+                aria-disabled={loadPending || isRefreshing || isSaving}
+                className="aria-disabled:cursor-wait aria-disabled:opacity-50"
+              >
+                {loadPending ? "Loading..." : "Load current booking"}
+              </Button>
+            )}
             <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-foreground">
-              {isSaved
+              {currentLoaded && !isSaved ? BOOKING_CURRENT_LOADED_NOTICE : isSaved
                 ? (isRefreshing ? "Saving..."
                   : logisticsDraftOpen ? `Booking details saved. ${logisticsDraftOpen}`
                   : "Booking saved.")
