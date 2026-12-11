@@ -37,7 +37,7 @@ const booking: BookingWithArtist = {
   duration_minutes: 60, notes: null, status: "confirmed", created_at: "2026-01-02", updated_at: "",
   artist: { id: "artist-a", stage_name: "DJ Moon", name: "Luna", surname: null, location: null, fee: null, currency: "EUR", profile_image_url: null },
 }
-const H = { voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, booking_id: "booking-a", currency: "EUR", note: null } as const
+const H = { voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00", booking_id: "booking-a", currency: "EUR", note: null } as const
 const deposit: BookingPayment = { ...H, id: "pay-1", kind: "deposit", amount_minor: 30000, due_on: "2026-11-01", paid_on: "2026-11-02" }
 const legacy: BookingPayment = { ...H, id: "pay-2", kind: "other", amount_minor: 20000, due_on: "2026-11-05", paid_on: "2026-11-06" }
 const balance: BookingPayment = { ...H, id: "pay-3", kind: "balance", amount_minor: 50000, due_on: "2026-12-20", paid_on: null }

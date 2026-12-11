@@ -31,6 +31,15 @@ export const PAYMENT_CORRECT_INSTEAD_MESSAGE =
   "A recorded payment is not edited in place. Use Correct to replace it; the original stays in the history."
 export const PAYMENT_ALREADY_CLOSED_MESSAGE =
   "This payment was already voided or corrected. Reload the booking to see its history."
+/** Migration 015 (BF01): the original changed after the correction was opened; nothing was written. */
+export const PAYMENT_CHANGED_ELSEWHERE_MESSAGE =
+  "This payment changed after you opened the correction (for example, it was marked as paid). Nothing was saved and your draft is kept. Load the current payment, check it, then save again."
+/**
+ * A payment version: `updated_at` exactly as the database returned it (offset, up to six
+ * fractional digits). It is compared by the database; it is never parsed into a Date, which
+ * would drop the microseconds.
+ */
+export const PAYMENT_VERSION_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/
 export const MAX_PAYMENT_VOID_REASON_LENGTH = 500
 export const FEE_CURRENCY_LOCKED_MESSAGE =
   "The fee currency cannot be changed while payments are recorded for this booking. The fee amount can still be changed."
@@ -66,6 +75,11 @@ export type BookingPayment = {
   void_reason: string | null
   /** The payment this one corrects. */
   replaces_payment_id: string | null
+  /**
+   * Set by the database on every change (007). A correction sends it back untouched as the
+   * version it was opened at (015). Keep it a string: do not parse or reformat it.
+   */
+  updated_at: string
 }
 export const PAYMENT_VOID_KINDS = ["void", "corrected"] as const
 export type PaymentVoidKind = (typeof PAYMENT_VOID_KINDS)[number]

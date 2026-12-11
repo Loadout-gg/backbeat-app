@@ -8,16 +8,16 @@ import { bookingIdSchema } from "@/lib/booking-validation";
 import { configuredCalendarDay } from "@/lib/calendar-day";
 import { RECEIPT_REQUIRED_MESSAGE } from "@/lib/payment-receipt-file";
 import {
-  PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CORRECT_INSTEAD_MESSAGE, PAYMENT_CURRENCY_MESSAGE, PAYMENT_HISTORY_RESERVED_MESSAGE,
-  PAYMENT_NEEDS_FEE_MESSAGE, createPaymentSchema, updatePaymentSchema, voidPaymentReasonSchema,
+  PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CHANGED_ELSEWHERE_MESSAGE, PAYMENT_CORRECT_INSTEAD_MESSAGE, PAYMENT_CURRENCY_MESSAGE, PAYMENT_HISTORY_RESERVED_MESSAGE,
+  PAYMENT_NEEDS_FEE_MESSAGE, PAYMENT_VERSION_PATTERN, createPaymentSchema, updatePaymentSchema, voidPaymentReasonSchema,
   type BookingPayment, type CreatePaymentInput, type UpdatePaymentInput,
 } from "@/lib/booking-finance";
 
-// Booking payments (P2, migrations 007 and 010). Workspace-scoped, validated, affected-row
+// Booking payments (P2, migrations 007, 010 and 015). Workspace-scoped, validated, affected-row
 // witness, fixed error copy: provider and database messages are logged, never returned.
 // No hard delete: a payment is voided or corrected, and the original stays as history.
 
-const PAYMENT_COLUMNS = "id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, voided_at, void_kind, void_reason, replaces_payment_id";
+const PAYMENT_COLUMNS = "id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, voided_at, void_kind, void_reason, replaces_payment_id, updated_at";
 const BOOKING_NOT_FOUND = "Booking not found";
 const PAYMENT_NOT_FOUND = "Payment not found";
 const INVALID_PAYMENT_ID = "Invalid payment ID";
@@ -25,7 +25,9 @@ const SAVE_FAILED = "Unable to save the payment. Please try again.";
 const RECEIPT_BEFORE_CORRECTION_MESSAGE = "Attach a receipt to the payment before correcting it, or clear the paid date of the correction.";
 const RETRY_UNCONFIRMED = "Unable to confirm this payment. Check the booking before starting another payment.";
 
-type Result = { success: boolean; error?: string };
+/** `conflict`: the payment being corrected changed after the correction was opened; nothing was written. */
+type Result = { success: boolean; error?: string; conflict?: true };
+const CORRECTION_CONFLICT: Result = { success: false, error: PAYMENT_CHANGED_ELSEWHERE_MESSAGE, conflict: true };
 
 function revalidate(bookingId?: string) {
   revalidatePath("/dashboard/bookings");
@@ -65,12 +67,21 @@ export async function getBookingPayments(bookingId: string): Promise<BookingPaym
  * it with the draft (also across a page reload), so a retry after a lost response adopts the
  * row it already created instead of adding a second one. With `replacesPaymentId` the new
  * payment is a correction: in the same statement the original is marked corrected (010).
+ *
+ * A correction must carry `expectedVersion`: the original's `updated_at` exactly as it was read
+ * when the correction was opened (BF01, migration 015). The insert trigger compares it with the
+ * original under the row lock it already holds; if the original changed (for example it was
+ * marked as paid elsewhere) nothing is written and the result is a `conflict`. The string goes
+ * to the database untouched and is compared there, never through a JS Date.
  */
-export async function createBookingPayment(bookingId: string, input: CreatePaymentInput, operationId: string, replacesPaymentId?: string): Promise<Result> {
+export async function createBookingPayment(bookingId: string, input: CreatePaymentInput, operationId: string, replacesPaymentId?: string, expectedVersion?: string): Promise<Result> {
   if (!bookingIdSchema.safeParse(bookingId).success) return { success: false, error: "Invalid booking ID" };
   if (!bookingIdSchema.safeParse(operationId).success) return { success: false, error: INVALID_PAYMENT_ID };
   if (replacesPaymentId !== undefined && (!bookingIdSchema.safeParse(replacesPaymentId).success
     || replacesPaymentId.toLowerCase() === operationId.toLowerCase())) return { success: false, error: INVALID_PAYMENT_ID };
+  // Only a correction has a version; a correction without a usable one is refused (fail closed).
+  if (replacesPaymentId === undefined && expectedVersion !== undefined) return { success: false, error: INVALID_PAYMENT_ID };
+  if (replacesPaymentId !== undefined && (typeof expectedVersion !== "string" || !PAYMENT_VERSION_PATTERN.test(expectedVersion))) return CORRECTION_CONFLICT;
   const validation = createPaymentSchema.safeParse(input);
   if (!validation.success) return { success: false, error: validation.error.issues[0].message };
   const supabase = await createClient();
@@ -109,11 +120,15 @@ export async function createBookingPayment(bookingId: string, input: CreatePayme
   };
   const { data: created, error } = await supabase
     .from("booking_payments")
-    .insert({ ...payment, id: operationId, workspace_id: workspaceId, booking_id: bookingId })
+    .insert({
+      ...payment, ...(replacesPaymentId !== undefined ? { replaces_version: expectedVersion } : {}),
+      id: operationId, workspace_id: workspaceId, booking_id: bookingId,
+    })
     .select("id")
     .maybeSingle();
-  // A replayed correction fails BB007 first (its original is already corrected), a replayed
-  // payment 23505 on its id. Either way, adopt only the identical row created under this key.
+  // A replayed correction fails BB007 first (its original is already corrected; the trigger
+  // checks that before the version), a replayed payment 23505 on its id. Either way, adopt only
+  // the identical row created under this key: never a duplicate, never "nothing was saved".
   if (error?.code === "23505" || (replacesPaymentId !== undefined && error?.code === "BB007")) {
     // A timed-out insert may have committed. Never upsert or dedupe by amount/date.
     const replayColumns: string = `kind, amount_minor, currency, due_on, paid_on, note${replacesPaymentId !== undefined ? ", replaces_payment_id" : ""}`;
@@ -122,6 +137,15 @@ export async function createBookingPayment(bookingId: string, input: CreatePayme
       .eq("id", operationId).eq("workspace_id", workspaceId).eq("booking_id", bookingId).maybeSingle();
     if (readError || !existing || Object.entries(payment).some(([key, value]) => (existing as unknown as Record<string, unknown>)[key] !== value)) {
       return { success: false, error: error.code === "BB007" && !readError && !existing ? PAYMENT_ALREADY_CLOSED_MESSAGE : RETRY_UNCONFIRMED };
+    }
+    if (replacesPaymentId !== undefined) {
+      // Same correction only if it was opened at the same version. The database compares the
+      // token as a timestamp; the string is not parsed or reformatted here.
+      const { data: sameVersion, error: versionError } = await supabase.from("booking_payments")
+        .select("id")
+        .eq("id", operationId).eq("workspace_id", workspaceId).eq("booking_id", bookingId)
+        .eq("replaces_version", expectedVersion as string).maybeSingle();
+      if (versionError || !sameVersion) return { success: false, error: RETRY_UNCONFIRMED };
     }
     revalidate(bookingId);
     return { success: true };
@@ -133,6 +157,8 @@ export async function createBookingPayment(bookingId: string, input: CreatePayme
     if (error.code === "BB050") return { success: false, error: replacesPaymentId !== undefined ? RECEIPT_BEFORE_CORRECTION_MESSAGE : RECEIPT_REQUIRED_MESSAGE };
     if (error.code === "23503") return { success: false, error: replacesPaymentId !== undefined ? PAYMENT_NOT_FOUND : BOOKING_NOT_FOUND };
     if (error.code === "BB007") return { success: false, error: PAYMENT_ALREADY_CLOSED_MESSAGE };
+    // 015: the original changed after the correction was opened. Nothing was written.
+    if (error.code === "BB060") return CORRECTION_CONFLICT;
     return { success: false, error: SAVE_FAILED };
   }
   if (created?.id !== operationId.toLowerCase()) return { success: false, error: SAVE_FAILED };
