@@ -83,8 +83,8 @@ Stated by Simone on 2026-11-21 from the project owner's environment map. Not ver
 
 | Ref | Meaning | Rule |
 |---|---|---|
-| `hupkygptbvnzrihrlcxv` (supabase-amethyst-nest) | Backbeat STAGING database, used by Vercel `backbeat-staging`, branch `staging` | Only staging target for eligible additive migrations, with explicit target-specific authorization |
-| `jttrznlbbjyufzyqmzzs` (supabase-violet-school) | Backbeat PRODUCTION database, used by `app.backbeat.show`, branch `main`; the ref in migration 004 | Forbidden for agents; Alberto only |
+| `hupkygptbvnzrihrlcxv` (backbeat-staging) | Backbeat STAGING database, used by Vercel `backbeat-staging`, branch `staging` | Only staging target for eligible additive migrations, with explicit target-specific authorization |
+| `jttrznlbbjyufzyqmzzs` (backbeat-production) | Backbeat PRODUCTION database, used by `app.backbeat.show`, branch `main`; the ref in migration 004 | Forbidden for agents; Alberto only |
 
 Staging marker (read by Simone in the SQL editor, 2026-11-21): `public.runtime_environment` on staging holds exactly one row, `backbeat-staging` / `staging` / `synthetic_only = true`, pinned by CHECK constraints; owner `postgres`, RLS on. Local development databases carry `backbeat-dev` / `development` (migration 001). Migrations 005/006 bind each target to its own marker.
 
