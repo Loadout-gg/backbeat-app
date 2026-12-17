@@ -194,7 +194,9 @@ it("BOOK-01 no booking, event, promoter, email or export path reads, attaches or
   // 012 is the show-details migration (F6 + travel-sheet A1), which touches no travel-document object.
   // 013 is booking contracts (ARCH-20261123-contracts-email r01), which touches no travel object.
   // 014 is payment receipts (ARCH-20261123-promoter-portal r01, phase 1): no travel object.
-  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["011_referente.sql", "012_booking_show_details.sql", "013_booking_contracts.sql", "014_payment_receipts.sql"])
+  // 015 is the payment correction version (ARCH-20261211-payment-correction r01, BF01): booking_payments only.
+  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["011_referente.sql", "012_booking_show_details.sql", "013_booking_contracts.sql", "014_payment_receipts.sql", "015_booking_payment_correction_version.sql"])
+  expect(read("migrations/015_booking_payment_correction_version.sql")).not.toMatch(/travel|date_of_birth|scan/i)
   expect(read("migrations/011_referente.sql")).not.toMatch(/travel|date_of_birth|scan/i)
   expect(read("migrations/014_payment_receipts.sql")).not.toMatch(/travel_document|date_of_birth|artist_travel/i)
   expect(read("migrations/013_booking_contracts.sql")).not.toMatch(/travel_document|date_of_birth|scan/i)
