@@ -104,3 +104,41 @@ it("BF02: after a confirmed save the next save is checked against the version th
   await save()
   expect(mocks.updateBooking).toHaveBeenLastCalledWith("booking-a", { notes: "Second" }, V3)
 })
+
+// Codex P2 (PR #93): a refresh that also changes a server-synced field (here the hold expiry,
+// cleared by Hold → Confirmed) must not make an untouched editor look edited and skip the rebase.
+const onHold = { status: "hold" as const, hold_expires_on: "2026-12-10" }
+const confirmedElsewhere = { status: "confirmed" as const, hold_expires_on: null, updated_at: V2 }
+
+it("BF02: an untouched editor follows a refresh that cleared the hold expiry, so the next fee edit saves at the new version", async () => {
+  const view = render(editor(onHold))
+  await act(async () => { view.rerender(editor(confirmedElsewhere)) })
+  await openFinancial()
+  fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "120" } })
+  await save()
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { fee_amount_minor: 12000, fee_currency: "EUR" }, V2)
+  expect(screen.queryByText(BOOKING_SAVE_CONFLICT_MESSAGE)).toBeNull()
+})
+
+it("BF02: an untouched editor follows a refresh that changed the hold expiry, the fee and the commission together", async () => {
+  const view = render(editor(onHold))
+  await act(async () => { view.rerender(editor({ ...onHold, ...tab2Saved, fee_amount_minor: 20000, hold_expires_on: "2026-12-11" })) })
+  await openFinancial()
+  expect(feeAmount()).toBe("200.00")
+  expect(feeCurrency()).toBe("USD")
+  fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "120" } })
+  await save()
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { fee_amount_minor: 12000, fee_currency: "USD" }, V2)
+})
+
+it("BF02: an edited editor that receives the same hold-expiry refresh is still refused as a conflict", async () => {
+  mocks.updateBooking.mockResolvedValueOnce({ success: false, error: BOOKING_SAVE_CONFLICT_MESSAGE, conflict: true })
+  const view = render(editor(onHold))
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "My note" } })
+  await act(async () => { view.rerender(editor(confirmedElsewhere)) })
+  expect((screen.getByLabelText("Note") as HTMLTextAreaElement).value).toBe("My note")
+  await save()
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { notes: "My note" }, V1)
+  expect(screen.getByRole("alert").textContent).toBe(BOOKING_SAVE_CONFLICT_MESSAGE)
+  expect(screen.getByRole("button", { name: "Load current booking" })).toBeTruthy()
+})
