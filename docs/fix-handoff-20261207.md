@@ -8,7 +8,7 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 |---|---|---|---|
 | BF01 | P1 | A note-only correction can remove a paid deposit from the total | ARCH request: PR #88, awaiting Alberto |
 | BF02 | P1 | An amount-only change can redenominate a fixed commission | Waiting for the BF01 decision (PR #88) |
-| EVENT-01 | P1 | A title edit can reverse rescheduling or cancellation | Waiting for the BF01 decision (PR #88) |
+| EVENT-01 | P1 | A title edit can reverse rescheduling or cancellation | Waiting for Alberto: ARCH-20261217-event-promoter-version r01, PR #94 |
 | UI-CONTRAST | P1 | The dark-theme email error is hard to read | Merged into staging (#85), awaiting Alberto's retest (sign-up field and form errors use `text-destructive-foreground`: 5.18:1 dark, 4.76:1 light on page and card; field association and focus on Email unchanged; `--destructive` token not changed) |
 | BOOK-DATE-03 | P1 | New booking confirms a partially entered duration as empty | Merged into staging (#85), awaiting Alberto's retest (a partly typed date, start time or duration names its field and blocks the save; empty on purpose still saves; editor Doors open/close keep the last complete value across a tab switch, so it is not saved as cleared) |
 | UI-LOGIN | P2 | The visible login title is not a navigable heading | Merged into staging (#85), awaiting Alberto's retest (login page is a `main` region with an `h1` "Welcome back"; tab order Email, Password, Login, Sign up; `CardTitle` unchanged) |
@@ -24,7 +24,7 @@ For a retest the handoff asks for the candidate PR or commit, the IDs covered an
 | R07 | P2 | “Booking saved.” does not include a new hotel draft || Merged into staging (#83), awaiting Alberto's retest (after Update booking, each open travel-leg or accommodation form is named with its tab and its own Add/Save button; Update booking does not save it) |
 | TRAVEL-02 | P2 | A travel draft can suppress booking-save feedback || Merged into staging (#83), awaiting Alberto's retest (Travel and Accommodation drafts no longer hide or clear the Update booking outcome; a booking field changed during the save still blocks "Booking saved.") |
 | TIME-01 | P3 | A 25-hour duration displays as blank || Merged into staging (#83), awaiting Alberto's retest (24 h or more shows and edits as `hh:mm` text; an unrelated save does not resend it; "(next day)" unchanged). Known-limit follow-up in review: PR #90 (visible `hh:mm` hint; a refused value names Duration) |
-| PROMOTER-01 | P2 | Editing the name can restore the old phone number | Waiting for the BF01 decision (PR #88) |
+| PROMOTER-01 | P2 | Editing the name can restore the old phone number | Waiting for Alberto: ARCH-20261217-event-promoter-version r01, PR #94 |
 | ROSTER-02 | P2 | The artist wizard accepts edits after submission | Merged into staging (#84), awaiting Alberto's retest (Add/Edit artist fields and Close are locked while saving; a failure unlocks with the draft kept) |
 | ROSTER-03 | P2 | A hidden assignee filter can empty the artist list | Merged into staging (#84), awaiting Alberto's retest (without team data the stored filter is ignored, so the list shows every artist matching the search; the choice returns with the controls) |
 | PROM-SEARCH | P3 | Digits in a name match an unrelated phone number | Merged into staging (#84), awaiting Alberto's retest (only phone-shaped words match phone digits: "Nothing2026" no longer finds Nord; names and "(055)3202600" still match) |

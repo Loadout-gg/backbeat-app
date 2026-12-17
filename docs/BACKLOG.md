@@ -53,6 +53,7 @@ Status values: `Proposed` (not yet discussed) · `Needs decision` · `Ready` · 
 | F40 | Fix handoff UX-ORIENT: the public copy does not explain how to enter an existing agency. Question for usability testing, not a mandatory fix | Low | Low | Simone (product copy) | Proposed |
 | F41 | Fix handoff UI-BORDER: the resting field border blends into the dark card. Question for usability testing, not a mandatory fix | Low | Low | Simone (visual) | Proposed |
 | F42 | Fix handoff UX-VIEW: recovery links start below the fold on short viewports. Question for usability testing, not a mandatory fix | Low | Low | Simone (layout) | Proposed |
+| F43 | Fix handoff EVENT-01 (event editor) and PROMOTER-01: a stale editor restores another tab's date, cancelled status or phone. Rule A with the database-maintained `updated_at` cannot apply as decided: `events` and `promoters` have no `updated_at` and no touch trigger. Request ARCH-20261217-event-promoter-version r01 (PR #94): options (a) additive migration 016 with `updated_at` and the existing touch trigger, (b) compare original values, (c) changed fields only, (d) `xmin` via RPC; recommendation (a) | Medium | High | Alberto (schema, trigger, token source, scope of other tables) | Needs decision |
 
 ## Code review findings
 
