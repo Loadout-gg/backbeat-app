@@ -200,19 +200,6 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
   const [loadPending, setLoadPending] = useState(false);
   const [currentLoaded, setCurrentLoaded] = useState(false);
   const [holdExpiresOn, setHoldExpiresOn] = useState(booking.hold_expires_on ?? "");
-  // Review BF05: a refresh can bring an expiry set elsewhere. An untouched draft follows it; an edited
-  // draft keeps the user's value. Either way the expiry is compared with the baseline, never with props.
-  const incomingHoldExpiry = booking.hold_expires_on ?? "";
-  useEffect(() => {
-    const base = baseline.current;
-    if (!base || incomingHoldExpiry === base.holdExpiresOn) return;
-    if (holdExpiresOn === base.holdExpiresOn && !uncertainFields.current.has("hold_expires_on")) {
-      base.holdExpiresOn = incomingHoldExpiry;
-      setHoldExpiresOn(incomingHoldExpiry);
-    }
-    // Only a change of the saved value matters here, not each keystroke of the draft.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incomingHoldExpiry]);
 
   // Form state - Performance tab
   const [bookingDate, setBookingDate] = useState(booking.date);
@@ -529,6 +516,23 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
     // Runs for a new saved version or a requested load, not for each keystroke of the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking, loadPending, isRefreshing]);
+  // Review BF05: a refresh can bring an expiry set elsewhere. An untouched draft follows it; an edited
+  // draft keeps the user's value. Either way the expiry is compared with the baseline, never with props.
+  // Declared after the BF02 version effect on purpose (effects run in order): that effect decides
+  // whether the draft is clean against the unchanged baseline first, and rebases the whole draft and
+  // its version; this one then has nothing left to do. Only for an edited draft does it move the
+  // expiry alone (Codex review, PR #93).
+  const incomingHoldExpiry = booking.hold_expires_on ?? "";
+  useEffect(() => {
+    const base = baseline.current;
+    if (!base || incomingHoldExpiry === base.holdExpiresOn) return;
+    if (holdExpiresOn === base.holdExpiresOn && !uncertainFields.current.has("hold_expires_on")) {
+      base.holdExpiresOn = incomingHoldExpiry;
+      setHoldExpiresOn(incomingHoldExpiry);
+    }
+    // Only a change of the saved value matters here, not each keystroke of the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingHoldExpiry]);
   const loadCurrentBooking = () => {
     if (isRefreshing || saveInFlight.current) return;
     setLoadPending(true);
