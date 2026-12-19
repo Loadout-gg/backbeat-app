@@ -58,7 +58,7 @@ it("getCurrentUser preserves identity and onboarding shape including separate na
     q.select.mockReturnValue(q); q.eq.mockReturnValue(q)
     return q
   })
-  expect(await getCurrentUser()).toEqual({ user: { id: "actor" }, profile, onboardingStatus, workspace })
+  expect(await getCurrentUser()).toEqual({ user: { id: "actor" }, profile, onboardingStatus, onboardingStatusUnavailable: false, workspace })
 })
 function profileUpdate(result: { data: unknown; error: { message: string } | null }) {
   const select = vi.fn(async () => result)
