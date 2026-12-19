@@ -1,6 +1,7 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import { WORKSPACE_UNAVAILABLE_MESSAGE } from "@/lib/workspace-unavailable"
 import { redirect } from "next/navigation"
 
 export async function updateProfile(fullName: string) {
@@ -136,7 +137,7 @@ export async function getCurrentWorkspaceId(): Promise<string> {
   if (error && error.code !== "PGRST116") {
     // SQLSTATE only: the provider message is never logged or returned.
     console.error("Error loading onboarding status", { code: error.code ?? "unknown" })
-    throw new Error("Unable to load your workspace. Please try again.")
+    throw new Error(WORKSPACE_UNAVAILABLE_MESSAGE)
   }
   if (error || !onboardingStatus?.workspace_id) {
     redirect("/onboarding")

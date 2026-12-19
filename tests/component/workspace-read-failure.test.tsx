@@ -111,11 +111,10 @@ it("WORKSPACE-01 a truly absent workspace still goes to onboarding", async () =>
 it.each([
   ["updateArtist", () => updateArtist(ID, { phone: "+39 999" })],
   ["updateBooking", () => updateBooking(ID, { notes: "Draft note" }, "2026-12-11T09:15:02.123456+00:00")],
-] as const)("WORKSPACE-01 %s during a failed workspace read rejects with fixed copy, without a redirect or a write", async (_name, save) => {
+] as const)("WORKSPACE-01 %s during a failed workspace read returns fixed copy, without a redirect or a write", async (_name, save) => {
   m.state.onboarding = FAILED
-  const failure = await save().catch((error: unknown) => error)
-  expect(isRedirectError(failure)).toBe(false)
-  expect((failure as Error).message).toBe("Unable to load your workspace. Please try again.")
+  // F1 (#86 review, 2026-12-18): a result, not a rejection, so the editor knows nothing was written.
+  await expect(save()).resolves.toEqual({ success: false, error: "Unable to load your workspace. Please try again." })
   expect(m.state.tables).toEqual(["onboarding_status"])
 })
 
@@ -128,7 +127,7 @@ it("WORKSPACE-01 Edit artist: a save during a failed workspace read keeps the fo
   m.state.onboarding = FAILED
   m.state.tables = []
   fireEvent.click(screen.getByRole("button", { name: "Save and complete" }))
-  expect((await screen.findByRole("alert")).textContent).toBe("Unable to save artist. Please try again.")
+  expect((await screen.findByRole("alert")).textContent).toBe("Unable to load your workspace. Please try again.")
   expect(m.state.tables).toEqual(["onboarding_status"])
   expect(m.push).not.toHaveBeenCalled()
   // Still on the form with the draft; the save can be sent again.

@@ -278,11 +278,18 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
   // Review R10: a re-read that brings a colleague's choice replaces the one on screen. A selection
   // being saved right now is left alone; it settles on its own result.
   const [seenSaved, setSeenSaved] = useState(saved)
+  // F2 (#86 review): the value known to be stored: the last read, or the last confirmed save, which
+  // a failed refresh read may not have brought yet. A choice equal to it is not a local edit.
+  const [stored, setStored] = useState(saved ?? "")
   const [notice, setNotice] = useState("")
   const save = useGuardedAction()
   if (saved !== seenSaved) {
     setSeenSaved(saved)
-    if (!save.pending && value === (seenSaved ?? "")) setValue(saved ?? "")
+    setStored(saved ?? "")
+    if (!save.pending && value === stored && value !== (saved ?? "")) {
+      setValue(saved ?? "")
+      setNotice("")
+    }
   }
 
   // Review TRAVEL-03: a failed or unconfirmed save shows the latest read, not the value from
@@ -294,6 +301,7 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
     setNotice("")
     const ok = await save.run(() => updateBookingTransportToCity(bookingId, next || null), "Unable to save transport to the city. Please try again.")
     if (ok) {
+      setStored(next)
       setNotice("Saved.")
       router.refresh()
     } else {

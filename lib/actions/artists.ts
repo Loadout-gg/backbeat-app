@@ -4,6 +4,7 @@ import { readCompleteCollection } from "@/lib/read-complete-collection"
 
 import { createClient } from "@/lib/supabase/server"
 import { getCurrentWorkspaceId } from "./workspace"
+import { isWorkspaceUnavailable, WORKSPACE_UNAVAILABLE_MESSAGE } from "@/lib/workspace-unavailable"
 import { revalidatePath } from "next/cache"
 import {
   createArtistSchema,
@@ -268,7 +269,14 @@ export async function updateArtist(
   }
   input = validated.data
   const supabase = await createClient()
-  const workspaceId = await getCurrentWorkspaceId()
+  let workspaceId: string
+  try {
+    workspaceId = await getCurrentWorkspaceId()
+  } catch (error) {
+    // F1 (#86 review): nothing was written, so say so with a result, not a rejection.
+    if (isWorkspaceUnavailable(error)) return { success: false, error: WORKSPACE_UNAVAILABLE_MESSAGE }
+    throw error
+  }
 
   // Read contact-note context only within the authoritative workspace.
   const { data: existing } = await supabase

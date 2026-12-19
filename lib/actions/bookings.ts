@@ -5,6 +5,7 @@ import { readCompleteCollection } from "@/lib/read-complete-collection";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentWorkspaceId } from "./workspace";
+import { isWorkspaceUnavailable, WORKSPACE_UNAVAILABLE_MESSAGE } from "@/lib/workspace-unavailable";
 import type { BookingFeeCurrency } from "@/lib/booking-fee";
 import type { BookingShowDetails } from "@/lib/booking-show-details";
 import { BOOKING_COMPLETED_DELETE_MESSAGE, bookingTransitionBlock, canTransitionBooking, type BookingStatus, type BookingTransitionBlock } from "@/lib/booking-status";
@@ -520,7 +521,14 @@ export async function updateBooking(
     return { success: false, error: "Not authenticated" };
   }
 
-  const workspaceId = await getCurrentWorkspaceId();
+  let workspaceId: string;
+  try {
+    workspaceId = await getCurrentWorkspaceId();
+  } catch (error) {
+    // F1 (#86 review): nothing was written, so say so with a result, not a rejection.
+    if (isWorkspaceUnavailable(error)) return { success: false, error: WORKSPACE_UNAVAILABLE_MESSAGE };
+    throw error;
+  }
 
   // Only update fields that are in the bookings table schema
   const dbPatch: Record<string, unknown> = {
