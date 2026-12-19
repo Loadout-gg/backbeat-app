@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261219-workspace-invitations",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-19 (PR97 Backbeat: F4 request package, docs only); docs/BACKLOG.md F4 (P0, added by #96): roles, invite channel, production email, data on removal",
+  "source": {
+    "head": "e7dd76b590127c1c0e1c0abaebe46db796511bdc",
+    "branch": "staging",
+    "worktree_state": "docs/arch-f4-workspace-invitations at the baseline; only documentation changed by this branch (this package, docs/BACKLOG.md F4 row, docs/HANDOVER.md entries)."
+  },
+  "supersedes": [],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 33767,
+      "sha256": "545816dbf926a14babfbb0ad3a2d390d491f0ea02ae1f4d8994827a407949672"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 16647,
+      "sha256": "a035586927b7686c6ba33c41db4cec293b12d7cd222025e82720f170c0b750b2"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Decisions D1-D11 with options; product/UX lines marked 'Simone product preference: TO BE CONFIRMED', data/security/architecture lines marked 'Owner decision'. Recommendations: D1-B, D2-B then D2-C, D3-D (link first, email later), D4 email-bound sha256 single-use 7-day token, D5 refuse invitees active elsewhere in slice 1, D6-A /invite route + accept RPC, D7-A then D7-B, D8-A status flip + R-A reactivation, D9-A, D10-A definer RPCs + invitation table with existing policies unchanged. No code, migration or SQL was written or run; no hosted system was read. Migration number and SQLSTATEs not reserved. Not pushed, no PR: Simone's product choices pending."
+}
