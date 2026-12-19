@@ -1,0 +1,61 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261211-settings-area",
+  "revision": "r02",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (\"PR91 Backbeat\", 2026-12-19)",
+  "task_reference": "Alberto's owner input of 2026-12-18 on r01 (options 1b, 2a, 3a, 4a, 7a, 8a, 12a proposed; 5, 6, 9, 10, 11 deferred; BACKBEAT_CALENDAR_TIME_ZONE unset in both Vercel projects; currency rule), relayed by Simone; Simone's product input on decision 8; docs/BACKLOG.md F44",
+  "source": {
+    "head": "039155ec0607e9ad140b85ad140d177ed94aa66c",
+    "branch": "staging",
+    "worktree_state": "docs/arch-settings-area-r01 (r01 head 143b7164da073b881d4f192f3d0a00195c0f9dec) with origin/staging 039155e merged in as 336b52c4f8c20ef79bf68f8b7e6169d40da33993 (no rebase); only documentation changed by this branch; r01 files unchanged."
+  },
+  "supersedes": {
+    "revision": "r01",
+    "manifest_sha256": "fae34ce235388ff073c092897b9b7d897f224b2468b32b3d05c7a1b6aed91088",
+    "reason": "Alberto's proposal of 2026-12-18 on r01: phase A specification and candidate SQL only (12a). r01 kept frozen."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 17677,
+      "sha256": "69b12a13b05730f40677c726633a2e4b0ac0f2a3ee93deb44e9a0524288717bd"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 14131,
+      "sha256": "5c495f417ae83e6b86a762a51be77979265728808d692175174db2beae56d1a3"
+    },
+    {
+      "path": "SPEC-PHASE-A.md",
+      "bytes": 13505,
+      "sha256": "dbbef1145005f0e7fa6b9916a0a61e3876a9867a709a574894372ea30a669c83"
+    },
+    {
+      "path": "candidate/workspace_settings.sql",
+      "bytes": 8000,
+      "sha256": "3633d1beeb16f58af29fabafa356184064f5e330e1aec495711fa5549cec7c38"
+    },
+    {
+      "path": "candidate/rollback.sql",
+      "bytes": 2591,
+      "sha256": "c5f7636594cec871644541c6131eaf44945874aeacfddae25eec8c09a31880ba"
+    },
+    {
+      "path": "candidate/preflight.sql",
+      "bytes": 2448,
+      "sha256": "a4156d5f1a65efd1fc4dd4e212739cce6ea5ec4b1f1d346dc860c70b7d552b47"
+    },
+    {
+      "path": "candidate/postflight.sql",
+      "bytes": 3243,
+      "sha256": "13e839221699c0edb307d7f8626692fc7c7e0fd12cd348301860316d2921165b"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Candidate SQL files are headed 'CANDIDATE - NOT APPLIED - FOR OWNER REVIEW', are not under migrations/ and were not run anywhere. Next free migration number on staging is 015 (open #92 uses 015, open #94 uses 016); not reserved. Team and member management is decided in ARCH-20261219-workspace-invitations. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
