@@ -20,12 +20,14 @@ vi.mock("next/cache", () => ({
 
 import { getBookings } from "@/lib/actions/bookings"
 import {
-  createEvent,
+  createEvent as createEventWithKey,
   listEvents,
   listEventsInProgress,
   listPromoters,
 } from "@/lib/actions/events"
 import { listArtists, getArtists } from "@/lib/actions/artists"
+// BOOK-CRE-01: every call is one creation intent with its own key.
+const createEvent = (input: Parameters<typeof createEventWithKey>[0]) => createEventWithKey(input, crypto.randomUUID())
 import { getDashboardStats } from "@/lib/actions/dashboard"
 
 const WORKSPACE = "11111111-1111-4111-8111-111111111111"
@@ -368,6 +370,7 @@ describe("event creation validation", () => {
       expect(tableOf(requests[0])).toBe("events")
       expect(requests[0].url.searchParams.get("select")).toBe("id")
       expect(requests[0].body).toEqual({
+        id: expect.any(String),
         title: "Event",
         date: "2028-02-29",
         location: "Venue",
@@ -390,6 +393,7 @@ describe("event creation validation", () => {
       eventId: EVENT,
     })
     expect(requests[0].body).toEqual({
+      id: expect.any(String),
       ...valid,
       location: null,
       status: "in_progress",

@@ -61,7 +61,7 @@ it.each(["edited", "blank"])("submits explicit %s venue and main contact strings
   }
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
   // Only the changed venue/contact fields are sent; unchanged time, duration and note are not rewritten.
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, draft))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, draft, expect.any(String)))
   expect(refresh).toHaveBeenCalledOnce()
 })
 it.each(["returned", "thrown"])("preserves the new-field draft across %s failure and retry", async (failure) => {
@@ -80,11 +80,11 @@ it.each(["returned", "thrown"])("preserves the new-field draft across %s failure
     expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(draft[key as keyof typeof draft])
   }
   const payload = draft
-  expect(updateBooking).toHaveBeenNthCalledWith(1, booking.id, payload)
+  expect(updateBooking).toHaveBeenNthCalledWith(1, booking.id, payload, expect.any(String))
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
   expect(updateBooking).toHaveBeenCalledTimes(2)
-  expect(updateBooking).toHaveBeenNthCalledWith(2, booking.id, payload)
+  expect(updateBooking).toHaveBeenNthCalledWith(2, booking.id, payload, expect.any(String))
   expect(screen.queryByRole("alert")).toBeNull()
 })
 afterEach(() => {
@@ -103,7 +103,7 @@ it.each([
   render(<EventBookingClient booking={{ ...booking, start_time: initial }} />)
   fireEvent.change(screen.getByDisplayValue(initial.slice(0, 5)), { target: { value: edited } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, { start_time: edited }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, { start_time: edited }, expect.any(String)))
   expect((screen.getByLabelText("End time") as HTMLInputElement).value).toBe(end)
   expect(screen.queryByText(/^(AM|PM)$/)).toBeNull()
   expect(screen.queryByRole("combobox")).toBeNull()
@@ -131,13 +131,13 @@ it("saves only the edited show details, converted to stored values; driver place
   await waitFor(() => expect(updateBooking).toHaveBeenCalledTimes(1))
   expect(updateBooking).toHaveBeenCalledWith("booking-a", {
     expected_audience: 1200, capacity: null, doors_close: "05:00", other_acts: "Act A\nAct B", contact_email_secondary: "second@example.test",
-  })
+  }, expect.any(String))
   // The confirmed values are the new baseline: an unchanged second save sends none of them again.
   fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "Main room" } })
   // The button reads "Saving..." until the first save settles.
   fireEvent.click(await screen.findByRole("button", { name: "Update booking" }))
   await waitFor(() => expect(updateBooking).toHaveBeenCalledTimes(2))
-  expect(updateBooking).toHaveBeenLastCalledWith("booking-a", { stage: "Main room" })
+  expect(updateBooking).toHaveBeenLastCalledWith("booking-a", { stage: "Main room" }, expect.any(String))
   await screen.findByRole("button", { name: "Update booking" })
   for (const placeholder of ["Driver name", "Driver phone number", "Distance"]) expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
   expect(screen.queryByRole("checkbox", { name: "Same driver Inbound/Outbound" })).toBeNull()
@@ -178,7 +178,7 @@ it("edits a booking date without changing other supported values", async () => {
   expect(date.value).toBe(booking.date)
   fireEvent.change(date, { target: { value: "2026-10-26" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, { date: "2026-10-26" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, { date: "2026-10-26" }, expect.any(String)))
   expect(refresh).toHaveBeenCalledOnce()
 })
 it("rejects an empty date before calling the action", async () => {
@@ -230,7 +230,7 @@ it("initializes the stored fee and supports an explicit clear", async () => {
   fireEvent.change(amount, { target: { value: "" } })
   fireEvent.change(screen.getByLabelText("Booking fee currency"), { target: { value: "" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, expect.objectContaining({ fee_amount_minor: null, fee_currency: null })))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledWith(booking.id, expect.objectContaining({ fee_amount_minor: null, fee_currency: null }), expect.any(String)))
 })
 it("preserves a financial draft across tabs and a failed save, then retries", async () => {
   updateBooking.mockResolvedValueOnce({ success: false, error: "Save failed" })
@@ -248,7 +248,7 @@ it("preserves a financial draft across tabs and a failed save, then retries", as
   updateBooking.mockResolvedValueOnce({ success: true })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce())
-  expect(updateBooking).toHaveBeenLastCalledWith(booking.id, expect.objectContaining({ fee_amount_minor: 0, fee_currency: "GBP" }))
+  expect(updateBooking).toHaveBeenLastCalledWith(booking.id, expect.objectContaining({ fee_amount_minor: 0, fee_currency: "GBP" }), expect.any(String))
 })
 it("requires the currency and does not submit an invalid fee", async () => {
   render(<EventBookingClient booking={booking} />)
@@ -266,7 +266,7 @@ it("TIME-01: a stored 25-hour duration is shown as a duration and an unrelated s
   expect(duration.value).toBe("25:00")
   fireEvent.change(screen.getAllByPlaceholderText("Venue name")[0], { target: { value: "Moon Hall" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { venue_name: "Moon Hall" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { venue_name: "Moon Hall" }, expect.any(String)))
 })
 
 it("TIME-01: a long duration can be edited, and text that is not hours:minutes is refused", async () => {
@@ -275,7 +275,7 @@ it("TIME-01: a long duration can be edited, and text that is not hours:minutes i
   const duration = screen.getByLabelText("Duration") as HTMLInputElement
   fireEvent.change(duration, { target: { value: "26:30" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { duration_minutes: 1590 }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { duration_minutes: 1590 }, expect.any(String)))
   updateBooking.mockClear()
   fireEvent.change(duration, { target: { value: "abc" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
@@ -292,7 +292,7 @@ it("TIME-01 known limit: a 24h+ duration states its hh:mm format, names the fiel
   expect(hint?.textContent).toBe("Hours and minutes (hh:mm), like 25:00 for 25 hours.")
   fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Unrelated" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { notes: "Unrelated" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { notes: "Unrelated" }, expect.any(String)))
   expect(duration.value).toBe("25:30")
   view.unmount()
   render(<EventBookingClient booking={{ ...booking, duration_minutes: 1530, notes: "Unrelated" }} />)
@@ -321,5 +321,5 @@ it("BOOK-DATE-03: a partly typed Doors open survives a tab switch and is not sav
   expect(((await screen.findByLabelText("Doors open")) as HTMLInputElement).value).toBe("22:00")
   fireEvent.change(screen.getAllByPlaceholderText("Venue name")[0], { target: { value: "Moon Hall" } })
   fireEvent.click(screen.getByRole("button", { name: "Update booking" }))
-  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { venue_name: "Moon Hall" }))
+  await waitFor(() => expect(updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { venue_name: "Moon Hall" }, expect.any(String)))
 })

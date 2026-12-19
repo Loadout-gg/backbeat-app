@@ -483,7 +483,7 @@ it("locks the fee currency while payments exist and still saves a new fee amount
   expect(panel.getByText("Payments are recorded for this booking: the fee amount can change, the fee currency cannot.")).toBeTruthy()
   fireEvent.change(panel.getByLabelText("Booking fee amount"), { target: { value: "1200" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({ fee_amount_minor: 120000, fee_currency: "EUR" }))
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({ fee_amount_minor: 120000, fee_currency: "EUR" }), expect.any(String))
 })
 it("records no payment while a fee currency change is unsaved, so the currency cannot lock at the draft", async () => {
   const panel = await open()
@@ -565,7 +565,7 @@ it("saves a percentage commission in basis points with its mode", async () => {
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({
     commission_type: "percent", commission_value: 1250, commission_mode: "included",
-  }))
+  }), expect.any(String))
 })
 it("starts a new commission as on top and saves a fixed amount in the fee currency", async () => {
   const panel = await open()
@@ -575,7 +575,7 @@ it("starts a new commission as on top and saves a fixed amount in the fee curren
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({
     commission_type: "fixed", commission_value: 25000, commission_mode: "on_top",
-  }))
+  }), expect.any(String))
 })
 it("shows the stored commission and clears all three fields together", async () => {
   const panel = await open({ commission_type: "percent", commission_value: 1505, commission_mode: "included" })
@@ -586,7 +586,7 @@ it("shows the stored commission and clears all three fields together", async () 
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({
     commission_type: null, commission_value: null, commission_mode: null,
-  }))
+  }), expect.any(String))
 })
 it.each([
   ["percent", "Commission percentage (%)", "101", "Enter a commission percentage between 0 and 100 with at most two decimals"],
@@ -632,7 +632,7 @@ it("re-reads a fixed commission in the new fee currency when the currency change
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({
     fee_amount_minor: 150000, fee_currency: "JPY", commission_type: "fixed", commission_value: 25000, commission_mode: "on_top",
-  }))
+  }), expect.any(String))
 })
 it("saves the tax note only when it changed and shows the stored one", async () => {
   const panel = await open({ tax_note: "VAT reverse charge" })
@@ -641,7 +641,7 @@ it("saves the tax note only when it changed and shows the stored one", async () 
   expect(note.maxLength).toBe(2000)
   fireEvent.change(note, { target: { value: "Withholding tax 30%" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({ tax_note: "Withholding tax 30%" }))
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({ tax_note: "Withholding tax 30%" }), expect.any(String))
   expect(panel.getByText("Free text, saved with Update booking. No tax is calculated from it.")).toBeTruthy()
 })
 
@@ -665,7 +665,7 @@ it("prefills a fixed default when the new booking's fee is in the default curren
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({
     fee_amount_minor: 100000, fee_currency: "EUR", commission_type: "fixed", commission_value: 25000, commission_mode: "included",
-  }))
+  }), expect.any(String))
 })
 it("prefills nothing and says so neutrally when the fee currency differs from the default currency", async () => {
   const panel = await open(newBooking(eurDefault))
@@ -693,7 +693,7 @@ it("prefills a JPY default as whole yen on a JPY booking and nothing on a EUR bo
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({
     fee_amount_minor: 500000, fee_currency: "JPY", commission_type: "fixed", commission_value: 30000, commission_mode: "on_top",
-  }))
+  }), expect.any(String))
 })
 it("withdraws an untouched prefill when the fee moves to another currency, but keeps a commission the user edited", async () => {
   const panel = await open(newBooking(eurDefault))
@@ -741,7 +741,7 @@ it("offers the prefill by the booking's current state: saved again without a fee
   await save()
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", expect.objectContaining({
     fee_amount_minor: 100000, fee_currency: "EUR", commission_type: null, commission_value: null, commission_mode: null,
-  }))
+  }), expect.any(String))
 })
 it("shows the mismatch notice on a saved booking in another currency that has no commission", async () => {
   const panel = await open({ fee_amount_minor: 500000, fee_currency: "JPY", artist: { ...base.artist, ...eurDefault } })

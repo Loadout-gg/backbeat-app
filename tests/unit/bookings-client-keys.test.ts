@@ -26,7 +26,9 @@ vi.mock("next/navigation", () => ({ notFound: vi.fn(), unstable_rethrow: vi.fn()
 vi.mock("@/app/dashboard/dashboard-content", () => ({ DashboardContent: () => null }))
 vi.mock("@/app/dashboard/artists/[id]/artist-profile-client", () => ({ ArtistProfileClient: () => null }))
 
-import { createBooking, getBookings } from "@/lib/actions/bookings"
+import { createBooking as createBookingWithKey, getBookings } from "@/lib/actions/bookings"
+// BOOK-CRE-01: every call is one creation intent with its own key.
+const createBooking = (input: Parameters<typeof createBookingWithKey>[0]) => createBookingWithKey(input, crypto.randomUUID())
 import DashboardPage from "@/app/dashboard/page"
 import ArtistPage from "@/app/dashboard/artists/[id]/page"
 
