@@ -292,10 +292,11 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
     }
   }
 
-  // Review TRAVEL-03: a failed or unconfirmed save shows the latest read, not the value from
-  // before the save, which a re-read during the request may have replaced.
-  const latestSaved = useRef(saved)
-  useEffect(() => { latestSaved.current = saved }, [saved])
+  // Review TRAVEL-03: a failed or unconfirmed save shows the stored value: the latest read (a re-read
+  // during the request may have replaced the value from before the save) or, Codex P2 on #86, a later
+  // confirmed save that a failed refresh read has not brought yet.
+  const latestStored = useRef(stored)
+  useEffect(() => { latestStored.current = stored }, [stored])
   const change = async (next: string) => {
     setValue(next)
     setNotice("")
@@ -305,7 +306,7 @@ function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved
       setNotice("Saved.")
       router.refresh()
     } else {
-      setValue(latestSaved.current ?? "")
+      setValue(latestStored.current)
     }
   }
 

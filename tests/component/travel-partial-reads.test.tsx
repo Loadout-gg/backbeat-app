@@ -281,3 +281,32 @@ it("F2 transport to the city: after a confirmed save whose refresh read failed, 
   expect(select().value).toBe("not_needed")
   expect(screen.queryByText("Saved.")).toBeNull()
 })
+
+// Codex P2 on #86 (5ddc046, discussion_r4989063202): a failed save returns to the last confirmed
+// value, not to an older read that a failed refresh left in place; a successful Retry then shows
+// the stored value.
+it("F2 transport to the city: a failed save after a confirmed save whose refresh read failed goes back to the confirmed value, and Retry shows the stored value", async () => {
+  const { updateBookingTransportToCity } = await import("@/lib/actions/booking-travel")
+  vi.mocked(updateBookingTransportToCity)
+    .mockResolvedValueOnce({ success: true })
+    .mockResolvedValueOnce({ success: false, error: "Unable to save transport to the city. Please try again." })
+  m.getBookingTravel.mockResolvedValueOnce(loaded)
+  const view = render(await open())
+  const select = () => screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement
+  m.refresh.mockImplementationOnce(async () => {
+    m.getBookingTravel.mockResolvedValueOnce({ ...loaded, transportToCity: "unavailable" })
+    view.rerender(await open())
+  })
+  await act(async () => { fireEvent.change(select(), { target: { value: "artist" } }) })
+  await waitFor(() => expect(screen.getByText("Transport to the city could not be refreshed. Showing the last loaded choice.")).toBeTruthy())
+  expect(select().value).toBe("artist")
+
+  await act(async () => { fireEvent.change(select(), { target: { value: "not_needed" } }) })
+  expect(screen.getByText("Unable to save transport to the city. Please try again.")).toBeTruthy()
+  expect(select().value).toBe("artist")
+
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, transportToCity: "artist" })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry transport to the city" })) })
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry transport to the city" })).toBeNull())
+  expect(select().value).toBe("artist")
+})
