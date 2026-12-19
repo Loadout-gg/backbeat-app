@@ -30,6 +30,9 @@ export default function NewEventPage() {
   const [lookupAttempt, setLookupAttempt] = useState(0)
   const [promoterDialogOpen, setPromoterDialogOpen] = useState(false)
   const [promoterSaving, setPromoterSaving] = useState(false)
+  // BOOK-CRE-01: one id per visit of this page (one creation intent), sent again on every retry and
+  // never replaced after a success, so a lost answer or a slow navigation cannot add a second event.
+  const [creationKey] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
     let active = true
@@ -73,7 +76,7 @@ export default function NewEventPage() {
         status: selectedStatus as "in_progress" | "confirmed" | "cancelled",
         artist_id: selectedArtist === "none" ? undefined : selectedArtist,
         promoter_id: selectedPromoter === "none" ? undefined : selectedPromoter,
-      })
+      }, creationKey)
 
       if (result.success) {
         // Stay locked until the route changes: re-enabling here would let a

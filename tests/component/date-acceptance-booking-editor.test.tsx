@@ -51,7 +51,7 @@ it("an unrelated note edit on an in-range (past) booking saves only the note", a
   renderEditor()
   fireEvent.change(screen.getByLabelText("Note"), { target: { value: "New note" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { notes: "New note" })
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { notes: "New note" }, expect.any(String))
 })
 
 it.each([["0026-12-14"], ["2612-12-14"], ["1999-12-31"], ["2101-01-01"]])("booking date %s is not written; the draft stays", async (value) => {
@@ -69,7 +69,7 @@ it.each([["2000-01-01"], ["2100-12-31"]])("booking date boundary %s is written",
   renderEditor()
   fireEvent.change(screen.getByLabelText("Booking date"), { target: { value } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { date: value })
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { date: value }, expect.any(String))
 })
 
 it("hold expiry outside the range is not written and is named", async () => {
@@ -80,7 +80,7 @@ it("hold expiry outside the range is not written and is named", async () => {
   expect(alertText()).toContain("Enter a hold expiry date between 2000 and 2100")
   fireEvent.change(screen.getByLabelText("Hold expires on (optional)"), { target: { value: "2027-01-02" } })
   await save()
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { hold_expires_on: "2027-01-02" })
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith("booking-a", { hold_expires_on: "2027-01-02" }, expect.any(String))
 })
 
 it("a payment due date outside the range is not written and is named", async () => {

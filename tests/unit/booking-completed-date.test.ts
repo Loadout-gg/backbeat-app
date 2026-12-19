@@ -7,13 +7,23 @@ const state = vi.hoisted(() => ({ client: null as unknown }))
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => state.client) }))
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentWorkspaceId: vi.fn(async () => "ws-a") }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
-import { updateBooking, updateBookingStatus } from "@/lib/actions/bookings"
+import { updateBooking as updateBookingAt, updateBookingStatus } from "@/lib/actions/bookings"
+// BF02: the version of the copy the draft was loaded from, sent back untouched.
+const SEEN_VERSION = "2026-12-01T10:00:00.123456+00:00"
+// Like the editor: each confirmed save moves the draft to the version it returned.
+let seenVersion = SEEN_VERSION
+const updateBooking = async (bookingId: string, patch: Parameters<typeof updateBookingAt>[1]) => {
+  const { version, ...result } = await updateBookingAt(bookingId, patch, seenVersion)
+  if (version) seenVersion = version
+  return result
+}
 
 const ID = "11111111-1111-4111-8111-111111111111"
 const FUTURE = "A completed booking cannot be moved to a future date."
 let booking: Record<string, unknown>
 const reset = (status: string, date = "2026-12-01") => {
-  booking = { id: ID, workspace_id: "ws-a", status, date, notes: null }
+  booking = { id: ID, workspace_id: "ws-a", status, date, notes: null, updated_at: SEEN_VERSION }
+  seenVersion = SEEN_VERSION
   state.client = fakeDb({ bookings: [booking] }).client
 }
 beforeEach(() => {
