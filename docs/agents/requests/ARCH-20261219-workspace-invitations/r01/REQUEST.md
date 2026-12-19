@@ -16,7 +16,16 @@ Decide how a second person joins an existing Backbeat workspace and how that per
 
 ### Product preferences by Simone
 
-None recorded yet. Every product/UX choice below carries the line **"Simone product preference: TO BE CONFIRMED"**. Simone's answers, when given, are functional needs under [r03 point 3](../../../decisions/GOV-20261123-POINT3-R03.md): a product need, **not** an access grant and not an activation. Lines marked **"Owner decision"** are data, security or architecture and are Alberto's.
+Confirmed by Simone on 2026-12-19 (addendum to the task brief, before this revision was delivered). They are recorded as **"Simone product preference"** on the matching decisions; the other options stay listed because the data, security and architecture parts remain Alberto's. Product choices not covered by the addendum keep **"Simone product preference: TO BE CONFIRMED"**.
+
+| ID | Preference | Decisions |
+|---|---|---|
+| SP1 | Only the **Master** invites. | D1 (D1-A) |
+| SP2 | Invitations go out by **automatic email from the start**. | D3 (D3-B), D7 (critical path) |
+| SP3 | A new member joins with the **base role** (`member`); the **Master can change the role at any time** from the team panel. | D2 (D2-A + role change in slice 1) |
+| SP4 | A deactivated member **loses access immediately**; **their bookings keep their name and can be reassigned**. | D8 (D8-A), D9 (conflict K1 with 011, see D9) |
+
+Simone's preferences are functional needs under [r03 point 3](../../../decisions/GOV-20261123-POINT3-R03.md): a product need, **not** an access grant and not an activation. Lines marked **"Owner decision"** are data, security or architecture and are Alberto's.
 
 Existing product direction that applies (not new decisions): PDR v0.1 "every active team member sees and works on everything (only agency settings reserved to master/admin)" (register `PRODUCT-PDR-V01`, E17); referente membership-end rule (Simone, 2026-12-05, in 011, E9).
 
@@ -64,8 +73,8 @@ Each decision lists options, consequences and one recommendation (not approval).
 | **D1-B** Master and admins | Active Master and active admins invite and manage members; only the Master manages admins (D2) | Matches 013/014 ("master/admin" for agency settings) and promoter-portal R2.3 ("only master/admin invite and revoke"). Needs a rule so an admin cannot promote itself or remove the Master. |
 | **D1-C** Any active member invites, Master/admin approve | Two-step | More UI and states for little gain at agency size. Not recommended. |
 
-Recommendation: **D1-B**, with the guards in D2.
-Simone product preference: TO BE CONFIRMED (who in an agency should be able to add colleagues).
+Recommendation: **D1-A**, following SP1 (no security objection; it is the tightest rule). D1-B stays available if the Master becomes a bottleneck.
+Simone product preference: **D1-A, Master only** (SP1, 2026-12-19). Consequence: admins have no team-management rights; the `admin` role keeps only its 011/013/014 meaning.
 Owner decision: the authority rule itself (which role may create, change or end memberships) and its database enforcement.
 
 ### D2. Roles assignable and when the role is chosen
@@ -74,29 +83,30 @@ Roles stay `master/admin/member` (no new role). The Master is created only by th
 
 | Option | When the role is set | Consequences |
 |---|---|---|
-| **D2-A** Always `member`, promote later | Invite carries no role; a later role change makes an admin | One less field on the invite. Needs a role-change action anyway. |
+| **D2-A** Always `member`, promote later | Invite carries no role; a later role change makes an admin | One less field on the invite. Needs a role-change action in the same slice (SP3). |
 | **D2-B** Chosen at invite (`admin` or `member`), fixed | Role on the invitation row, copied at acceptance | Simple slice; no role-change action. Wrong role means deactivate and re-invite. |
 | **D2-C** Chosen at invite and changeable after | D2-B plus "change role" in the team panel | Complete. One more privileged action. |
 
-Guards for any option: nobody changes their own role or status; an admin may invite/manage only `member`s; only the Master may grant or remove `admin`; `master` is never assignable by invite or role change; a workspace always keeps exactly one active Master.
+Guards for any option: nobody changes their own role or status; only the Master may grant or remove `admin` (with D1-B, an admin would manage only `member`s); `master` is never assignable by invite or role change (Master transfer is out of this request); a workspace always keeps exactly one active Master.
 Role meaning today (no change proposed): admin and member see and edit the same business data (PDR; F2). Admin differs only in team management and the 011/013/014 settings and assignment rules.
-Recommendation: **D2-B in slice 1, D2-C in a later slice.**
-Simone product preference: TO BE CONFIRMED (role chosen at invite or after; admin allowed at invite).
+Recommendation: **D2-A with the Master's role change (`member` ↔ `admin`) in slice 1**, following SP3. This adds the `member_set_role` function to slice 1 (D10, D11).
+Simone product preference: **D2-A + role change by the Master at any time** (SP3, 2026-12-19): the new member joins as `member`; the Master changes the role from the panel.
 Owner decision: the guard set and the "one active Master" invariant.
 
 ### D3. Invitation channel
 
 | Option | Channel | Consequences |
 |---|---|---|
-| **D3-A** Copyable link only | Master/admin copies a single-use link and sends it themselves (WhatsApp, mail client) | No provider, domain or secret. Onboarding can ship on staging now. Link can be forwarded: mitigated by email binding (D4-A). The sender's own channel is outside Backbeat. |
+| **D3-A** Copyable link only | The inviter copies a single-use link and sends it themselves (WhatsApp, mail client) | No provider, domain or secret. Onboarding can ship on staging now. Link can be forwarded: mitigated by email binding (D4-A). The sender's own channel is outside Backbeat. |
 | **D3-B** Email only | Backbeat sends the invite through a provider | Familiar flow. Blocked on D7 (provider, domain, secrets, Auth SMTP). |
 | **D3-C** Both | Email sent, link also copyable | Most flexible; two delivery paths to test. |
 | **D3-D** Phased: D3-A first, then D3-C | Slice 1 link only; email added when D7 is ready, same token model | Client onboarding does not wait for production email. The token design must not change between phases. |
 
 Note: for **promoter** invitations Simone asked for email only, "no copied-link fallback" (promoter-portal R2.4, E18). That rule is for external promoters; for agency team members her preference is not recorded.
-Recommendation: **D3-D.**
-Simone product preference: TO BE CONFIRMED (link first acceptable for team members?).
-Owner decision: accepting a forwardable bearer link for membership (mitigated by D4), and the email phase under D7.
+Recommendation: **D3-B (email from the start), following SP2**, with D4 binding. **D3-D stays the fallback for the owner**: if D7 (provider, domain, Auth SMTP) cannot be ready in time, slice 1 ships with the copyable link and email is added later on the same token model, so client onboarding does not wait.
+**Critical path:** with SP2, the production email decision (D7) and the hosted Auth email readback (U1) are now on the critical path of the first slice. No invitation can reach a client until Alberto chooses and configures the provider, the sending domain and the secrets, on staging and production.
+Simone product preference: **D3-B, automatic email from the start** (SP2, 2026-12-19).
+Owner decision: provider/domain/secrets (D7); whether to fall back to D3-D; with D3-D, accepting a forwardable link for membership (mitigated by D4).
 
 ### D4. Token design
 
@@ -105,7 +115,7 @@ Owner decision: accepting a forwardable bearer link for membership (mitigated by
 | D4.1 Secret | 256-bit random; only `sha256` stored; raw value shown once to the inviter (link) or put once in the email | As stated |
 | D4.2 Expiry | **A** 7 days · B 72 hours · C 48 hours | **A 7 days** (same as promoter-portal D4.1); Simone may prefer shorter |
 | D4.3 Use | Single use: first successful acceptance consumes it | Single use |
-| D4.4 Revocation | Master/admin revoke a pending invite; re-inviting the same email revokes the previous pending invite | As stated |
+| D4.4 Revocation | The inviter (Master, SP1) revokes a pending invite; re-inviting the same email revokes the previous pending invite | As stated |
 | D4.5 Binding | **A** Bound to email: accepted only by a signed-in user whose confirmed email equals the invite email (case-insensitive, trimmed) · **B** Bearer: anyone holding the link joins | **A**. With a copyable link (D3-A) binding is what stops a forwarded link from adding a stranger. B is not recommended |
 | D4.6 Uniqueness | At most one pending invite per `(workspace, email)` | As stated |
 | D4.7 Refusal copy | One uniform "This invitation is not valid. Ask for a new one." for unknown, expired, used, revoked or wrong-email tokens; no detail that confirms an email or workspace | As stated |
@@ -120,7 +130,7 @@ Owner decision: binding, hashing, single use and the uniform refusal (security p
 | 5a No account | — | Sign up with the invited email (existing OTP flow), then accept | As stated; signup must return to the invite, not to `/onboarding` (D6) |
 | 5b Account, no workspace (onboarding not completed) | Would land on `/onboarding` and could create its own workspace | Accept sets membership + onboarding selection | As stated |
 | 5c Account, active member of another workspace | One selected workspace per user; bootstrap fails on >1 active memberships with no selection (F5) | **A** Refuse in slice 1: "This email already belongs to another workspace" (shown to the invitee only, after sign-in) · **B** Allow a second membership; keep the current selection; no switch UI until the multi-workspace selector (F4 "multi-workspace selection") · **C** Allow and add the workspace selector in the same slice | **A in slice 1**; C as a later slice. B leaves an invisible membership |
-| 5d Was a member of this workspace, now `inactive` | Membership row exists | **A** Reactivation only (D8), invite refused · **B** Invite reactivates | **A**: one path back, done by Master/admin |
+| 5d Was a member of this workspace, now `inactive` | Membership row exists | **A** Reactivation only (D8), invite refused · **B** Invite reactivates | **A**: one path back, done by the Master (SP1) |
 | 5e Already an active member of this workspace | — | Accept is a no-op success; invite consumed | As stated |
 | 5f Created its own (empty) workspace before accepting | Is Master of it | Same as 5c | Same as 5c |
 
@@ -150,8 +160,8 @@ Configured today (repository view): nothing for application email. No provider, 
 | **D7-B** Resend for application email + Supabase Auth custom SMTP through Resend | Sending subdomain (for example `mail.backbeat.show`, U5) with SPF, DKIM, DMARC; From "Backbeat" or "<Workspace> via Backbeat"; API key as server-only secret per environment; one shared Backbeat mail module (as proposed in promoter-portal D4.5) | One provider for Auth OTP and invites. New dependency, secrets, DNS, personal data (email addresses) sent to a processor. |
 | **D7-C** Auth-only email (D6-C) | Supabase sends invites | See D6-C. Not recommended. |
 
-Recommendation: **D7-A for slice 1, D7-B for the email phase**, shared with the promoter-portal email decision so there is one provider.
-Simone product preference: TO BE CONFIRMED (sender display name; invite email wording).
+Recommendation: **D7-B for slice 1** (SP2 puts email on the critical path), shared with the promoter-portal email decision so there is one provider. **D7-A (no app email) remains the owner's fallback** together with D3-D if the provider cannot be set up in time. Either way U1 must be answered first: the invitee who has no account still needs the signup OTP from hosted Auth.
+Simone product preference: **email from the start** (SP2). Still TO BE CONFIRMED: sender display name and invite email wording.
 Owner decision: provider, sending domain, secrets, Auth SMTP on staging and production, data-processing terms. Alberto alone configures them.
 
 ### D8. Deactivation and reactivation
@@ -164,33 +174,38 @@ Owner decision: provider, sending domain, secrets, Auth SMTP on staging and prod
 
 Guards: the Master cannot be deactivated; nobody deactivates themselves; an admin deactivates only members (D2).
 Bootstrap side effect: a user whose only membership is `inactive` cannot create a new workspace ("Inactive or pending membership; contact your workspace administrator", F5). **Option:** keep (fail closed) or allow such a user to create their own workspace.
-Reactivation: **R-A** Master/admin flips back to `active`, role kept · **R-B** flip back, role reset to `member` · **R-C** only by a new invite. Recommendation: **R-A** (admin reactivation only by the Master, per D2). 011 does not restore referente slots on reactivation; they stay "to assign".
-Recommendation: **D8-A + R-A**, no hard delete in F4.
-Simone product preference: TO BE CONFIRMED (wording of the ended-access screen; role on reactivation; whether a removed person may start their own agency).
+Reactivation: **R-A** the Master (SP1) flips back to `active`, role kept · **R-B** flip back, role reset to `member` · **R-C** only by a new invite. Recommendation: **R-A**. 011 does not restore referente slots on reactivation; they stay "to assign".
+Recommendation: **D8-A + R-A**, no hard delete in F4. D8-A meets "loses access immediately" for data (next request). If Simone's "immediately" also means being signed out at once, that is D8-B (owner decision, service-role Auth call).
+Simone product preference: **immediate loss of access** (SP4, 2026-12-19). Still TO BE CONFIRMED: wording of the ended-access screen; role on reactivation; whether a removed person may start their own agency.
 Owner decision: sessions policy, no hard delete, bootstrap behavior for inactive-only users.
 
 ### D9. Data of a deactivated or removed member
 
 | Data | Today | Options | Recommendation |
 |---|---|---|---|
-| Referente of artists and open bookings | 011 clears to "to assign", audited `membership_end` (F10; Simone's rule, 2026-12-05) | Keep; optional later "reassign all to …" bulk action | Keep 011 rule; bulk reassign later (product) |
+| Referente of artists and open bookings | 011 clears to "to assign", audited `membership_end` (F10; Simone's rule, 2026-12-05) | **D9-R1** Keep the 011 rule; the booking shows "Previously: <name>" from `referente_audit` until someone is assigned · **D9-R2** Change 011: open bookings keep the inactive member as referente until reassigned (artists too, or artists still cleared) · plus, either way, single reassign (exists in 011) and an optional "reassign all of <name> to …" action | See conflict K1 below |
 | Referente of completed/cancelled bookings | Kept as locked history (011) | Keep | Keep |
 | Names in history (referente audit, receipts `uploaded_by`/`voided_by`, contracts `created_by`/`updated_by`, travel-document audit `actor_id`) | Ids only, no FK; names resolved through `backbeat_workspace_member_names`, which returns **active** members only (E9) | **D9-A** Keep inactive membership rows forever; a name read for history labels returns active **and inactive** members of the same workspace (name only) · **D9-B** Snapshot the display name into each audit row at write time (changes 009/011/013/014 audit contracts) · **D9-C** Show "Former member" for inactive users | **D9-A** (no audit contract change); D9-C if Alberto prefers not to keep showing names |
 | Auth account deletion | `auth.users` delete cascades profile, memberships, onboarding (001); referente FK `SET NULL` | Out of F4; account deletion and retention are a separate request | Out of scope; note only |
 | Retention of an inactive member's name/email in the workspace | No rule | Owner sets a period or "until workspace deletion" | Owner decision |
 
-Simone product preference: TO BE CONFIRMED (history shows the former member's name or "Former member").
+**K1, conflict with an existing rule.** SP4 says a deactivated member's bookings "keep their name and can be reassigned". 011 (Simone's membership-end rule of 2026-12-05, inside Alberto's option A) clears the referente on open bookings and artists on deactivation and states "An assignable referente is always an active member". Completed/cancelled bookings already keep the name. Two readings:
+- **D9-R1 (recommended, no 011 change):** the open booking is cleared as today, but the UI shows the former referente's name from the audit until it is reassigned. The name is kept visibly; data rules unchanged.
+- **D9-R2 (011 change):** the inactive member stays stored as referente on open bookings until reassigned. Changes the 011 trigger, its "always an active member" invariant, the "to assign" filters and the referente SQL suite: reserved, needs Alberto and a new 011 follow-up migration.
+Simone must say which reading she means (QS7); Alberto decides if D9-R2.
+
+Simone product preference: **bookings keep the deactivated member's name and can be reassigned** (SP4, 2026-12-19); this implies D9-A or D9-B for names in history, not D9-C. Reading of "keep their name" on open bookings: TO BE CONFIRMED (K1).
 Owner decision: whether inactive members' names stay visible to the team, retention, and no-hard-delete.
 
 ### D10. Database shape, RLS impact, migration and rollback (described, not written)
 
 | Option | Shape | Consequences |
 |---|---|---|
-| **D10-A** Invitation table + SECURITY DEFINER functions; no change to existing policies | New `workspace_invitations(id, workspace_id, email_normalized, role CHECK admin/member, token_hash UNIQUE, created_by, created_at, expires_at, accepted_at, accepted_by, revoked_at, revoked_by)`; RLS on, `SELECT` for active Master/admin of the workspace, no direct write grants. Functions (EXECUTE to `authenticated` only, `search_path = ''`, actor = `auth.uid()`): `invite_create`, `invite_revoke`, `invite_accept(token)`, `member_set_status`, (later) `member_set_role`, `workspace_team_list`. New helper "is active Master/admin". Accept: row lock on the invite, email binding against `auth.users.email` with `email_confirmed_at` set, upsert membership `active`, set onboarding selection only when none is selected (5b). Append-only `workspace_member_audit` (`invited`, `invite_revoked`, `accepted`, `deactivated`, `reactivated`, `role_changed`), no FKs, as 011's audit. | Same pattern as 003 bootstrap and 011. `backbeat_is_active_member` and every business policy unchanged. `workspace_members` still has no direct write grant. New SQLSTATEs (next unused after those claimed by 009–014). |
+| **D10-A** Invitation table + SECURITY DEFINER functions; no change to existing policies | New `workspace_invitations(id, workspace_id, email_normalized, role CHECK admin/member (always `member` under SP3; kept for D2-B/C), token_hash UNIQUE, created_by, created_at, expires_at, accepted_at, accepted_by, revoked_at, revoked_by)`; RLS on, `SELECT` for the active Master of the workspace (Master/admin under D1-B), no direct write grants. Functions (EXECUTE to `authenticated` only, `search_path = ''`, actor = `auth.uid()`): `invite_create`, `invite_revoke`, `invite_accept(token)`, `member_set_status`, `member_set_role` (slice 1, SP3), `workspace_team_list`. New helper "is active Master" (Master/admin under D1-B). Accept: row lock on the invite, email binding against `auth.users.email` with `email_confirmed_at` set, upsert membership `active`, set onboarding selection only when none is selected (5b). Append-only `workspace_member_audit` (`invited`, `invite_revoked`, `accepted`, `deactivated`, `reactivated`, `role_changed`), no FKs, as 011's audit. | Same pattern as 003 bootstrap and 011. `backbeat_is_active_member` and every business policy unchanged. `workspace_members` still has no direct write grant. New SQLSTATEs (next unused after those claimed by 009–014). |
 | **D10-B** Row policies on `workspace_members` | Grant UPDATE(status, role) to `authenticated` with role-aware policies | Column grants + policy logic must stop self-promotion and Master removal; easier to get wrong; harder to audit. Not recommended. |
 | **D10-C** Service-role server path | App uses the service-role client for membership writes | Against `architecture.md` line 42 and the single-importer rule of `privileged.ts` (E3, E16). Not recommended. |
 
-Team list (`workspace_team_list`): name, role, status for every active member; **email** of members and pending invites only for Master/admin (D1-B). Showing colleagues' emails is new disclosure (profiles are own-row only today, E7): owner decision.
+Team list (`workspace_team_list`): name, role, status for every active member; **email** of members and pending invites only for the Master (SP1; Master/admin under D1-B). Showing colleagues' emails is new disclosure (profiles are own-row only today, E7): owner decision.
 Migration: one additive file, number = next unused at implementation time (after 014 and the recoverable-deletion proposal), **not reserved**. Target-marker guard as 009/011 (`backbeat-dev`, `hosted:hupkygptbvnzrihrlcxv`); production not an allowed target. `ops/supabase/workspace-invitations/{preflight,postflight,verify,rollback}.sql`.
 Dependency on 011: the referente membership-end trigger (011) fires on deactivation only where 011 is applied (U2). Order: 011 applied before activating deactivation, or D8 ships with a note that referente slots are not cleared.
 Rollback: drop the new functions (app then shows "Team management is not available"), rename `workspace_invitations` and the audit table to `_rollback_backup` (009 precedent); membership rows created by acceptance are data and **stay**: Alberto chooses between leaving them `active` or setting them `inactive` (owner decision, stated in the rollback script header). No existing row is rewritten by the forward migration.
@@ -201,16 +216,17 @@ Owner decision: all of D10.
 
 Proposed slice 1 (after approval of D1–D10):
 
-1. Migration (D10-A): invitations, membership audit, invite create/revoke/accept, member deactivate/reactivate, team list.
-2. Settings › Team: member list (name, role, status), pending invites, "Invite" (email + role `member`/`admin`), copy link, revoke, deactivate, reactivate. Master/admin only for actions; other members see the list without emails (if D10 email rule).
+1. Migration (D10-A): invitations, membership audit, invite create/revoke/accept, member deactivate/reactivate, **role change**, team list.
+2. Settings › Team: member list (name, role, status), pending invites, "Invite" (email only; joins as `member`, SP3), resend, revoke, deactivate, reactivate, change role. **Master only** for actions (SP1); other members see the list without emails (if D10 email rule).
+2b. Invitation email through the provider chosen in D7 (SP2), sent by a server action after the invite row is written; the raw token appears only in the email.
 3. `/invite/<token>` route (D6-A), signup/login return to it, accept, uniform refusal; onboarding shows a pending invite.
 4. Ended-access screen for an inactive member.
 5. Refuse invitees active in another workspace (5c-A).
-6. No email sending, no role change after invite, no workspace selector, no Master transfer.
+6. No workspace selector, no Master transfer, no admin team-management rights.
 
-Gate before a real client uses it: U1 answered (the invitee must receive the signup OTP).
-Later slices: email via the chosen provider (D7-B); role change (D2-C); workspace selector (5c-C); bulk referente reassign.
-Simone product preference: TO BE CONFIRMED (slice content and order).
+Gates before a real client uses it: U1 answered (the invitee must receive the signup OTP) **and** D7 provider/domain/secrets configured by Alberto on the target. If D7 is not ready, the owner's fallback is D3-D: the same slice with a copyable link instead of 2b.
+Later slices: workspace selector (5c-C); bulk referente reassign (unless K1 puts it in slice 1).
+Simone product preference: **SP1–SP4 applied above**; remaining slice details (screen wording, reassign-all action) TO BE CONFIRMED.
 Owner decision: the slice's security scope and its activation on staging.
 
 ## 5. Impact and compatibility
@@ -222,10 +238,10 @@ Owner decision: the slice's security scope and its activation on staging.
 | Schema / existing data | Additive tables and functions; no existing row rewritten |
 | Tenancy / RLS / grants | Existing policies and helper unchanged; new table RLS (reserved); first membership writes after bootstrap (reserved) |
 | Auth | New public route; signup return path; no Auth config change in slice 1 |
-| API / DTO | New team DTO (name, role, status; email for Master/admin) |
+| API / DTO | New team DTO (name, role, status; email for the Master) |
 | Privacy | Invite email addresses stored (normalized) for pending/expired invites: retention needed (Q-A7) |
-| Dependencies / external services | None in slice 1; email phase adds a provider (D7-B) |
-| Operations | Alberto applies the migration on staging; U1 readback |
+| Dependencies / external services | Email provider in slice 1 (SP2, D7-B): new dependency or HTTP client, server-only API key per environment, sending domain DNS. None if the owner falls back to D3-D |
+| Operations | Alberto applies the migration on staging; U1 readback; Alberto configures provider, domain, secrets and Auth SMTP (critical path) |
 | Rollback | As D10 |
 
 ## 6. Rollout, rollback and failure states
@@ -233,20 +249,22 @@ Owner decision: the slice's security scope and its activation on staging.
 - Numbering: next unused, not reserved. SQLSTATEs: next unused, not reserved.
 - Kill switch: server flag `TEAM_INVITES_ENABLED` (default off): off → "Invite" hidden, `/invite/*` shows "Invitations are not available", accept refused. Deactivation stays available (it only removes access).
 - Order: migration applied on staging by Alberto → app PR merged → flag on staging → synthetic multi-member acceptance (E20 list) → production only on Alberto's release decision.
-- Stop conditions: guard failure; an accept that succeeds with a different email; an admin able to change the Master or its own role; any business-table policy diff in postflight.
+- Stop conditions: guard failure; an accept that succeeds with a different email; any non-Master able to invite or change a role; the Master able to change its own role or status; any business-table policy diff in postflight; an invitation email sent from a non-production environment to a non-synthetic address.
 - Failure copy: honest "not available" / "could not be loaded" states; uniform invite refusal (D4.7).
 
 ## 7. Acceptance and smallest next step
 
 | Check | Observable outcome | Test | Authority |
 |---|---|---|---|
-| AC1 | Master and admin create an invite; a member cannot | SQL + action unit | Local |
+| AC1 | Only the active Master creates, revokes or resends an invite; admin and member cannot (SP1) | SQL + action unit | Local |
 | AC2 | Token stored only as `sha256`; raw token never logged | SQL + unit | Local |
 | AC3 | Accept with matching confirmed email → active membership with the invited role; onboarding selection set only when none | SQL | Local |
 | AC4 | Wrong email, expired, used, revoked, unknown token → identical refusal, no membership | SQL + route test | Local |
 | AC5 | Invitee active in another workspace → refused (5c-A) | SQL | Local |
 | AC6 | Deactivated member: next request returns no business rows; app shows ended-access screen | SQL + component | Local |
-| AC7 | Master cannot be deactivated or demoted; no self-change; admin cannot touch admins | SQL | Local |
+| AC7 | Master cannot be deactivated or demoted; no self-change; Master changes `member` ↔ `admin`; nobody else changes roles (SP3) | SQL | Local |
+| AC7b | Invitation email sent once per invite/resend with the link; the raw token is not stored or logged; a provider failure leaves the invite pending with an honest "email not sent" state | Unit + staging with a synthetic inbox | Local / Alberto |
+| AC7c | Deactivated member's bookings show their name and can be reassigned, per the K1 reading | SQL + component | Local |
 | AC8 | 011 applied: deactivation clears referente on artists/open bookings only | SQL (existing referente suite + new case) | Local |
 | AC9 | Every action writes exactly one membership-audit row; audit append-only | SQL | Local |
 | AC10 | Existing policies and `backbeat_is_active_member` byte-identical before/after (postflight) | SQL | Local / Alberto |
@@ -260,27 +278,28 @@ Smallest sequence after approval: (1) migration candidate + SQL suite (local); (
 
 For **Alberto** (owner decisions):
 
-1. **QA1 (D1, D2)**: Master + admins invite and manage members, Master alone manages admins, one active Master invariant?
-2. **QA2 (D3, D4)**: Copyable, email-bound, single-use, hashed link with 7-day expiry acceptable for team membership, before email exists?
+1. **QA1 (D1, D2)**: Master alone invites, manages members and changes roles (SP1, SP3); one active Master invariant; new members join as `member`?
+2. **QA2 (D3, D4)**: Email from the start (SP2) with an email-bound, single-use, hashed, 7-day token? If D7 cannot be ready in time, do you accept the D3-D fallback (copyable link first)?
 3. **QA3 (D5)**: Refuse invitees already active in another workspace in slice 1? May acceptance set the onboarding selection?
 4. **QA4 (D6)**: Accept a second public route `/invite/<token>` with the stated headers?
-5. **QA5 (D7)**: Which email provider and sending domain; who configures Auth custom SMTP on staging and production; can you read back U1 now (no secrets)?
-6. **QA6 (D8)**: Status flip only (no session revocation, no hard delete)? May an inactive-only user create their own workspace?
-7. **QA7 (D9, D10)**: May inactive members' names stay visible in history (D9-A)? May Master/admin see members' and invitees' emails? Retention of expired/revoked invitation rows and of inactive memberships?
+5. **QA5 (D7), critical path**: Which email provider and sending domain; who configures Auth custom SMTP on staging and production, and when; can you read back U1 now (no secrets)?
+6. **QA6 (D8)**: Status flip only (data access ends at the next request, no session revocation, no hard delete), or also sign-out (D8-B) for SP4 "immediately"? May an inactive-only user create their own workspace?
+6b. **QA6b (D9, K1)**: If Simone means D9-R2, may 011's membership-end rule change so open bookings keep an inactive referente until reassigned?
+7. **QA7 (D9, D10)**: May inactive members' names stay visible in history (D9-A)? May the Master see members' and invitees' emails? Retention of expired/revoked invitation rows and of inactive memberships?
 8. **QA8 (D10)**: D10-A shape; rollback choice for accepted memberships (leave active or set inactive)?
 9. **QA9 (D11)**: Authorized scope after the decision: specification only, or bounded local implementation of slice 1 (migration candidate + app behind the flag)?
 10. **QA10 (U2, U3)**: Which of 011–014 are applied on staging; which env var names exist on `backbeat-staging` and `backbeat-app`?
 
 For **Simone** (product, no access effect):
 
-1. **QS1**: Who invites: Master only or Master + admins?
-2. **QS2**: Role chosen at invite (member/admin) or always member then promote?
-3. **QS3**: Copyable link first, email later: acceptable for the first client?
+1. **QS1**: ANSWERED (SP1): Master only.
+2. **QS2**: ANSWERED (SP3): joins as member; Master changes the role at any time.
+3. **QS3**: ANSWERED (SP2): automatic email from the start; link-first kept only as the owner's fallback.
 4. **QS4**: Invite expiry (7 days proposed).
 5. **QS5**: Invitee already in another agency: refuse for now?
 6. **QS6**: Reactivation keeps the old role or resets to member?
-7. **QS7**: History shows a former member's name or "Former member"?
-8. **QS8**: Team list: may every member see the list (names, roles), with emails only for Master/admin?
+7. **QS7**: PARTLY ANSWERED (SP4): the name stays. Open (K1): on open bookings, is the name shown as "Previously: <name>" with the booking back in "to assign" (D9-R1), or does the member stay the stored referente until reassigned (D9-R2)?
+8. **QS8**: Team list: may every member see the list (names, roles), with emails only for the Master?
 9. **QS9**: Sender name and invite email wording (email phase).
 10. **QS10**: Slice 1 content as in D11?
 11. **QS11**: Does the onboarding client already have a Backbeat account (U4)?
@@ -289,7 +308,7 @@ For **Simone** (product, no access effect):
 
 Paused: F4 implementation entirely (no migration, app code, route, provider or env change).
 Independent authorized work: none in this branch.
-Actions already performed: read-only static inspection of repository files at `e7dd76b`; this package; `docs/BACKLOG.md` F4 row and `docs/HANDOVER.md` entries.
+Actions already performed: read-only static inspection of repository files at `e7dd76b`; this package; `docs/BACKLOG.md` F4 row and `docs/HANDOVER.md` entries. Amended in place on 2026-12-19 with Simone's preferences SP1–SP4 **before any delivery** (no earlier bytes were sent; the earlier local ZIP was replaced).
 Unrun checks: all SQL, unit, route, staging and email checks (nothing implemented). No database, Supabase, Auth, Vercel, Resend or browser access was used.
 Attachments: [EVIDENCE.md](EVIDENCE.md), `package.json` (manifest).
 Delivery status: committed locally on `docs/arch-f4-workspace-invitations`; **not pushed, no PR** (Simone's instruction: product choices still to be confirmed). ZIP built locally outside the repository. `DELIVERY_INCOMPLETE` until Simone authorizes publication and Alberto receives it.

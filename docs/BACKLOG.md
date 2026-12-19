@@ -8,7 +8,7 @@ Status values: `Proposed` (not yet discussed) · `Needs decision` · `Ready` · 
 
 | ID | Item | Effort | Impact | Needs first | Status |
 |---|---|---|---|---|---|
-| F4 | Team and invitations: invite flow, member management, role permission matrix + RLS, multi-workspace selection | Very high | High | Request package: roles, invite channel, production email, data on removal. Drafted: [ARCH-20261219-workspace-invitations r01](agents/requests/ARCH-20261219-workspace-invitations/r01/REQUEST.md) (D1–D11, recommendations not approved; Simone's product preferences and Alberto's owner decisions open; not yet delivered) | Needs decision |
+| F4 | Team and invitations: invite flow, member management, role permission matrix + RLS, multi-workspace selection | Very high | High | Request package: roles, invite channel, production email, data on removal. Drafted: [ARCH-20261219-workspace-invitations r01](agents/requests/ARCH-20261219-workspace-invitations/r01/REQUEST.md) (D1–D11, recommendations not approved; Simone's preferences of 2026-12-19: Master-only invites, automatic email from the start, join as member with Master role change, immediate loss of access with bookings keeping the name; production email is on the critical path; Alberto's owner decisions open; not yet delivered) | Needs decision |
 
 ## Features
 

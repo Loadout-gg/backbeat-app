@@ -5,7 +5,7 @@
   "status": "REQUESTED_NOT_APPROVED",
   "decision_owner": "Alberto",
   "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
-  "task_reference": "Simone's task brief 2026-12-19 (PR97 Backbeat: F4 request package, docs only); docs/BACKLOG.md F4 (P0, added by #96): roles, invite channel, production email, data on removal",
+  "task_reference": "Simone's task brief 2026-12-19 (PR97 Backbeat: F4 request package, docs only); docs/BACKLOG.md F4 (P0, added by #96): roles, invite channel, production email, data on removal; Simone's addendum of 2026-12-19 (product preferences SP1-SP4)",
   "source": {
     "head": "e7dd76b590127c1c0e1c0abaebe46db796511bdc",
     "branch": "staging",
@@ -18,8 +18,8 @@
   "files": [
     {
       "path": "REQUEST.md",
-      "bytes": 33767,
-      "sha256": "545816dbf926a14babfbb0ad3a2d390d491f0ea02ae1f4d8994827a407949672"
+      "bytes": 39419,
+      "sha256": "4050a948dcb07956b00646d6d22d6197b414a73e57664875643d64808a9f319e"
     },
     {
       "path": "EVIDENCE.md",
@@ -28,5 +28,5 @@
     }
   ],
   "manifest_self_excluded": true,
-  "notes": "Proposal only. Decisions D1-D11 with options; product/UX lines marked 'Simone product preference: TO BE CONFIRMED', data/security/architecture lines marked 'Owner decision'. Recommendations: D1-B, D2-B then D2-C, D3-D (link first, email later), D4 email-bound sha256 single-use 7-day token, D5 refuse invitees active elsewhere in slice 1, D6-A /invite route + accept RPC, D7-A then D7-B, D8-A status flip + R-A reactivation, D9-A, D10-A definer RPCs + invitation table with existing policies unchanged. No code, migration or SQL was written or run; no hosted system was read. Migration number and SQLSTATEs not reserved. Not pushed, no PR: Simone's product choices pending."
+  "notes": "Proposal only. Decisions D1-D11 with options; Simone's confirmed product preferences of 2026-12-19 recorded as SP1 Master-only invites (D1-A), SP2 automatic email from the start (D3-B; D7 production email now on the critical path; link-first D3-D kept as the owner's fallback), SP3 join as member with Master role change at any time (D2-A + role change in slice 1), SP4 immediate loss of access (D8-A) with bookings keeping the member's name and reassignable (D9; conflict K1 with the 011 membership-end rule, reading to be confirmed). Other product lines TO BE CONFIRMED; data/security/architecture lines are owner decisions. Recommendations: D4 email-bound sha256 single-use 7-day token, D5 refuse invitees active elsewhere in slice 1, D6-A /invite route + accept RPC, D7-B (fallback D7-A + D3-D), D8-A + R-A, D9-A + D9-R1, D10-A definer RPCs + invitation table with existing policies unchanged. Amended in place before any delivery. No code, migration or SQL written or run; no hosted system read. Migration number and SQLSTATEs not reserved. Not pushed, no PR."
 }
