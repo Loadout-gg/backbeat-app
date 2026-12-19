@@ -29,7 +29,7 @@ async function typeAndSave(value: string) {
 
 it("14122026 saves 2026-12-14", async () => {
   const date = await typeAndSave("2026-12-14")
-  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2026-12-14" }))
+  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2026-12-14" }), expect.any(String))
   expect(date.getAttribute("aria-invalid")).toBeNull()
 })
 
@@ -50,7 +50,7 @@ it.each([
 it("keeps the past-date warning, and a past date inside the range still saves", async () => {
   const date = await typeAndSave("2000-01-01")
   expect(screen.getByText(/This date is in the past/)).toBeTruthy()
-  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2000-01-01" }))
+  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2000-01-01" }), expect.any(String))
   expect(date.getAttribute("aria-invalid")).toBeNull()
 })
 
@@ -66,5 +66,5 @@ it("correcting the year clears the message and saves", async () => {
   fireEvent.change(date, { target: { value: "2026-12-14" } })
   expect(document.getElementById("new-booking-date-range")).toBeNull()
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save on calendar" })) })
-  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2026-12-14", notes: "Keep this draft" }))
+  expect(createBooking).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ date: "2026-12-14", notes: "Keep this draft" }), expect.any(String))
 })

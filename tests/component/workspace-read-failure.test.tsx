@@ -110,7 +110,7 @@ it("WORKSPACE-01 a truly absent workspace still goes to onboarding", async () =>
 
 it.each([
   ["updateArtist", () => updateArtist(ID, { phone: "+39 999" })],
-  ["updateBooking", () => updateBooking(ID, { notes: "Draft note" })],
+  ["updateBooking", () => updateBooking(ID, { notes: "Draft note" }, "2026-12-11T09:15:02.123456+00:00")],
 ] as const)("WORKSPACE-01 %s during a failed workspace read rejects with fixed copy, without a redirect or a write", async (_name, save) => {
   m.state.onboarding = FAILED
   const failure = await save().catch((error: unknown) => error)

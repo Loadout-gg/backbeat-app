@@ -356,7 +356,7 @@ it("revisits a deferred fee rebase after a tax-only save and restarts the paymen
   const taxNote = "Tax note only";
   fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: taxNote } });
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: taxNote });
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: taxNote }, expect.any(String));
   expect(mocks.router.refresh).toHaveBeenCalledOnce();
   view.rerender(editor({ ...refreshed, tax_note: taxNote }));
   expect(rawDraft()).toBe(original);
@@ -385,7 +385,7 @@ it("keeps a just-acknowledged fee edit while saved props delivered during the wr
   fireEvent.change(fee, { target: { value: "1090" } });
   fireEvent.change(currency, { target: { value: "GBP" } });
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { fee_amount_minor: 109000, fee_currency: "GBP" });
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { fee_amount_minor: 109000, fee_currency: "GBP" }, expect.any(String));
   const stale: BookingWithArtist = { ...booking, fee_amount_minor: 120000, fee_currency: "USD" };
   view.rerender(editor(stale));
   expect(currency.value).toBe("GBP");
@@ -409,7 +409,7 @@ it("resends an uncertain fee after its normalized pair returns to baseline despi
   fireEvent.change(fee, { target: { value: "1090" } });
   mocks.updateBooking.mockRejectedValueOnce(new Error("reply lost"));
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { fee_amount_minor: 109000, fee_currency: "EUR" });
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { fee_amount_minor: 109000, fee_currency: "EUR" }, expect.any(String));
   expect(screen.getByRole("alert").textContent).toMatch(/could not be confirmed/);
   fireEvent.change(fee, { target: { value: "1000.00" } });
   view.rerender(editor({ ...booking, fee_amount_minor: 120000, fee_currency: "USD" }));
@@ -418,7 +418,7 @@ it("resends an uncertain fee after its normalized pair returns to baseline despi
   expect(screen.queryByRole("button", { name: "Add payment" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Retry with tax note" } });
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenNthCalledWith(2, booking.id, { fee_amount_minor: 100000, fee_currency: "EUR", tax_note: "Retry with tax note" });
+  expect(mocks.updateBooking).toHaveBeenNthCalledWith(2, booking.id, { fee_amount_minor: 100000, fee_currency: "EUR", tax_note: "Retry with tax note" }, expect.any(String));
   expect(mocks.updateBooking).toHaveBeenCalledTimes(2);
   expect(currency.value).toBe("EUR");
   expect(fee.value).toBe("1000.00");
@@ -438,7 +438,7 @@ it("rebases clean fee and saved fixed amounts together without leaking them into
   fireEvent.change(fee, { target: { value: "1040" } });
   fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Only this changed" } });
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: "Only this changed" });
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: "Only this changed" }, expect.any(String));
 });
 
 it("preserves a genuine dirty fee pair and payment guard across a mounted saved-currency refresh", async () => {
@@ -451,7 +451,7 @@ it("preserves a genuine dirty fee pair and payment guard across a mounted saved-
   expect(screen.queryByRole("button", { name: "Add payment" })).toBeNull();
   expect(screen.getByText("Save or undo the fee currency change before recording a payment.")).toBeTruthy();
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { fee_amount_minor: 109000, fee_currency: "GBP" });
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { fee_amount_minor: 109000, fee_currency: "GBP" }, expect.any(String));
   expect(mocks.create).not.toHaveBeenCalled();
 });
 
@@ -485,7 +485,7 @@ it("keeps an acknowledged fixed commission while applying the deferred fee rebas
   await click("Update booking");
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, {
     commission_type: "fixed", commission_value: 5825, commission_mode: "on_top", expected_fee_currency: "EUR",
-  });
+  }, expect.any(String));
   await act(async () => acknowledge({ success: true }));
   expect(screen.getByText("Booking saved.")).toBeTruthy();
   expect(mocks.router.refresh).toHaveBeenCalledOnce();
@@ -520,7 +520,7 @@ it("never reinterprets a fixed commission draft in a fee currency changed under 
   await click("Update booking");
   expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, {
     commission_type: "fixed", commission_value: 58, commission_mode: "included", expected_fee_currency: "JPY",
-  });
+  }, expect.any(String));
 });
 
 it.each([
@@ -569,7 +569,7 @@ it("BF03: a currency draft left behind when the first payment lands can be resto
   expect((screen.getByLabelText("Tax note") as HTMLTextAreaElement).value).toBe("Reverse charge");
   expect(screen.queryByRole("button", { name: /Restore saved currency/ })).toBeNull();
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: "Reverse charge" });
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, { tax_note: "Reverse charge" }, expect.any(String));
 });
 
 it("BF03: restore offers the currency of the latest read when it changed under a dirty fee draft (Codex review, PR #83)", async () => {
@@ -588,7 +588,7 @@ it("BF03: restore offers the currency of the latest read when it changed under a
   expect(currency.value).toBe("USD");
   expect(screen.queryByRole("button", { name: /Restore saved currency/ })).toBeNull();
   await click("Update booking");
-  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, expect.objectContaining({ fee_amount_minor: 16000, fee_currency: "USD" }));
+  expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(booking.id, expect.objectContaining({ fee_amount_minor: 16000, fee_currency: "USD" }), expect.any(String));
 });
 
 it("F36: typing in a payment draft keeps Booking saved.; a later booking field change clears it", async () => {

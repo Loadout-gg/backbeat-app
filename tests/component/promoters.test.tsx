@@ -155,7 +155,7 @@ it("adds a promoter from the new event form, selects it and keeps the event draf
   await waitFor(() => expect(within(promoterField).getByRole("combobox").textContent).toBe("Marta Rossi (Nightwave Srl)"))
   fireEvent.click(screen.getByRole("button", { name: "Create event" }))
   await waitFor(() => expect(mocks.createEvent).toHaveBeenCalledTimes(1))
-  expect(mocks.createEvent).toHaveBeenCalledWith(expect.objectContaining({ title: "Synthetic Night", date: "2030-03-01", promoter_id: ID }))
+  expect(mocks.createEvent).toHaveBeenCalledWith(expect.objectContaining({ title: "Synthetic Night", date: "2030-03-01", promoter_id: ID }), expect.any(String))
 })
 
 it("closes the add promoter dialog on cancel without selecting anything", async () => {
