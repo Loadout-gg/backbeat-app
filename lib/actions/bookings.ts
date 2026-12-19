@@ -10,6 +10,7 @@ import type { BookingShowDetails } from "@/lib/booking-show-details";
 import { BOOKING_COMPLETED_DELETE_MESSAGE, bookingTransitionBlock, canTransitionBooking, type BookingStatus, type BookingTransitionBlock } from "@/lib/booking-status";
 import { configuredCalendarDay } from "@/lib/calendar-day";
 import { createBookingSchema, updateBookingSchema, bookingStatusSchema, bookingIdSchema } from "@/lib/booking-validation";
+import { BOOKING_SAVE_CONFLICT_MESSAGE, isBookingVersion } from "@/lib/booking-version";
 import { BOOKING_EVENT_COPY, CONVERTED_BOOKING_CANCELLED_SQLSTATE, isBookingPromoterViolation, isBookingWithEventDeleteViolation } from "@/lib/booking-event";
 import {
   BOOKING_HAS_PAYMENTS_MESSAGE, COMMISSION_CURRENCY_CHANGED_MESSAGE, COMMISSION_WITHIN_FEE_MESSAGE, FEE_CURRENCY_LOCKED_MESSAGE,
@@ -107,6 +108,11 @@ const TRANSITION_BLOCK_MESSAGES: Record<BookingTransitionBlock, string> = {
 };
 const BOOKING_NOT_FOUND = "Booking not found";
 const BOOKING_CHANGED_ELSEWHERE = "This booking was changed elsewhere. Reload and try again.";
+const CREATE_FAILED = "Unable to create booking. Please try again.";
+/** Only for this workspace's own booking created under the same key with other details. */
+const BOOKING_ALREADY_CREATED_MESSAGE = "A booking from this form was already saved with different details. Check Bookings before saving again.";
+/** BF02: distinct from every other failure, so the editor can offer to load the current booking. */
+const SAVE_CONFLICT = { success: false, error: BOOKING_SAVE_CONFLICT_MESSAGE, conflict: true } as const;
 
 
 type ProviderError = { code?: string | null; message?: string | null } | null;
@@ -182,6 +188,11 @@ export async function getBookings<F extends BookingFields = "list">(
   }
 }
 
+/**
+ * BOOK-CRE-01: `operationId` is the new booking's id and the idempotency key. The dialog creates
+ * one per creation intent and sends it again on every retry, so a retry after a lost response
+ * adopts the booking the first attempt created instead of adding a second one.
+ */
 export async function createBooking(formData: {
   artistId: string;
   date: string;
@@ -189,9 +200,10 @@ export async function createBooking(formData: {
   durationMinutes: number;
   notes?: string;
   promoterId?: string;
-}): Promise<{ success: boolean; error?: string; booking?: CreatedBooking }> {
+}, operationId: string): Promise<{ success: boolean; error?: string; booking?: CreatedBooking }> {
   const validation = createBookingSchema.safeParse(formData);
   if (!validation.success) return { success: false, error: validation.error.issues[0].message };
+  if (!bookingIdSchema.safeParse(operationId).success) return { success: false, error: CREATE_FAILED };
   const supabase = await createClient();
 
   const {
@@ -223,15 +235,24 @@ export async function createBooking(formData: {
     ? { commission_type: prefill.commission.type, commission_value: prefill.commission.value, commission_mode: prefill.commission.mode }
     : {};
 
+  const submitted = {
+    artist_id: formData.artistId,
+    date: formData.date,
+    start_time: formData.startTime,
+    duration_minutes: formData.durationMinutes || null,
+    notes: formData.notes || null,
+    promoter_id: validation.data.promoterId ?? null,
+  };
   const { data: booking, error } = await supabase
     .from("bookings")
     .insert({
+      id: operationId,
       workspace_id: workspaceId,
-      artist_id: formData.artistId,
-      date: formData.date,
-      start_time: formData.startTime,
-      duration_minutes: formData.durationMinutes || null,
-      notes: formData.notes || null,
+      artist_id: submitted.artist_id,
+      date: submitted.date,
+      start_time: submitted.start_time,
+      duration_minutes: submitted.duration_minutes,
+      notes: submitted.notes,
       status: "in_progress",
       ...(validation.data.promoterId ? { promoter_id: validation.data.promoterId } : {}),
       ...commission,
@@ -239,10 +260,41 @@ export async function createBooking(formData: {
     .select(CREATED_BOOKING_COLUMNS)
     .single();
 
+  if (error?.code === "23505") {
+    // The id is taken. Adopt it only when it is this workspace's booking with the submitted
+    // details (the first attempt of this intent landed). A row this user cannot read gets the
+    // generic copy: the reply never says that the id exists elsewhere. The details are compared
+    // by the database (filters), so no private column is read back.
+    const ownBooking = () => supabase
+      .from("bookings")
+      .select(CREATED_BOOKING_COLUMNS)
+      .eq("id", operationId)
+      .eq("workspace_id", workspaceId);
+    const { data: own, error: ownError } = await ownBooking().maybeSingle();
+    if (ownError || !own) {
+      if (ownError) console.error("Error reading the booking of a repeated creation:", ownError);
+      return { success: false, error: CREATE_FAILED };
+    }
+    let same = ownBooking().eq("artist_id", submitted.artist_id).eq("date", submitted.date).eq("start_time", submitted.start_time);
+    same = submitted.duration_minutes === null ? same.is("duration_minutes", null) : same.eq("duration_minutes", submitted.duration_minutes);
+    same = submitted.notes === null ? same.is("notes", null) : same.eq("notes", submitted.notes);
+    same = submitted.promoter_id === null ? same.is("promoter_id", null) : same.eq("promoter_id", submitted.promoter_id);
+    const { data: existing, error: sameError } = await same.maybeSingle();
+    if (sameError) {
+      console.error("Error reading the booking of a repeated creation:", sameError);
+      return { success: false, error: CREATE_FAILED };
+    }
+    if (!existing) return { success: false, error: BOOKING_ALREADY_CREATED_MESSAGE };
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/bookings");
+    revalidatePath("/dashboard/artists");
+    const row = existing as unknown as CreatedBooking;
+    return { success: true, booking: { id: row.id, artist_id: row.artist_id, date: row.date } };
+  }
   if (error) {
     console.error("Error creating booking:", error);
     if (isBookingPromoterViolation(error)) return { success: false, error: BOOKING_EVENT_COPY.promoterGone };
-    return { success: false, error: "Unable to create booking. Please try again." };
+    return { success: false, error: CREATE_FAILED };
   }
 
   revalidatePath("/dashboard");
@@ -433,9 +485,12 @@ export async function updateBooking(
     contact_name_main?: string | null;
     contact_phone_main?: string | null;
     contact_email_main?: string | null;
-  } & Partial<BookingShowDetails>
-): Promise<{ success: boolean; error?: string }> {
+  } & Partial<BookingShowDetails>,
+  /** BF02: updated_at of the read the draft was loaded from, untouched (see lib/booking-version.ts). */
+  expectedVersion: string
+): Promise<{ success: boolean; error?: string; conflict?: true; version?: string }> {
   if (!bookingIdSchema.safeParse(bookingId).success) return { success: false, error: "Invalid booking ID" };
+  if (!isBookingVersion(expectedVersion)) return SAVE_CONFLICT;
   const validation = updateBookingSchema.safeParse(patch);
   if (!validation.success) return { success: false, error: validation.error.issues[0].message };
   const supabase = await createClient();
@@ -501,15 +556,17 @@ export async function updateBooking(
   // BOOK-STATE-07: the same day as the completion guard (configured calendar, UTC when unset).
   // A completed booking keeps a date on or before today; the database backstop allows tomorrow (UTC).
   const futureDate = validation.data.date !== undefined && validation.data.date > configuredCalendarDay();
+  // BF02: the version check and the write are one statement; a stale draft writes nothing.
   let updateQuery = supabase
     .from("bookings")
     .update(dbPatch)
     .eq("id", bookingId)
-    .eq("workspace_id", workspaceId);
+    .eq("workspace_id", workspaceId)
+    .eq("updated_at", expectedVersion);
   if (commissionCurrency) updateQuery = updateQuery.eq("fee_currency", commissionCurrency);
   if (futureDate) updateQuery = updateQuery.neq("status", "completed");
   const { data: changedBooking, error } = await updateQuery
-    .select("id")
+    .select("id, updated_at")
     .maybeSingle();
 
   if (error) {
@@ -525,8 +582,9 @@ export async function updateBooking(
         ?? "Unable to save booking. Please try again.",
     };
   }
-  if (!changedBooking && (commissionCurrency || futureDate)) {
-    // Distinguish a completed booking or a changed fee currency from a booking that is gone or out of scope.
+  if (!changedBooking) {
+    // Distinguish a changed booking (BF02), a completed booking or a changed fee currency from a
+    // booking that is gone or out of scope. Postgres compares the version: the string is not parsed here.
     const { data: stillVisible, error: readError } = await supabase
       .from("bookings")
       .select("id, status")
@@ -538,6 +596,18 @@ export async function updateBooking(
       return { success: false, error: "Unable to save booking. Please try again." };
     }
     if (stillVisible) {
+      const { data: sameVersion, error: versionError } = await supabase
+        .from("bookings")
+        .select("id")
+        .eq("id", bookingId)
+        .eq("workspace_id", workspaceId)
+        .eq("updated_at", expectedVersion)
+        .maybeSingle();
+      if (versionError) {
+        console.error("Error reading the booking version after a conditional update matched no row:", versionError);
+        return { success: false, error: "Unable to save booking. Please try again." };
+      }
+      if (!sameVersion) return SAVE_CONFLICT;
       if (futureDate && stillVisible.status === "completed") {
         return { success: false, error: COMPLETED_FUTURE_DATE_MESSAGE };
       }
@@ -551,5 +621,7 @@ export async function updateBooking(
   revalidatePath("/dashboard/artists");
   revalidatePath(`/dashboard/bookings/${bookingId}`);
 
-  return { success: true };
+  // The new version, as the server returned it: the editor's next save is checked against it.
+  const version = (changedBooking as { updated_at?: unknown }).updated_at;
+  return { success: true, ...(isBookingVersion(version) ? { version } : {}) };
 }
