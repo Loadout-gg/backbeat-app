@@ -64,7 +64,7 @@ Alberto accepts the first slice: Master-only invitations, an email-bound single-
 | OA3 | U2: which of 011–014 are applied on the staging target | Referente clearing and the "Previously" label depend on 011 |
 | OA4 | Production Auth email retest before the first customer (U1) and its result | Gate before inviting a real client |
 | OA5 | Resend readiness: sending domain (U5), sender name, per-environment keys | Gate for the email phase only |
-| OA6 | 5d: an `inactive` member of **this** workspace who receives a new invite. r01 recommends refusing the invite and allowing only reactivation by the Master (one path back) | Not stated in the decisions. The slice applies the r01 recommendation unless Alberto says otherwise |
+| OA6 | 5d: an `inactive` member of **this** workspace who receives a new invite. Options: **A** refuse the invite; the only way back is reactivation by the Master (r01 recommendation) · **B** accepting the invite reactivates the membership | **BLOCKED until Alberto decides.** Not covered by the relayed decisions. A recommendation or silence is not approval (AGENTS.md), so neither option is in the authorized slice. Until he decides, the slice implements no 5d behavior: the candidate leaves this case out and the flag stays off |
 | OA7 | Confirm this r02 on PR #97 (decisions relayed, no primary record in the repository) | Binds the record to these bytes |
 | OA8 | Later gates (not requested now): approve the exact migration bytes and staging target, apply, verify postflight, turn invitations on, run the staging multi-member test, production | Reserved to Alberto |
 
@@ -86,6 +86,7 @@ Alberto accepts the first slice: Master-only invitations, an email-bound single-
 3. **`/invite/<token>`.** A public route with the three headers. A logged-out visitor sees a generic page with sign-in and sign-up and no workspace name or email. Sign-up and sign-in return to the invite. Accepting requires sign-in. There is one uniform refusal.
 4. **Ended-access screen** for a member whose selected membership is inactive.
 5. **Refusals.** An invitee active in another workspace is refused (5c, 5f). A reactivation is refused if the person is active elsewhere.
+   **Blocked (OA6):** what happens when an inactive member of the same workspace accepts a new invite. This is not decided and is not implemented until Alberto chooses option A or B.
 6. **Server flag `TEAM_INVITES_ENABLED`, default off.** When off: no invite UI, `/invite/*` shows "Invitations are not available", and acceptance is refused. Deactivation stays available.
 7. **Out of slice 1:**
    - automatic email (it comes when Resend is ready);
@@ -94,6 +95,7 @@ Alberto accepts the first slice: Master-only invitations, an email-bound single-
    - D9-R2 and any 011 change;
    - bulk reassignment;
    - the bootstrap change of OA1.
+   - the 5d case (OA6), blocked until Alberto decides.
 
 ## 6. Open for Simone (product, no access effect)
 

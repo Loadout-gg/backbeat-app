@@ -21,8 +21,8 @@
   "files": [
     {
       "path": "REQUEST.md",
-      "bytes": 15302,
-      "sha256": "9c759f8cd57d99cad56fcd30f9f7c233e93c8e615cc43680c68622923215ee0f"
+      "bytes": 15793,
+      "sha256": "9bb9012a5cd137cf4cff5b836ff759ba10e1dd62457a3fbf06c6a93f741775a4"
     },
     {
       "path": "EVIDENCE.md",
@@ -31,5 +31,5 @@
     }
   ],
   "manifest_self_excluded": true,
-  "notes": "Decision table r01->r02 in REQUEST.md section 2. Owner: D1-A, D2-A with role change (master never assigned/removed, no self-change), D3-D copy-link bound to email then Resend (D7-B, sender distinct from Auth, per-environment server-only keys, configured by Alberto), D4 email-bound single-use hash-only revocable token max 7 days with one generic refusal, D5 5c refuse and selection only when none, D6-A /invite/<token> with headers and sign-in, D8-A status only with no logout or deletion and reactivation refused if active elsewhere, D9 names only for inactive members, emails Master only, invitations deleted after 30 days, inactive memberships kept, K1 D9-R1 with 011 unchanged, D10-A with accepted memberships kept active on rollback, D11 first slice. Simone: copy-link first, 7 days, reactivation as member, removed person may open own agency (bootstrap change open, OA1). Open: OA1-OA8, QS8-QS14. Migration bytes, staging apply, enabling, Resend setup and production not approved. No code, migration or SQL written or run; no hosted system read."
+  "notes": "Decision table r01->r02 in REQUEST.md section 2. Owner: D1-A, D2-A with role change (master never assigned/removed, no self-change), D3-D copy-link bound to email then Resend (D7-B, sender distinct from Auth, per-environment server-only keys, configured by Alberto), D4 email-bound single-use hash-only revocable token max 7 days with one generic refusal, D5 5c refuse and selection only when none, D6-A /invite/<token> with headers and sign-in, D8-A status only with no logout or deletion and reactivation refused if active elsewhere, D9 names only for inactive members, emails Master only, invitations deleted after 30 days, inactive memberships kept, K1 D9-R1 with 011 unchanged, D10-A with accepted memberships kept active on rollback, D11 first slice. Simone: copy-link first, 7 days, reactivation as member, removed person may open own agency (bootstrap change open, OA1). Open: OA1-OA8 (OA6, an inactive member re-invited to the same workspace, blocked until Alberto decides and excluded from the slice), QS8-QS14. Migration bytes, staging apply, enabling, Resend setup and production not approved. No code, migration or SQL written or run; no hosted system read."
 }
