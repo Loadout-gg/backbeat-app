@@ -235,6 +235,66 @@ it("lost response, then a page reload that already shows the correction: closed 
   expect(window.sessionStorage.getItem(STORAGE_KEY)).toBeNull()
 })
 
+// BF01 owner retest (#92): after a lost response the recorded payment may have changed elsewhere.
+// Only fields edited after the send are local edits; the paid date is never carried over.
+const lostCorrection = async (note: string) => {
+  mocks.createBookingPayment.mockRejectedValueOnce(new Error("lost response"))
+  await open([unpaid])
+  await click("Correct Deposit EUR 150.00")
+  fireEvent.change(field(NOTE), { target: { value: note } })
+  await click("Save correction")
+  const key = sent(0)[2]
+  expect(JSON.parse(window.sessionStorage.getItem(STORAGE_KEY)!).sent).toMatchObject({ note, paidOn: "" })
+  const history = { ...unpaid, void_kind: "corrected" as const, voided_at: MARKED_PAID, updated_at: MARKED_PAID }
+  /** The recorded correction after a colleague marked it paid. */
+  const replacement: BookingPayment = { ...paid, id: key, replaces_payment_id: DEPOSIT, note }
+  return { key, recordedThenPaid: [history, replacement] }
+}
+
+it("lost response, note and paid date edited afterwards: the note is kept on the current replacement, its paid date is not overridden", async () => {
+  const { key, recordedThenPaid } = await lostCorrection("bank ref 42")
+  fireEvent.change(field(NOTE), { target: { value: "bank ref 43" } })
+  fireEvent.change(field(PAID_DATE), { target: { value: "2026-12-09" } })
+  await reload(recordedThenPaid)
+  expect(field(NOTE).value).toBe("bank ref 43")
+  expect(field(PAID_DATE).value).toBe(TODAY)
+  expect(payments().getByRole("alert").textContent).toMatch(/a paid date changed after the lost save is not carried over/)
+  await click("Save correction")
+  expect(sent(1)).toEqual(["booking-a", expect.objectContaining({ note: "bank ref 43", paid_on: TODAY }), expect.not.stringMatching(key), key, MARKED_PAID])
+})
+
+it("lost response, only the paid date edited afterwards: acknowledged without a second write, and the paid date is reported as not saved", async () => {
+  const { recordedThenPaid } = await lostCorrection("bank ref 42")
+  fireEvent.change(field(PAID_DATE), { target: { value: "2026-12-09" } })
+  await reload(recordedThenPaid)
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Correct payment" })).toBeNull())
+  expect(mocks.createBookingPayment).toHaveBeenCalledOnce()
+  expect(payments().getByRole("status").textContent).toBe("Payment corrected. A paid date changed after that save was not saved. To change it, correct the payment.")
+  expect(paidTotal()).toBe("EUR 150.00")
+})
+
+it("after a lost response is reconciled, the paid date can still be corrected on purpose", async () => {
+  const { key, recordedThenPaid } = await lostCorrection("bank ref 42")
+  fireEvent.change(field(NOTE), { target: { value: "bank ref 43" } })
+  await reload(recordedThenPaid)
+  fireEvent.change(field(PAID_DATE), { target: { value: "2026-12-09" } })
+  await click("Save correction")
+  expect(sent(1)).toEqual(["booking-a", expect.objectContaining({ note: "bank ref 43", paid_on: "2026-12-09" }), expect.any(String), key, MARKED_PAID])
+})
+
+it("a lost-response draft stored before `sent` existed is acknowledged when only the paid date differs (paid elsewhere)", async () => {
+  const key = "0b000000-0000-4000-8000-00000000000a"
+  const stored = { kind: "deposit", amount: "150.00", currency: "EUR", dueOn: "2026-12-15", paidOn: "", note: "bank ref 42",
+    operationId: key, replaces: DEPOSIT, replacesVersion: OPENED, base: { kind: "deposit", amount: "150.00", dueOn: "2026-12-15", paidOn: "", note: "" },
+    scope: JSON.stringify(["member-a", "workspace-a", "booking-a"]) }
+  window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored))
+  render(page([{ ...unpaid, void_kind: "corrected", voided_at: MARKED_PAID, updated_at: MARKED_PAID },
+    { ...paid, id: key, replaces_payment_id: DEPOSIT, note: "bank ref 42" }]))
+  await waitFor(() => expect(screen.queryByText("Payment corrected.")).toBeTruthy())
+  expect(screen.queryByRole("group", { name: "Correct payment" })).toBeNull()
+  expect(mocks.createBookingPayment).not.toHaveBeenCalled()
+})
+
 it("a conflict on one draft does not follow a new draft", async () => {
   mocks.createBookingPayment.mockResolvedValueOnce(CONFLICT)
   await open([unpaid])

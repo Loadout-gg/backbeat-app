@@ -17,7 +17,10 @@ SET backbeat.booking_lifecycle_target = 'development';
 \ir ../../migrations/006_booking_lifecycle.sql
 SET backbeat.booking_finance_target = 'development';
 \ir ../../migrations/007_booking_finance.sql
-\ir ../../ops/supabase/booking-finance/007-forward-payment-history.sql
+-- Staging shape (catalog read 2026-12-17, PostgreSQL 17.11): 007-forward-payment-history.sql is
+-- NOT applied there (no booking_payments_z_guard_history, no backbeat_guard_booking_payment_history()),
+-- so this suite does not include it. Its guard restores updated_at on a paid replay, which would
+-- mask the version 015 checks. The shared script and the other suites are unchanged.
 SET backbeat.booking_payment_history_target = 'development';
 \ir ../../migrations/010_booking_payment_history.sql
 SET backbeat.booking_event_target = 'development';
@@ -75,6 +78,28 @@ INSERT INTO public.booking_payments (id, workspace_id, booking_id, kind, amount_
 SELECT bb_test.eq('before 015: a correction without a token is accepted (010 behaviour)',
   bb_test.post('a0000000-0000-4000-8000-000000000001', '{"id":"a0000000-0000-4000-8000-00000000c00f","workspace_id":"a0000000-0000-4000-8000-0000000000aa","booking_id":"a0000000-0000-4000-8000-0000000b0002","kind":"deposit","amount_minor":31000,"currency":"EUR","replaces_payment_id":"a0000000-0000-4000-8000-00000000c000"}'), 'OK:1');
 CREATE TABLE bb_test.before AS SELECT id, to_jsonb(p) AS row FROM public.booking_payments AS p;
+-- The staging trigger baseline: exactly five bindings, each with its function's security and
+-- search path, and the SHA-256 of each function body (pg_proc.prosrc) as read on staging.
+CREATE FUNCTION bb_test.payment_triggers() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(concat_ws('|', t.tgname, t.tgenabled, pg_get_triggerdef(t.oid), n.nspname || '.' || p.proname,
+    CASE WHEN p.prosecdef THEN 'definer' ELSE 'invoker' END, array_to_string(p.proconfig, ',')), E'\n' ORDER BY t.tgname)
+  FROM pg_trigger AS t JOIN pg_proc AS p ON p.oid = t.tgfoid JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE t.tgrelid = 'public.booking_payments'::regclass AND NOT t.tgisinternal
+$$;
+CREATE FUNCTION bb_test.payment_trigger_bodies() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(t.tgname || '|' || p.proname || '|' || encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex'), E'\n' ORDER BY t.tgname)
+  FROM pg_trigger AS t JOIN pg_proc AS p ON p.oid = t.tgfoid
+  WHERE t.tgrelid = 'public.booking_payments'::regclass AND NOT t.tgisinternal
+$$;
+\set staging_triggers 'booking_payments_enforce_currency|O|CREATE TRIGGER booking_payments_enforce_currency BEFORE INSERT OR UPDATE ON public.booking_payments FOR EACH ROW EXECUTE FUNCTION backbeat_enforce_payment_currency()|public.backbeat_enforce_payment_currency|invoker|search_path=""\nbooking_payments_history_insert|O|CREATE TRIGGER booking_payments_history_insert BEFORE INSERT ON public.booking_payments FOR EACH ROW EXECUTE FUNCTION backbeat_booking_payment_history_insert()|public.backbeat_booking_payment_history_insert|invoker|search_path=""\nbooking_payments_history_mark_corrected|O|CREATE TRIGGER booking_payments_history_mark_corrected AFTER INSERT ON public.booking_payments FOR EACH ROW WHEN ((new.replaces_payment_id IS NOT NULL)) EXECUTE FUNCTION backbeat_booking_payment_mark_corrected()|public.backbeat_booking_payment_mark_corrected|invoker|search_path=""\nbooking_payments_updated_at|O|CREATE TRIGGER booking_payments_updated_at BEFORE UPDATE ON public.booking_payments FOR EACH ROW EXECUTE FUNCTION backbeat_touch_updated_at()|public.backbeat_touch_updated_at|invoker|search_path=""\nbooking_payments_zz_guard_record|O|CREATE TRIGGER booking_payments_zz_guard_record BEFORE UPDATE ON public.booking_payments FOR EACH ROW EXECUTE FUNCTION backbeat_guard_booking_payment_record()|public.backbeat_guard_booking_payment_record|invoker|search_path=""'
+\set staging_bodies 'booking_payments_enforce_currency|backbeat_enforce_payment_currency|8ddc8cd9b89ebc3e54dca40af5df9e4078fd7c0f45119a4d3a8b0287535873d4\nbooking_payments_history_insert|backbeat_booking_payment_history_insert|4534940a893fc5fb1f12decd6288fc56056d315faab27ed9d416aa466344a2ae\nbooking_payments_history_mark_corrected|backbeat_booking_payment_mark_corrected|8dafc86dc31494c8d1a241f7b463737b3c100d48934137cfe811de0d95fbc5e7\nbooking_payments_updated_at|backbeat_touch_updated_at|8cf3d1c1e38e477afed9d3bf3df0546d107b10ac99f7ad73e16e630e55db0729\nbooking_payments_zz_guard_record|backbeat_guard_booking_payment_record|be88339a1dfb47ea372d4b34f42ad5c5d3fead0bb4708f4284f60cea1cdda2d9'
+SELECT bb_test.eq('before 015: exactly the five staging trigger bindings', bb_test.payment_triggers(), E:'staging_triggers');
+SELECT bb_test.eq('before 015: the five function bodies match staging (SHA-256)', bb_test.payment_trigger_bodies(), E:'staging_bodies');
+SELECT bb_test.eq('before 015: catalog fingerprint matches staging',
+  encode(sha256(convert_to(bb_test.payment_trigger_bodies(), 'UTF8')), 'hex'), '98b94e3a70d7e1cbb1b8968fcca583fe700819ce041a09e9a8fd0269c53b9d52');
+SELECT bb_test.eq('before 015: no z_guard_history trigger and no backbeat_guard_booking_payment_history function (any overload)',
+  (SELECT count(*)::text FROM pg_trigger WHERE tgname = 'booking_payments_z_guard_history') || ':' ||
+  (SELECT count(*)::text FROM pg_proc WHERE proname = 'backbeat_guard_booking_payment_history'), '0:0');
 CREATE TABLE bb_test.fn010 AS SELECT oid::regprocedure::text AS name, prosrc, pg_get_functiondef(oid) AS def FROM pg_proc
   WHERE oid IN ('public.backbeat_booking_payment_history_insert()'::regprocedure, 'public.backbeat_guard_booking_payment_record()'::regprocedure);
 SELECT bb_test.eq('shape: 011 present, 013 and 014 absent',
@@ -140,10 +165,14 @@ SELECT bb_test.eq('apply: functions keep their closed ACL',
   (SELECT string_agg(has_function_privilege(role, oid, 'EXECUTE')::text, ',') FROM pg_proc, unnest(ARRAY['anon', 'authenticated']) AS role
    WHERE oid IN ('public.backbeat_booking_payment_history_insert()'::regprocedure, 'public.backbeat_guard_booking_payment_record()'::regprocedure)),
   'false,false,false,false');
-SELECT bb_test.eq('apply: same triggers, all enabled',
-  (SELECT string_agg(tgname, ',' ORDER BY tgname) FROM pg_trigger
-   WHERE tgrelid = 'public.booking_payments'::regclass AND NOT tgisinternal AND tgenabled = 'O'),
-  'booking_payments_enforce_currency,booking_payments_history_insert,booking_payments_history_mark_corrected,booking_payments_updated_at,booking_payments_z_guard_history,booking_payments_zz_guard_record');
+SELECT bb_test.eq('apply: the same five staging bindings, all enabled', bb_test.payment_triggers(), E:'staging_triggers');
+SELECT bb_test.eq('apply: only the two bodies 015 replaces changed',
+  (SELECT string_agg(split_part(line, '|', 1), ',' ORDER BY line) FROM unnest(string_to_array(bb_test.payment_trigger_bodies(), E'\n')) AS line
+   WHERE line <> ALL (string_to_array(E:'staging_bodies', E'\n'))),
+  'booking_payments_history_insert,booking_payments_zz_guard_record');
+SELECT bb_test.eq('apply: still no z_guard_history trigger or function',
+  (SELECT count(*)::text FROM pg_trigger WHERE tgname = 'booking_payments_z_guard_history') || ':' ||
+  (SELECT count(*)::text FROM pg_proc WHERE proname = 'backbeat_guard_booking_payment_history'), '0:0');
 \set ON_ERROR_STOP off
 \o /dev/null
 \ir ../../migrations/015_booking_payment_correction_version.sql
@@ -317,6 +346,13 @@ SELECT bb_test.eq('rollback: column and CHECK removed',
   (SELECT count(*)::text FROM pg_constraint WHERE conrelid = 'public.booking_payments'::regclass AND conname = 'booking_payments_replaces_version_check'), '0:0');
 SELECT bb_test.eq('rollback: both functions are the 010 bodies again, byte for byte',
   (SELECT count(*)::text FROM pg_proc AS f JOIN bb_test.fn010 AS o ON o.name = f.oid::regprocedure::text WHERE f.prosrc = o.prosrc), '2');
+SELECT bb_test.eq('rollback: the five staging bindings and the original bodies (SHA-256) again',
+  bb_test.payment_triggers() || E'\n' || bb_test.payment_trigger_bodies(), E:'staging_triggers' || E'\n' || E:'staging_bodies');
+SELECT bb_test.eq('rollback: catalog fingerprint matches staging again, no z_guard_history',
+  encode(sha256(convert_to(bb_test.payment_trigger_bodies(), 'UTF8')), 'hex') || ':' ||
+  (SELECT count(*)::text FROM pg_trigger WHERE tgname = 'booking_payments_z_guard_history') || ':' ||
+  (SELECT count(*)::text FROM pg_proc WHERE proname = 'backbeat_guard_booking_payment_history'),
+  '98b94e3a70d7e1cbb1b8968fcca583fe700819ce041a09e9a8fd0269c53b9d52:0:0');
 SELECT bb_test.eq('rollback: every payment row kept (history included), only the token is gone',
   (SELECT count(*)::text FROM public.booking_payments AS p JOIN bb_test.before_rollback AS o USING (id) WHERE to_jsonb(p) = o.row)
   || ':' || (SELECT count(*)::text FROM public.booking_payments), '8:8');
