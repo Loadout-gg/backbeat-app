@@ -224,8 +224,10 @@ export function UnavailablePart({ children, retryLabel, retry }: { children: Rea
  * failure (Codex P2 on #86): every change of `read` or `readId` starts a new page read, and a Retry
  * result belongs to the page read it was started from. `readId` identifies one server read, so two
  * failed page reads in a row are told apart. `load` answers undefined when the part is still unavailable.
+ * `source` is a new object for every read whose value is shown (each page read and each Retry result), so a
+ * read that brings the same value as the one before is still a new read (owner retest of #86 at 5fb5cc2).
  */
-export function useRetriedPart<T>(read: T, readId: string | undefined, load: () => Promise<T | undefined>): { value: T } & PartRetry {
+export function useRetriedPart<T>(read: T, readId: string | undefined, load: () => Promise<T | undefined>): { value: T; source: object } & PartRetry {
   const [page, setPage] = useState({ read, readId, generation: 0 })
   const [retried, setRetried] = useState<{ generation: number; value: T } | null>(null)
   const [pending, setPending] = useState(false)
@@ -238,7 +240,9 @@ export function useRetriedPart<T>(read: T, readId: string | undefined, load: () 
     setRetried(null)
     setFailed(false)
   }
-  const value = retried && retried.generation === generation ? retried.value : read
+  const current = retried && retried.generation === generation ? retried : null
+  const value = current ? current.value : read
+  const source: object = current ?? page
   const retry = () => {
     if (inFlight.current) return
     inFlight.current = true
@@ -250,7 +254,7 @@ export function useRetriedPart<T>(read: T, readId: string | undefined, load: () 
       () => setFailed(true),
     ).finally(() => { inFlight.current = false; setPending(false) })
   }
-  return { value, retry, pending, failed }
+  return { value, source, retry, pending, failed }
 }
 
 /**

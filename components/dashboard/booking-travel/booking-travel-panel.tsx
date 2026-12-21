@@ -72,8 +72,11 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
   // A failed refresh of a part that loaded before keeps its last data and open editor (R09).
   const loadedLegs = useLastLoaded(legsRetry.value, legsRetry.value === null)
   const legs = loadedLegs.value ?? null
-  const loadedTransport = useLastLoaded(transportRetry.value, transportRetry.value === undefined || transportRetry.value === "unavailable")
+  const transportUnavailable = transportRetry.value === undefined || transportRetry.value === "unavailable"
+  const loadedTransport = useLastLoaded(transportRetry.value, transportUnavailable)
   const transportToCity = loadedTransport.value
+  // The last successful transport read (page read or Retry): a failed refresh is not a new read.
+  const transportReadKey = useLastLoaded(transportRetry.source, transportUnavailable).value
 
   return (
     <div className="space-y-8">
@@ -82,7 +85,7 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
           <h2 id="transport-to-city-unavailable-heading" className="text-base font-medium text-foreground">Transport to the city</h2>
           <UnavailablePart retryLabel="Retry transport to the city" retry={transportRetry}>Transport to the city could not be loaded. Reload the page to try again.</UnavailablePart>
         </section>
-      ) : <TransportToCityControl bookingId={bookingId} saved={transportToCity} />}
+      ) : <TransportToCityControl bookingId={bookingId} saved={transportToCity} readKey={transportReadKey} />}
       {loadedTransport.stale && (
         <UnavailablePart retryLabel="Retry transport to the city" retry={transportRetry}>Transport to the city could not be refreshed. Showing the last loaded choice.</UnavailablePart>
       )}
@@ -271,20 +274,22 @@ function LegForm({ bookingId, leg, onDone, onState }: { bookingId: string; leg?:
  * Deal term (D6): who organizes and pays travel to the venue city. One choice for the booking,
  * whatever the mode of each leg. Saves on change, on its own.
  */
-function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved: TransportToCity | null }) {
+function TransportToCityControl({ bookingId, saved, readKey }: { bookingId: string; saved: TransportToCity | null; readKey?: object }) {
   const router = useRouter()
   const id = useId()
   const [value, setValue] = useState<string>(saved ?? "")
   // Review R10: a re-read that brings a colleague's choice replaces the one on screen. A selection
-  // being saved right now is left alone; it settles on its own result.
-  const [seenSaved, setSeenSaved] = useState(saved)
+  // being saved right now is left alone; it settles on its own result. Owner retest of #86 at 5fb5cc2:
+  // every successful read counts (`readKey`), even one equal to the last value received, because a
+  // confirmed save whose refresh failed may have moved the stored value away from it.
+  const [seen, setSeen] = useState({ saved, readKey })
   // F2 (#86 review): the value known to be stored: the last read, or the last confirmed save, which
   // a failed refresh read may not have brought yet. A choice equal to it is not a local edit.
   const [stored, setStored] = useState(saved ?? "")
   const [notice, setNotice] = useState("")
   const save = useGuardedAction()
-  if (saved !== seenSaved) {
-    setSeenSaved(saved)
+  if (saved !== seen.saved || readKey !== seen.readKey) {
+    setSeen({ saved, readKey })
     setStored(saved ?? "")
     if (!save.pending && value === stored && value !== (saved ?? "")) {
       setValue(saved ?? "")
