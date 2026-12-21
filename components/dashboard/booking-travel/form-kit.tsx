@@ -197,6 +197,83 @@ export function UnavailableNotice({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-lg border border-border p-4 text-sm text-muted-foreground">{children}</p>
 }
 
+/** One read of a travel part whose value is shown: a page read or a Retry result (see useRetriedPart). */
+export type PartReadSource = { readonly byRetry: boolean }
+
+/** Retry of one travel part: re-reads that part only (see useRetriedPart). */
+export type PartRetry = { retry: () => void; pending: boolean; failed: boolean }
+
+/**
+ * Review R09: one travel part whose read failed, with its own retry. Retry re-reads only this
+ * part (useRetriedPart), never the whole page, so the booking editor and every open draft stay
+ * mounted even when the booking read itself is failing (Alberto, 2026-12-11).
+ */
+export function UnavailablePart({ children, retryLabel, retry }: { children: ReactNode; retryLabel: string; retry: PartRetry }) {
+  return (
+    <div className="space-y-2">
+      <UnavailableNotice>{children}</UnavailableNotice>
+      {retry.failed && !retry.pending && <p role="status" className="text-sm text-muted-foreground">Still unavailable. Please try again.</p>}
+      <Button type="button" variant="outline" disabled={retry.pending} aria-label={retryLabel} onClick={retry.retry}>
+        {retry.pending ? "Retrying…" : retryLabel}
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Alberto, 2026-12-11: Retry on a travel part calls that part's read directly instead of
+ * refreshing the page, so a failing booking read cannot replace the editor and lose an open draft.
+ * The value read on Retry is used only until the next page read of the part arrives, success or
+ * failure (Codex P2 on #86): every change of `read` or `readId` starts a new page read, and a Retry
+ * result belongs to the page read it was started from. `readId` identifies one server read, so two
+ * failed page reads in a row are told apart. `load` answers undefined when the part is still unavailable.
+ * `source` is a new object for every read whose value is shown (each page read and each Retry result), so a
+ * read that brings the same value as the one before is still a new read (owner retest of #86 at 5fb5cc2).
+ * `source.byRetry` tells a Retry result (read after the click) from a page read.
+ */
+export function useRetriedPart<T>(read: T, readId: string | undefined, load: () => Promise<T | undefined>): { value: T; source: PartReadSource } & PartRetry {
+  const [page, setPage] = useState({ read, readId, generation: 0, byRetry: false })
+  const [retried, setRetried] = useState<{ generation: number; value: T; byRetry: true } | null>(null)
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const inFlight = useRef(false)
+  let generation = page.generation
+  if (!Object.is(page.read, read) || page.readId !== readId) {
+    generation = page.generation + 1
+    setPage({ read, readId, generation, byRetry: false })
+    setRetried(null)
+    setFailed(false)
+  }
+  const current = retried && retried.generation === generation ? retried : null
+  const value = current ? current.value : read
+  const source: PartReadSource = current ?? page
+  const retry = () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setPending(true)
+    setFailed(false)
+    const startedAt = generation
+    load().then(
+      (next) => { if (next === undefined) setFailed(true); else setRetried({ generation: startedAt, value: next, byRetry: true }) },
+      () => setFailed(true),
+    ).finally(() => { inFlight.current = false; setPending(false) })
+  }
+  return { value, source, retry, pending, failed }
+}
+
+/**
+ * Review R09 (Codex P2 on #86): a page refresh (after a save) re-reads every travel part, so a
+ * part that loaded before can fail on that request. It then keeps its last loaded value, so its list and any open editor
+ * (with its unsaved draft) stay mounted; `stale` says the refresh failed. A part that never loaded
+ * has no value and still shows its unavailable state.
+ */
+export function useLastLoaded<T>(current: T, unavailable: boolean): { value: T | undefined; stale: boolean } {
+  const [last, setLast] = useState<{ value: T } | null>(unavailable ? null : { value: current })
+  if (!unavailable && (last === null || last.value !== current)) setLast({ value: current })
+  if (!unavailable) return { value: current, stale: false }
+  return last ? { value: last.value, stale: true } : { value: undefined, stale: false }
+}
+
 /** "21:15:00" -> "21:15"; null stays null. Display only. */
 export function shortTime(value: string | null): string | null {
   return value ? value.slice(0, 5) : null

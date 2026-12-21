@@ -245,27 +245,41 @@ it("does not clear a replacement draft when an unmounted editor's action complet
   expect(mocks.router.refresh).not.toHaveBeenCalled();
 });
 
-it("clears only financial drafts through the header before the server sign-out responds", async () => {
-  let settle!: () => void;
-  mocks.signOut.mockImplementationOnce(() => new Promise<void>((resolve) => { settle = resolve; }));
-  render(editor()); await enterDraft();
-  window.sessionStorage.setItem("backbeat:payment-draft:other-booking", "old or other financial draft");
-  window.sessionStorage.setItem("backbeat:unrelated", "keep");
+it("keeps financial drafts while the header sign-out is pending and clears only them once it is confirmed", async () => {
+  // Simone, 2026-12-09: drafts survive until sign-out is confirmed; then none survives for the next user.
+  let settle!: (value: unknown) => void;
+  mocks.signOut.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+  const originalLocation = window.location;
+  const assign = vi.fn();
+  Object.defineProperty(window, "location", { configurable: true, value: { origin: "http://localhost", href: "http://localhost/dashboard/bookings/booking-a", assign } });
+  try {
+    render(editor()); await enterDraft();
+    window.sessionStorage.setItem("backbeat:payment-draft:other-booking", "old or other financial draft");
+    window.sessionStorage.setItem("backbeat:unrelated", "keep");
 
-  fireEvent.keyDown(screen.getByRole("button", { name: "Account menu for User" }), { key: "Enter" });
-  await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })); });
-  expect(mocks.signOut).toHaveBeenCalledOnce();
-  expect(rawDraft()).toBeNull();
-  expect(window.sessionStorage.getItem("backbeat:payment-draft:other-booking")).toBeNull();
-  expect(window.sessionStorage.getItem("backbeat:unrelated")).toBe("keep");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Account menu for User" }), { key: "Enter" });
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })); });
+    expect(mocks.signOut).toHaveBeenCalledOnce();
+    const pending = rawDraft();
+    expect(pending).not.toBeNull();
+    expect(window.sessionStorage.getItem("backbeat:payment-draft:other-booking")).toBe("old or other financial draft");
+    expect(assign).not.toHaveBeenCalled();
 
-  await act(async () => emit("TOKEN_REFRESHED", A));
-  await clickSavedIfOffered();
-  expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
-  expect(mocks.create).not.toHaveBeenCalled();
-  await act(async () => settle());
-  cleanup(); initialIdentity = B; render(editor(booking, B));
-  expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
+    await act(async () => settle({ success: true }));
+    expect(rawDraft()).toBeNull();
+    expect(window.sessionStorage.getItem("backbeat:payment-draft:other-booking")).toBeNull();
+    expect(window.sessionStorage.getItem("backbeat:unrelated")).toBe("keep");
+    expect(assign).toHaveBeenCalledWith("http://localhost/auth/login");
+
+    await act(async () => emit("TOKEN_REFRESHED", A));
+    await clickSavedIfOffered();
+    expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
+    expect(mocks.create).not.toHaveBeenCalled();
+    cleanup(); initialIdentity = B; render(editor(booking, B));
+    expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
+  } finally {
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+  }
 });
 
 it.each(["USD", null] as const)("retains the EUR draft without submitting it after the saved currency becomes %s", async (currency) => {

@@ -8,7 +8,7 @@ import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
-  createTravelLeg, deleteTravelLeg, updateBookingTransportToCity, updateTravelLeg, type TravelLeg,
+  createTravelLeg, deleteTravelLeg, getBookingTravel, updateBookingTransportToCity, updateTravelLeg, type TravelLeg,
 } from "@/lib/actions/booking-travel"
 import type { ArtistTravelProfile } from "@/lib/actions/artist-travel-documents"
 import {
@@ -18,8 +18,8 @@ import {
 } from "@/lib/booking-travel-validation"
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
-  useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, UnavailablePart, selectClass, shortTime,
+  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useRetriedPart, useReportEditorState, type EditorState, type PartReadSource,
 } from "./form-kit"
 
 const LEG_FIELDS = [
@@ -48,20 +48,47 @@ interface BookingTravelPanelProps {
   legs: TravelLeg[] | null
   /** null: the artist travel documents could not be read. */
   travelProfile: ArtistTravelProfile | null
-  /** Saved deal term; undefined when the travel read failed (the control is then not offered). */
-  transportToCity?: TransportToCity | null
+  /** Saved deal term; "unavailable" (or undefined) when its read failed: the control is then not offered (R09). */
+  transportToCity?: TransportToCity | null | "unavailable"
   /** Configured calendar day, for the explicit expired state of a document. */
   today: string
+  /** Identifies this server read of the travel parts: a newer read discards a part's Retry result. */
+  readId?: string
 }
 
-export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs, travelProfile, transportToCity, today }: BookingTravelPanelProps) {
+export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistName, legs: legsRead, travelProfile, transportToCity: transportRead, today, readId }: BookingTravelPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
+  // Retry re-reads only its own part, never the page (Alberto, 2026-12-11).
+  const legsRetry = useRetriedPart(legsRead, readId, async () => {
+    const travel = await getBookingTravel(bookingId)
+    return travel.legs === "unavailable" ? undefined : travel.legs
+  })
+  const transportRetry = useRetriedPart(transportRead, readId, async () => {
+    const travel = await getBookingTravel(bookingId)
+    return travel.transportToCity === "unavailable" ? undefined : travel.transportToCity
+  })
+  // A failed refresh of a part that loaded before keeps its last data and open editor (R09).
+  const loadedLegs = useLastLoaded(legsRetry.value, legsRetry.value === null)
+  const legs = loadedLegs.value ?? null
+  const transportUnavailable = transportRetry.value === undefined || transportRetry.value === "unavailable"
+  const loadedTransport = useLastLoaded(transportRetry.value, transportUnavailable)
+  const transportToCity = loadedTransport.value
+  // The last successful transport read (page read or Retry): a failed refresh is not a new read.
+  const transportReadKey = useLastLoaded(transportRetry.source, transportUnavailable).value
 
   return (
     <div className="space-y-8">
-      {transportToCity !== undefined && <TransportToCityControl bookingId={bookingId} saved={transportToCity} />}
+      {transportToCity === undefined || transportToCity === "unavailable" ? (
+        <section aria-labelledby="transport-to-city-unavailable-heading" className="space-y-2">
+          <h2 id="transport-to-city-unavailable-heading" className="text-base font-medium text-foreground">Transport to the city</h2>
+          <UnavailablePart retryLabel="Retry transport to the city" retry={transportRetry}>Transport to the city could not be loaded. Reload the page to try again.</UnavailablePart>
+        </section>
+      ) : <TransportToCityControl bookingId={bookingId} saved={transportToCity} readKey={transportReadKey} />}
+      {loadedTransport.stale && (
+        <UnavailablePart retryLabel="Retry transport to the city" retry={transportRetry}>Transport to the city could not be refreshed. Showing the last loaded choice.</UnavailablePart>
+      )}
       <section aria-labelledby="travel-legs-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="travel-legs-heading" className="text-base font-medium text-foreground">Travel legs</h2>
@@ -76,13 +103,17 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
           Dates and times are local to each place, as written on the ticket. No time zone conversion is applied.
         </p>
         {legs === null ? (
-          <UnavailableNotice>Travel legs could not be loaded. Reload the page to try again.</UnavailableNotice>
+          <UnavailablePart retryLabel="Retry travel legs" retry={legsRetry}>Travel legs could not be loaded. Reload the page to try again.</UnavailablePart>
         ) : (
           <>
+            {loadedLegs.stale && (
+              <UnavailablePart retryLabel="Retry travel legs" retry={legsRetry}>Travel legs could not be refreshed. Showing the last loaded legs; unsaved changes are kept.</UnavailablePart>
+            )}
             {adding && (
               <LegForm bookingId={bookingId} onDone={() => setAdding(false)} />
             )}
-            {legs.length === 0 && !adding && (
+            {/* After a failed refresh the last list may be out of date: never claim there are none. */}
+            {legs.length === 0 && !adding && !loadedLegs.stale && (
               <p className="text-sm text-muted-foreground">No travel legs yet.</p>
             )}
             {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}
@@ -243,33 +274,55 @@ function LegForm({ bookingId, leg, onDone, onState }: { bookingId: string; leg?:
  * Deal term (D6): who organizes and pays travel to the venue city. One choice for the booking,
  * whatever the mode of each leg. Saves on change, on its own.
  */
-function TransportToCityControl({ bookingId, saved }: { bookingId: string; saved: TransportToCity | null }) {
+function TransportToCityControl({ bookingId, saved, readKey }: { bookingId: string; saved: TransportToCity | null; readKey?: PartReadSource }) {
   const router = useRouter()
   const id = useId()
   const [value, setValue] = useState<string>(saved ?? "")
   // Review R10: a re-read that brings a colleague's choice replaces the one on screen. A selection
-  // being saved right now is left alone; it settles on its own result.
-  const [seenSaved, setSeenSaved] = useState(saved)
+  // being saved right now is left alone; it settles on its own result. Owner retest of #86 at 5fb5cc2:
+  // every successful read counts (`readKey`), even one equal to the last value received, because a
+  // confirmed save whose refresh failed may have moved the stored value away from it.
+  const [seen, setSeen] = useState({ saved, readKey })
+  // F2 (#86 review): the value known to be stored: the last read, or the last confirmed save, which
+  // a failed refresh read may not have brought yet. A choice equal to it is not a local edit.
+  const [stored, setStored] = useState(saved ?? "")
   const [notice, setNotice] = useState("")
+  // Owner follow-up on #86 at 1253f59: a page refresh already in flight when a save is confirmed can
+  // deliver a snapshot taken before the write. After a confirmed save, the first page read that
+  // disagrees with the confirmed value is skipped (the confirmed choice and "Saved." stay); a page read
+  // that agrees, any later page read and every Retry result (read after the click) apply as before.
+  const [confirmed, setConfirmed] = useState<string | null>(null)
   const save = useGuardedAction()
-  if (saved !== seenSaved) {
-    setSeenSaved(saved)
-    if (!save.pending && value === (seenSaved ?? "")) setValue(saved ?? "")
+  if (saved !== seen.saved || readKey !== seen.readKey) {
+    setSeen({ saved, readKey })
+    setConfirmed(null)
+    const preWriteSnapshot = confirmed !== null && !readKey?.byRetry && (saved ?? "") !== confirmed
+    if (!preWriteSnapshot) {
+      setStored(saved ?? "")
+      if (!save.pending && value === stored && value !== (saved ?? "")) {
+        setValue(saved ?? "")
+        setNotice("")
+      }
+    }
   }
 
-  // Review TRAVEL-03: a failed or unconfirmed save shows the latest read, not the value from
-  // before the save, which a re-read during the request may have replaced.
-  const latestSaved = useRef(saved)
-  useEffect(() => { latestSaved.current = saved }, [saved])
+  // Review TRAVEL-03: a failed or unconfirmed save shows the stored value: the latest read (a re-read
+  // during the request may have replaced the value from before the save) or, Codex P2 on #86, a later
+  // confirmed save that a failed refresh read has not brought yet.
+  const latestStored = useRef(stored)
+  useEffect(() => { latestStored.current = stored }, [stored])
   const change = async (next: string) => {
     setValue(next)
     setNotice("")
+    setConfirmed(null)
     const ok = await save.run(() => updateBookingTransportToCity(bookingId, next || null), "Unable to save transport to the city. Please try again.")
     if (ok) {
+      setStored(next)
+      setConfirmed(next)
       setNotice("Saved.")
       router.refresh()
     } else {
-      setValue(latestSaved.current ?? "")
+      setValue(latestStored.current)
     }
   }
 
