@@ -197,6 +197,9 @@ export function UnavailableNotice({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-lg border border-border p-4 text-sm text-muted-foreground">{children}</p>
 }
 
+/** One read of a travel part whose value is shown: a page read or a Retry result (see useRetriedPart). */
+export type PartReadSource = { readonly byRetry: boolean }
+
 /** Retry of one travel part: re-reads that part only (see useRetriedPart). */
 export type PartRetry = { retry: () => void; pending: boolean; failed: boolean }
 
@@ -226,23 +229,24 @@ export function UnavailablePart({ children, retryLabel, retry }: { children: Rea
  * failed page reads in a row are told apart. `load` answers undefined when the part is still unavailable.
  * `source` is a new object for every read whose value is shown (each page read and each Retry result), so a
  * read that brings the same value as the one before is still a new read (owner retest of #86 at 5fb5cc2).
+ * `source.byRetry` tells a Retry result (read after the click) from a page read.
  */
-export function useRetriedPart<T>(read: T, readId: string | undefined, load: () => Promise<T | undefined>): { value: T; source: object } & PartRetry {
-  const [page, setPage] = useState({ read, readId, generation: 0 })
-  const [retried, setRetried] = useState<{ generation: number; value: T } | null>(null)
+export function useRetriedPart<T>(read: T, readId: string | undefined, load: () => Promise<T | undefined>): { value: T; source: PartReadSource } & PartRetry {
+  const [page, setPage] = useState({ read, readId, generation: 0, byRetry: false })
+  const [retried, setRetried] = useState<{ generation: number; value: T; byRetry: true } | null>(null)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const inFlight = useRef(false)
   let generation = page.generation
   if (!Object.is(page.read, read) || page.readId !== readId) {
     generation = page.generation + 1
-    setPage({ read, readId, generation })
+    setPage({ read, readId, generation, byRetry: false })
     setRetried(null)
     setFailed(false)
   }
   const current = retried && retried.generation === generation ? retried : null
   const value = current ? current.value : read
-  const source: object = current ?? page
+  const source: PartReadSource = current ?? page
   const retry = () => {
     if (inFlight.current) return
     inFlight.current = true
@@ -250,7 +254,7 @@ export function useRetriedPart<T>(read: T, readId: string | undefined, load: () 
     setFailed(false)
     const startedAt = generation
     load().then(
-      (next) => { if (next === undefined) setFailed(true); else setRetried({ generation: startedAt, value: next }) },
+      (next) => { if (next === undefined) setFailed(true); else setRetried({ generation: startedAt, value: next, byRetry: true }) },
       () => setFailed(true),
     ).finally(() => { inFlight.current = false; setPending(false) })
   }

@@ -255,8 +255,32 @@ it.each(sections)("R09 a %s Retry result is discarded by a newer failed page rea
   expectDraft(part)
 })
 
-// F2 (Alberto's review of #86 head 9af3fb6, 2026-12-18), first case: owner's
-// tests/component/owner-review/transport-reconcile.test.tsx (same scenario) replaces our copy.
+// Alberto's review of #86 head 9af3fb6 (2026-12-18), F2: after a confirmed save, the control's saved
+// value is the one it just saved, not the read from before the save. A successful Retry that brings
+// a newer value (here a colleague's "Not needed") then replaces it on screen instead of being
+// treated as an unsaved local choice.
+it("F2 transport to the city: after a confirmed save whose refresh read failed, a successful Retry shows the saved value", async () => {
+  const { updateBookingTransportToCity } = await import("@/lib/actions/booking-travel")
+  vi.mocked(updateBookingTransportToCity).mockResolvedValueOnce({ success: true })
+  m.getBookingTravel.mockResolvedValueOnce(loaded)
+  const view = render(await open())
+  const select = () => screen.getByLabelText("Who organizes and pays travel to the venue city") as HTMLSelectElement
+  m.refresh.mockImplementationOnce(async () => {
+    m.getBookingTravel.mockResolvedValueOnce({ ...loaded, transportToCity: "unavailable" })
+    view.rerender(await open())
+  })
+  await act(async () => { fireEvent.change(select(), { target: { value: "artist" } }) })
+  await waitFor(() => expect(screen.getByText("Transport to the city could not be refreshed. Showing the last loaded choice.")).toBeTruthy())
+  expect(select().value).toBe("artist")
+  expect(screen.getByText("Saved.")).toBeTruthy()
+
+  // A colleague then sets "Not needed"; Retry reads it.
+  m.getBookingTravel.mockResolvedValueOnce({ ...loaded, transportToCity: "not_needed" })
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry transport to the city" })) })
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry transport to the city" })).toBeNull())
+  expect(select().value).toBe("not_needed")
+  expect(screen.queryByText("Saved.")).toBeNull()
+})
 
 // Codex P2 on #86 (5ddc046, discussion_r4989063202): a failed save returns to the last confirmed
 // value, not to an older read that a failed refresh left in place; a successful Retry then shows

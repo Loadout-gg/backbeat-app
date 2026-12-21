@@ -19,7 +19,7 @@ import {
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
   DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, UnavailablePart, selectClass, shortTime,
-  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useRetriedPart, useReportEditorState, type EditorState,
+  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useRetriedPart, useReportEditorState, type EditorState, type PartReadSource,
 } from "./form-kit"
 
 const LEG_FIELDS = [
@@ -274,7 +274,7 @@ function LegForm({ bookingId, leg, onDone, onState }: { bookingId: string; leg?:
  * Deal term (D6): who organizes and pays travel to the venue city. One choice for the booking,
  * whatever the mode of each leg. Saves on change, on its own.
  */
-function TransportToCityControl({ bookingId, saved, readKey }: { bookingId: string; saved: TransportToCity | null; readKey?: object }) {
+function TransportToCityControl({ bookingId, saved, readKey }: { bookingId: string; saved: TransportToCity | null; readKey?: PartReadSource }) {
   const router = useRouter()
   const id = useId()
   const [value, setValue] = useState<string>(saved ?? "")
@@ -287,13 +287,22 @@ function TransportToCityControl({ bookingId, saved, readKey }: { bookingId: stri
   // a failed refresh read may not have brought yet. A choice equal to it is not a local edit.
   const [stored, setStored] = useState(saved ?? "")
   const [notice, setNotice] = useState("")
+  // Owner follow-up on #86 at 1253f59: a page refresh already in flight when a save is confirmed can
+  // deliver a snapshot taken before the write. After a confirmed save, the first page read that
+  // disagrees with the confirmed value is skipped (the confirmed choice and "Saved." stay); a page read
+  // that agrees, any later page read and every Retry result (read after the click) apply as before.
+  const [confirmed, setConfirmed] = useState<string | null>(null)
   const save = useGuardedAction()
   if (saved !== seen.saved || readKey !== seen.readKey) {
     setSeen({ saved, readKey })
-    setStored(saved ?? "")
-    if (!save.pending && value === stored && value !== (saved ?? "")) {
-      setValue(saved ?? "")
-      setNotice("")
+    setConfirmed(null)
+    const preWriteSnapshot = confirmed !== null && !readKey?.byRetry && (saved ?? "") !== confirmed
+    if (!preWriteSnapshot) {
+      setStored(saved ?? "")
+      if (!save.pending && value === stored && value !== (saved ?? "")) {
+        setValue(saved ?? "")
+        setNotice("")
+      }
     }
   }
 
@@ -305,9 +314,11 @@ function TransportToCityControl({ bookingId, saved, readKey }: { bookingId: stri
   const change = async (next: string) => {
     setValue(next)
     setNotice("")
+    setConfirmed(null)
     const ok = await save.run(() => updateBookingTransportToCity(bookingId, next || null), "Unable to save transport to the city. Please try again.")
     if (ok) {
       setStored(next)
+      setConfirmed(next)
       setNotice("Saved.")
       router.refresh()
     } else {
