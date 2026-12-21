@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261221-booking-sale-fields",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-21 (PR98 Backbeat: sale-form request package, docs only); agency sale form and sale summary (labels only, no real data); docs/BACKLOG.md F45 (added by this branch)",
+  "source": {
+    "head": "039155ec0607e9ad140b85ad140d177ed94aa66c",
+    "branch": "staging",
+    "worktree_state": "docs/arch-booking-sale-fields at the baseline; only documentation changed by this branch (this package, docs/BACKLOG.md F45 row, docs/HANDOVER.md entries)."
+  },
+  "supersedes": [],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 39095,
+      "sha256": "3c8a50c4fb06a2748be0fa752dcaea6906c22d2e2b7962ed304ae8282ae43b27"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 16092,
+      "sha256": "2f288ba888089966a2fdbfafeb9b8470ef1a6f010be88fbf991f7d57ee5a4e27"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. Mapping of 33 sale-form fields and 5 sale-summary items to Backbeat columns and UI; corrections to the preliminary findings (hotel_by, ground_transport_by and contracts.status have no UI or app code; event name missing; promoters.name is not a signatory). Decisions D1-D15 with options; recommendations: D1-B payment method and D2-B payee as constrained columns on booking_payments frozen by the 010/015 guard, D3-A promoter legal identity on promoters with contract snapshot (i), D4-A tax id rule, D5-E signer identity document not stored (conflict K1 with Simone's 2026-12-05 answer on #53), D6-A, D7-D, D8-A, D9-A, D10-A, D11-A, D12-E, D13-A (not in first slice), D14-C (referente; F4 dependency), D15 three slices with slice 1 = D1+D2. All Simone product lines TO BE CONFIRMED. No code, migration or SQL written or run; no hosted system read. Migration number and SQLSTATEs not reserved."
+}
