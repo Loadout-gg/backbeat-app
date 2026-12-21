@@ -14,6 +14,7 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 | Refusal | One message for invalid, expired, used, revoked, wrong email, unknown token: "This invitation is not valid. Ask for a new one." Active elsewhere: "This account already belongs to another workspace." Both carry the support link. |
 | Onboarding | "Join <workspace>" is shown before "Create workspace" for a signed-in user whose confirmed email matches a valid invite; joining needs no link (QS13, confirmed by Alberto). |
 | Team list (Settings › Team) | Every active member sees names, roles and statuses. Emails and pending invites: Master only. Inactive members: name and status only, for everyone (new F4 list only; the existing `workspace_members` read is unchanged). |
+| Team list read | Read in pages of 500 with an exact count and a total order (`kind`, `user_id`, `invitation_id`); shown only when every counted row arrived exactly once, otherwise "Team management is not available." Display order is applied in the app: active members by name, then the others; invitations by expiry. |
 | Deactivate / reactivate | Master only, never on self, never on a Master. Deactivation changes the status only (role kept in the row, 011 referente trigger runs unchanged). Reactivation returns the person as `member` and is refused, with the neutral copy "This person can't be reactivated.", when the person is active elsewhere. |
 | Role change | Master only, `admin` ⇄ `member`, never on self, never to or from `master`. |
 | Ended access | A deactivated member who opens the app sees "Your access to this workspace has ended. Contact the workspace owner." with the support link and a sign-out button. Such a person still cannot create a workspace (OA1); that failure shows the support link too. |
@@ -65,6 +66,7 @@ SQL: `tests/sql/workspace-invitations.sql` (executed on a throwaway local Postgr
 | Deactivation changes status only; 011 referente unchanged | SQL [STATUS], [REFERENTE] |
 | Reactivation refused if active elsewhere, returns as member (QS14-3), neutral copy | SQL [QS14-3]; `team-actions.test.ts` "NEUTRAL"; `team-section.test.tsx` |
 | Team list per QS8 | SQL [TEAM-LIST]; `team-actions.test.ts`; `team-section.test.tsx` |
+| Team list is complete or unavailable, never truncated (Codex P2 on #99) | `team-actions.test.ts` "TEAM LIST PAGING" (more rows than the PostgREST limit; missing count, empty or failed page, moving count, duplicate row) |
 | Onboarding Join before Create (QS13) | SQL [QS13]; `onboarding-join.test.tsx` |
 | Writes only through DB functions; no anon/PUBLIC EXECUTE | SQL [NO-DIRECT-WRITE], [NO-ANON], [MASTER-ONLY], [AC10]; static test |
 | One active membership on every path, concurrent included | SQL [ONE-ACTIVE], [RACE accept/accept/create], [RACE reactivate/reactivate], [RACE accept/reactivate] (two sessions via dblink) |

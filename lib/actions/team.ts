@@ -25,6 +25,9 @@ import {
  */
 
 const idSchema = z.guid()
+const TEAM_LIST_PAGE_SIZE = 500
+// 100,000 rows at full pages; more pages only when the server returns short pages.
+const TEAM_LIST_MAX_PAGES = 200
 type Result = { success: true } | { success: false; error: string }
 
 function teamError(code: string | undefined, fallback: string): string {
@@ -41,15 +44,51 @@ export async function getTeam(): Promise<Team | null> {
   if (authError || !user) throw new Error("Not authenticated")
   const workspaceId = await getCurrentWorkspaceId()
 
-  const { data: rows, error } = await supabase.rpc("backbeat_workspace_team_list", { p_workspace_id: workspaceId })
-  if (error || !Array.isArray(rows)) {
-    console.error("Error loading the team", { code: error?.code ?? "unknown" })
-    return null
+  // The list is read in pages with an exact count and a total order (member rows are unique by
+  // user_id, invite rows by invitation_id). PostgREST caps a response at its configured row limit
+  // without an error, so a single read could be silently truncated: the team is returned only
+  // when every counted row was received exactly once; otherwise it is unavailable.
+  const rows: unknown[] = []
+  const seen = new Set<string>()
+  let total: number | null = null
+  for (let page = 0; total === null || rows.length < total; page++) {
+    if (page >= TEAM_LIST_MAX_PAGES) {
+      console.error("Error loading the team", { code: "incomplete" })
+      return null
+    }
+    const { data, error, count } = await supabase
+      .rpc("backbeat_workspace_team_list", { p_workspace_id: workspaceId }, { count: "exact" })
+      .order("kind", { ascending: false })
+      .order("user_id", { ascending: true })
+      .order("invitation_id", { ascending: true })
+      .range(rows.length, rows.length + TEAM_LIST_PAGE_SIZE - 1)
+    // A count that moves between pages means the list changed while it was read.
+    if (error || !Array.isArray(data) || typeof count !== "number" || (total !== null && count !== total)) {
+      console.error("Error loading the team", { code: error?.code ?? "incomplete" })
+      return null
+    }
+    total = count
+    // The server may return fewer rows than asked (its own limit): the next page starts after
+    // what was received. No row before the count is reached, or more than counted: incomplete.
+    if ((data.length === 0 && rows.length < total) || rows.length + data.length > total) {
+      console.error("Error loading the team", { code: "incomplete" })
+      return null
+    }
+    for (const row of data as unknown[]) {
+      const r = row as Record<string, unknown> | null
+      const key = `${String(r?.kind)}:${String(r?.user_id ?? r?.invitation_id)}`
+      if (seen.has(key)) {
+        console.error("Error loading the team", { code: "incomplete" })
+        return null
+      }
+      seen.add(key)
+      rows.push(row)
+    }
   }
   const invitesEnabled = teamInvitesEnabled()
   const members: TeamMember[] = []
   const invites: TeamInvite[] = []
-  for (const row of rows as unknown[]) {
+  for (const row of rows) {
     const r = row as Record<string, unknown> | null
     if (!r) return null
     const text = (value: unknown) => (typeof value === "string" ? value : null)
@@ -78,6 +117,12 @@ export async function getTeam(): Promise<Team | null> {
   const self = members.find((member) => member.userId === user.id)
   // An active member always finds its own row: no row means no access to this list.
   if (!self) return null
+  // Display order (the paging order is by id): active first, then by name; invitations by expiry.
+  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+  members.sort((a, b) => Number(a.status !== "active") - Number(b.status !== "active")
+    || Number(a.displayName === null) - Number(b.displayName === null)
+    || byText(a.displayName ?? "", b.displayName ?? "") || byText(a.userId, b.userId))
+  invites.sort((a, b) => byText(a.expiresAt, b.expiresAt) || byText(a.id, b.id))
   return { currentUserId: user.id, isMaster: self.role === "master" && self.status === "active", invitesEnabled, members, invites }
 }
 

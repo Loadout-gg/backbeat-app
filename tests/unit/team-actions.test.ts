@@ -22,13 +22,46 @@ const TOKEN = "A".repeat(43)
 const fail = (code: string) => ({ data: null, error: { code, message: "private database detail with someone@example.test" } })
 let logged: ReturnType<typeof vi.spyOn>
 
+// A stand-in for PostgREST on the team-list RPC: it applies the requested order and range, never
+// returns more than `limit` rows (its silent max-rows cap) and reports the exact count when asked.
+type Row = Record<string, unknown>
+type ListCall = { args: unknown; options: unknown; order: [string, unknown][]; range: [number, number] | null }
+const list = {
+  rows: [] as Row[], limit: 1000, error: null as { code: string; message: string } | null,
+  calls: [] as ListCall[], respond: null as null | ((call: ListCall, honest: { data: Row[]; count: number }) => unknown),
+}
+function listRequest(args: unknown, options: unknown) {
+  const call: ListCall = { args, options, order: [], range: null }
+  list.calls.push(call)
+  const builder = {
+    order: (column: string, how: unknown) => { call.order.push([column, how]); return builder },
+    range: (from: number, to: number) => { call.range = [from, to]; return builder },
+    then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve().then(() => {
+      if (list.error) return { data: null, error: list.error, count: null }
+      const text = (value: unknown) => (typeof value === "string" ? value : "\uffff")
+      const sorted = [...list.rows].sort((a, b) => text(b.kind).localeCompare(text(a.kind))
+        || text(a.user_id).localeCompare(text(b.user_id)) || text(a.invitation_id).localeCompare(text(b.invitation_id)))
+      const [from, to] = call.range ?? [0, sorted.length - 1]
+      const honest = { data: sorted.slice(from, Math.min(to + 1, from + list.limit)), count: sorted.length }
+      const counted = (options as { count?: string } | undefined)?.count === "exact"
+      return list.respond ? list.respond(call, honest) : { data: honest.data, error: null, count: counted ? honest.count : null }
+    }).then(resolve, reject),
+  }
+  return builder
+}
+const uuid = (prefix: string, n: number) => `${prefix}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`
+
 beforeEach(() => {
   vi.clearAllMocks()
+  Object.assign(list, { rows: [], limit: 1000, error: null, respond: null })
+  list.calls.length = 0
   mocks.user = { id: ME }
   mocks.workspace.mockResolvedValue(WORKSPACE)
   mocks.createClient.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: mocks.user }, error: null }) },
-    rpc: mocks.rpc,
+    rpc: (name: string, args?: unknown, options?: unknown) => (
+      name === "backbeat_workspace_team_list" ? listRequest(args, options) : args === undefined ? mocks.rpc(name) : mocks.rpc(name, args)
+    ),
     // Any table access from this module is a contract violation: writes go through functions only.
     from: mocks.from.mockImplementation((table: string) => { throw new Error(`unexpected table access: ${table}`) }),
   })
@@ -162,14 +195,17 @@ const rows = [
 ]
 
 it("TEAM LIST: explicit projection; inactive members are name and status only; no token hash leaves the server", async () => {
-  mocks.rpc.mockResolvedValueOnce({ data: rows, error: null })
+  list.rows = rows
   const team = await getTeam()
-  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("backbeat_workspace_team_list", { p_workspace_id: WORKSPACE })
+  expect(list.calls).toHaveLength(1)
+  expect(list.calls[0].args).toStrictEqual({ p_workspace_id: WORKSPACE })
+  expect(mocks.rpc).not.toHaveBeenCalled()
   expect(team).toStrictEqual({
     currentUserId: ME, isMaster: true, invitesEnabled: true,
+    // Active members by name, then the others.
     members: [
-      { userId: ME, displayName: "Mara Master", role: "master", status: "active", email: "master@example.test" },
       { userId: OTHER, displayName: "Ada Admin", role: "admin", status: "active", email: "admin@example.test" },
+      { userId: ME, displayName: "Mara Master", role: "master", status: "active", email: "master@example.test" },
       { userId: GONE, displayName: "Gina Gone", role: null, status: "inactive", email: null },
     ],
     invites: [{ id: INVITE, email: "new@example.test", status: "pending", expiresAt: "2027-01-01T00:00:00+00:00" }],
@@ -179,7 +215,7 @@ it("TEAM LIST: explicit projection; inactive members are name and status only; n
 
 it("TEAM LIST: with invitations off the list stays and pending invitations are not returned", async () => {
   vi.stubEnv("TEAM_INVITES_ENABLED", "")
-  mocks.rpc.mockResolvedValueOnce({ data: rows, error: null })
+  list.rows = rows
   const team = await getTeam()
   expect(team?.invitesEnabled).toBe(false)
   expect(team?.invites).toStrictEqual([])
@@ -188,14 +224,86 @@ it("TEAM LIST: with invitations off the list stays and pending invitations are n
 
 it("TEAM LIST: a member is not the Master; a failed, malformed or self-less read is unavailable, never an empty team", async () => {
   mocks.user = { id: OTHER }
-  mocks.rpc.mockResolvedValueOnce({ data: rows.slice(0, 3).map((row) => ({ ...row, email: null })), error: null })
+  list.rows = rows.slice(0, 3).map((row) => ({ ...row, email: null }))
   expect((await getTeam())?.isMaster).toBe(false)
-  mocks.rpc.mockResolvedValueOnce(fail("42883"))
+  list.error = { code: "42883", message: "private database detail" }
   expect(await getTeam()).toBeNull()
-  mocks.rpc.mockResolvedValueOnce({ data: [], error: null })
+  list.error = null
+  list.rows = []
   expect(await getTeam()).toBeNull()
-  mocks.rpc.mockResolvedValueOnce({ data: [{ kind: "member", user_id: OTHER, role: "superuser", status: "active" }], error: null })
+  list.rows = [{ kind: "member", user_id: OTHER, role: "superuser", status: "active" }]
   expect(await getTeam()).toBeNull()
+})
+
+// Codex P2 on #99 at d6a05a1: PostgREST returns at most its configured row limit, without an error.
+function bigTeam(members: number, invites: number): Row[] {
+  return [
+    { kind: "member", user_id: ME, display_name: "Mara Master", role: "master", status: "active", email: "master@example.test" },
+    ...Array.from({ length: members - 1 }, (_, n) => ({
+      kind: "member", user_id: uuid("a", n), display_name: `Member ${String(n).padStart(5, "0")}`, role: "member",
+      status: n % 7 === 0 ? "inactive" : "active", email: `m${n}@example.test`,
+    })),
+    ...Array.from({ length: invites }, (_, n) => ({
+      kind: "invite", invitation_id: uuid("b", n), status: "pending", email: `i${n}@example.test`, expires_at: "2027-01-01T00:00:00+00:00",
+    })),
+  ]
+}
+
+it.each([
+  ["the hosted default limit of 1000", 1000],
+  ["a limit below the page size", 120],
+  ["a limit of one row", 1],
+])("TEAM LIST PAGING: more rows than the PostgREST limit (%s) are all returned, each exactly once", async (_name, limit) => {
+  list.rows = bigTeam(limit === 1 ? 40 : 2300, limit === 1 ? 5 : 450)
+  list.limit = limit
+  const total = list.rows.length
+  expect(total).toBeGreaterThan(limit)
+  const team = await getTeam()
+  if (!team) throw new Error("expected the full team")
+  expect(team.members.length + team.invites.length).toBe(total)
+  expect(new Set(team.members.map((member) => member.userId)).size).toBe(team.members.length)
+  expect(new Set(team.invites.map((invite) => invite.id)).size).toBe(team.invites.length)
+  expect(team.members).toHaveLength(list.rows.filter((row) => row.kind === "member").length)
+  expect(team.isMaster).toBe(true)
+  // One request was not enough, every request asked for the exact count under the same total
+  // order, and each page started right after the rows already received.
+  expect(list.calls.length).toBeGreaterThan(1)
+  let received = 0
+  for (const call of list.calls) {
+    expect(call.options).toStrictEqual({ count: "exact" })
+    expect(call.order).toStrictEqual([["kind", { ascending: false }], ["user_id", { ascending: true }], ["invitation_id", { ascending: true }]])
+    expect(call.range?.[0]).toBe(received)
+    received += Math.min(limit, call.range![1] - call.range![0] + 1, total - received)
+  }
+  expect(received).toBe(total)
+  // Display order: active members first.
+  const firstInactive = team.members.findIndex((member) => member.status !== "active")
+  expect(team.members.slice(firstInactive).every((member) => member.status !== "active")).toBe(true)
+})
+
+it.each<[string, (call: ListCall, honest: { data: Row[]; count: number }) => unknown]>([
+  ["the count is missing", (_call, honest) => ({ data: honest.data, error: null, count: null })],
+  ["a later page is empty before the count is reached", (call, honest) => ({ data: call.range![0] === 0 ? honest.data : [], error: null, count: honest.count })],
+  ["a later page fails", (call, honest) => (call.range![0] === 0 ? { data: honest.data, error: null, count: honest.count } : { data: null, error: { code: "57014", message: "x" }, count: null })],
+  ["the count changes between pages", (call, honest) => ({ data: honest.data, error: null, count: honest.count + (call.range![0] === 0 ? 0 : 1) })],
+  ["a row is delivered twice", (call, honest) => ({ data: call.range![0] === 0 ? honest.data : list.rows.slice(0, honest.data.length), error: null, count: honest.count })],
+  ["more rows arrive than were counted", (_call, honest) => ({ data: honest.data, error: null, count: honest.data.length - 1 })],
+])("TEAM LIST PAGING: an incomplete read is unavailable, never a shorter team (%s)", async (_name, respond) => {
+  list.rows = bigTeam(1400, 100)
+  list.respond = respond
+  expect(await getTeam()).toBeNull()
+  expect(JSON.stringify(logged.mock.calls)).not.toMatch(/example\.test/)
+})
+
+it("TEAM LIST PAGING: a server that never completes the list stops after a bounded number of requests", async () => {
+  list.rows = bigTeam(10, 0)
+  list.respond = (_call, honest) => ({ data: honest.data.slice(0, 0), error: null, count: 0 })
+  expect(await getTeam()).toBeNull()
+  list.respond = null
+  list.limit = 1
+  list.rows = bigTeam(260, 0)
+  expect(await getTeam()).toBeNull()
+  expect(list.calls.length).toBeLessThanOrEqual(202)
 })
 
 it("QS13: pending invitations are id and workspace name only; a failed read is reported as unavailable", async () => {
