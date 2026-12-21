@@ -14,6 +14,7 @@ import { BookingTravelPanel } from "@/components/dashboard/booking-travel/bookin
 import { BookingStaysPanel } from "@/components/dashboard/booking-travel/booking-stays-panel";
 import { getReferenteContext } from "@/lib/actions/referente";
 import { ReferenteControl } from "@/components/dashboard/referente-control";
+import { RecordUnavailable } from "@/components/record-unavailable";
 import { EventBookingClient } from "./event-booking-client";
 
 interface EventBookingPageProps {
@@ -37,7 +38,15 @@ function readOrNull<T>(read: () => Promise<T>): Promise<T | null> {
 
 export default async function EventBookingPage({ params }: EventBookingPageProps) {
   const { id } = await params;
-  const booking = await getBooking(id);
+  // Review BOOK-READ-08: a failed read is not "not found". It shows a retry on the same ID;
+  // only a booking that is not returned (absent, other workspace or hidden) is not found.
+  let booking: Awaited<ReturnType<typeof getBooking>>;
+  try {
+    booking = await getBooking(id);
+  } catch (error) {
+    unstable_rethrow(error);
+    return <RecordUnavailable heading="Booking unavailable" message="Unable to load the booking. Please try again." />;
+  }
 
   if (!booking) {
     notFound();
@@ -64,6 +73,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
         return !error && user ? user.id : null;
       }),
       // Sensitive travel reads: a failed read renders "could not be loaded", never an empty list.
+      // Review R09: legs, stays and transport fail independently; null here means none could be scoped.
       readOrNull(() => getBookingTravel(booking.id)),
       readOrNull(() => getArtistTravelProfile(booking.artist_id)),
       readOrNull(() => getReferenteContext()),
@@ -87,6 +97,8 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
     // Rank follows the saved booking's artist, date and status, not the draft date.
     holdPosition = holdRank(artistBookings, booking);
   }
+  // One id per server read of the travel parts: a part's Retry result never outlives a newer read (Codex P2 on #86).
+  const travelReadId = crypto.randomUUID();
   const artistName = booking.artist.stage_name || booking.artist.name || "Unknown";
 
   return (
@@ -106,13 +118,14 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
           bookingDate={booking.date}
           artistId={booking.artist_id}
           artistName={artistName}
-          legs={travel?.legs ?? null}
+          legs={travel && travel.legs !== "unavailable" ? travel.legs : null}
           travelProfile={travelProfile}
-          transportToCity={travel ? travel.transportToCity : undefined}
+          transportToCity={travel ? travel.transportToCity : "unavailable"}
           today={configuredCalendarDay()}
+          readId={travelReadId}
         />
       }
-      accommodationPanel={<BookingStaysPanel bookingId={booking.id} stays={travel?.stays ?? null} />}
+      accommodationPanel={<BookingStaysPanel bookingId={booking.id} stays={travel && travel.stays !== "unavailable" ? travel.stays : null} readId={travelReadId} />}
       referentePanel={
         <ReferenteControl
           subject={{ kind: "booking", id: booking.id, status: booking.status }}

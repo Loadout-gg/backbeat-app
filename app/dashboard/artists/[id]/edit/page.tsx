@@ -101,16 +101,31 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
   const [newLinkUrl, setNewLinkUrl] = useState("")
   const [currencyDirty, setCurrencyDirty] = useState(false)
 
+  // Review BOOK-READ-08: a failed read offers a retry on the same ID; only an artist that is not
+  // returned (absent, other workspace or hidden) is reported as not found. Neither writes anything.
+  const [loadState, setLoadState] = useState<"loading" | "failed" | "not-found" | "loaded">("loading")
+  const [loadAttempt, setLoadAttempt] = useState(0)
+
   // Load artist data
   useEffect(() => {
+    let active = true
     async function loadArtist() {
       const { id } = await params
+      if (!active) return
       setArtistId(id)
       setSocialLinksDirty(false)
-      const artist = await getArtist(id)
-      
+      setLoadState("loading")
+      let artist: Awaited<ReturnType<typeof getArtist>>
+      try {
+        artist = await getArtist(id)
+      } catch {
+        if (active) setLoadState("failed")
+        return
+      }
+      if (!active) return
+
       if (!artist) {
-        router.push("/dashboard/artists")
+        setLoadState("not-found")
         return
       }
 
@@ -152,9 +167,11 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
       setFormData(loaded)
       setCurrencyDirty(false)
       setIsFetching(false)
+      setLoadState("loaded")
     }
-    loadArtist()
-  }, [params, router])
+    void loadArtist()
+    return () => { active = false }
+  }, [params, loadAttempt])
 
   const updateField = <K extends keyof FormData>(field: K, value: FormData[K]) => {
     setFormData((prev) => prev ? { ...prev, [field]: value } : null)
@@ -285,6 +302,29 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
   const handleSuccessClose = () => {
     setShowSuccess(false)
     router.push(`/dashboard/artists/${artistId}?updated=1`)
+  }
+
+  if (loadState === "failed" || loadState === "not-found") {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div role="dialog" aria-modal="true" aria-labelledby="edit-artist-load-heading" className="bg-card text-card-foreground rounded-lg shadow-xl p-8 space-y-4 max-w-md">
+          <h1 id="edit-artist-load-heading" className="text-xl font-semibold">
+            {loadState === "failed" ? "Artist unavailable" : "Artist not found"}
+          </h1>
+          <p role="alert" className="text-sm text-muted-foreground">
+            {loadState === "failed"
+              ? "Unable to load the artist. Please try again."
+              : "This artist does not exist or is not available in this workspace."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {loadState === "failed" && (
+              <Button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)}>Retry</Button>
+            )}
+            <Button type="button" variant="outline" onClick={() => router.push("/dashboard/artists")}>Back to artists</Button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   if (isFetching || !formData) {
