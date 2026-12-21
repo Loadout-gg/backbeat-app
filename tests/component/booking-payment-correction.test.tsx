@@ -244,7 +244,7 @@ const lostCorrection = async (note: string) => {
   fireEvent.change(field(NOTE), { target: { value: note } })
   await click("Save correction")
   const key = sent(0)[2]
-  expect(JSON.parse(window.sessionStorage.getItem(STORAGE_KEY)!).sent).toMatchObject({ note, paidOn: "" })
+  expect(JSON.parse(window.sessionStorage.getItem(STORAGE_KEY)!).sent).toEqual([expect.objectContaining({ note, paidOn: "" })])
   const history = { ...unpaid, void_kind: "corrected" as const, voided_at: MARKED_PAID, updated_at: MARKED_PAID }
   /** The recorded correction after a colleague marked it paid. */
   const replacement: BookingPayment = { ...paid, id: key, replaces_payment_id: DEPOSIT, note }
@@ -280,6 +280,32 @@ it("after a lost response is reconciled, the paid date can still be corrected on
   fireEvent.change(field(PAID_DATE), { target: { value: "2026-12-09" } })
   await click("Save correction")
   expect(sent(1)).toEqual(["booking-a", expect.objectContaining({ note: "bank ref 43", paid_on: "2026-12-09" }), expect.any(String), key, MARKED_PAID])
+})
+
+it("Codex P2: edits retried after a lost response and refused as unconfirmed are kept, not reported as saved", async () => {
+  const { key, recordedThenPaid } = await lostCorrection("bank ref 42")
+  fireEvent.change(field(NOTE), { target: { value: "bank ref 43" } })
+  // The retry carries the same key with other fields: the server finds the first request's row and refuses it.
+  mocks.createBookingPayment.mockResolvedValueOnce({ success: false, error: "Unable to confirm this payment. Check the booking before starting another payment." })
+  await click("Save correction")
+  expect(sent(1)).toEqual(["booking-a", expect.objectContaining({ note: "bank ref 43" }), key, DEPOSIT, OPENED])
+  await reload(recordedThenPaid)
+  expect(screen.queryByText("Payment corrected.")).toBeNull()
+  expect(field(NOTE).value).toBe("bank ref 43")
+  expect(field(PAID_DATE).value).toBe(TODAY)
+  await click("Save correction")
+  expect(sent(2)).toEqual(["booking-a", expect.objectContaining({ note: "bank ref 43", paid_on: TODAY }), expect.not.stringMatching(key), key, MARKED_PAID])
+})
+
+it("lost response, retried with the same fields: still acknowledged without another write", async () => {
+  const { recordedThenPaid } = await lostCorrection("bank ref 42")
+  mocks.createBookingPayment.mockRejectedValueOnce(new Error("lost again"))
+  await click("Save correction")
+  expect(sent(1)).toEqual(sent(0))
+  await reload(recordedThenPaid)
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Correct payment" })).toBeNull())
+  expect(mocks.createBookingPayment).toHaveBeenCalledTimes(2)
+  expect(paidTotal()).toBe("EUR 150.00")
 })
 
 it("a lost-response draft stored before `sent` existed is acknowledged when only the paid date differs (paid elsewhere)", async () => {

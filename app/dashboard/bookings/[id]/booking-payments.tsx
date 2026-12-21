@@ -62,11 +62,12 @@ type Draft = DraftFields & {
   /** Correction only: that payment's fields at the same moment, to tell which ones the user changed. */
   base: DraftFields | null;
   /**
-   * The fields of the last request actually sent with `operationId`. If its response is lost
-   * but the payment was recorded, only fields edited after this point are local edits: the
-   * recorded payment may have changed elsewhere since (for example, paid by a colleague).
+   * The fields of every distinct request actually sent with `operationId`, oldest first. If a
+   * response is lost but the payment was recorded, the attempt it holds is found among these and
+   * only fields edited after it are local edits: the recorded payment may have changed elsewhere
+   * since (for example, paid by a colleague), and a retry with other fields may have been refused.
    */
-  sent: DraftFields | null;
+  sent: DraftFields[] | null;
 };
 const EMPTY_DRAFT = { kind: "deposit", amount: "", dueOn: "", paidOn: "", note: "", replaces: null, replacesVersion: null, base: null, sent: null } as const;
 const DRAFT_FIELDS = ["kind", "amount", "dueOn", "paidOn", "note"] as const;
@@ -97,23 +98,33 @@ function draftFields(draft: Draft): DraftFields {
   return { kind: draft.kind, amount: draft.amount, dueOn: draft.dueOn, paidOn: draft.paidOn, note: draft.note };
 }
 /**
- * The fields edited in this page after the request with the draft's key was sent, for a draft
- * whose payment is already recorded (lost response). With `sent`, a field is edited when it
- * differs from what was sent, whatever the payment holds now. A draft stored before `sent`
- * existed is compared with the recorded payment (normalized as the server does), except the
- * paid date: there a difference cannot be told apart from a payment made elsewhere.
+ * Fields other than the paid date in which editor values differ from a recorded payment,
+ * normalized as the server does. The paid date is left out: a difference there cannot be told
+ * apart from a payment made elsewhere.
  */
-function editsAfterSend(draft: Draft, recorded: BookingPayment): (keyof DraftFields)[] {
-  const { sent } = draft;
-  if (sent) return DRAFT_FIELDS.filter((field) => draft[field] !== sent[field]);
-  const amount = parseMoneyAmount(draft.amount, draft.currency, "payment amount", true);
+function differsFromRecorded(fields: DraftFields, currency: BookingFeeCurrency, recorded: BookingPayment): (keyof DraftFields)[] {
+  const amount = parseMoneyAmount(fields.amount, currency, "payment amount", true);
   const differs: Record<Exclude<keyof DraftFields, "paidOn">, boolean> = {
-    kind: draft.kind !== recorded.kind,
+    kind: fields.kind !== recorded.kind,
     amount: !amount.success || amount.data !== recorded.amount_minor,
-    dueOn: (draft.dueOn || null) !== recorded.due_on,
-    note: (draft.note.trim() || null) !== recorded.note,
+    dueOn: (fields.dueOn || null) !== recorded.due_on,
+    note: (fields.note.trim() || null) !== recorded.note,
   };
   return DRAFT_FIELDS.filter((field) => field !== "paidOn" && differs[field]);
+}
+/**
+ * The fields edited in this page after the request the recorded payment holds, for a draft
+ * whose payment is already recorded (lost response). That request is the sent attempt matching
+ * the payment (paid date aside; one also matching the paid date first); a field is edited when
+ * the draft differs from it, whatever the payment holds now. A retry refused because its fields
+ * differ from the recorded ones therefore never counts as saved. Without a matching attempt
+ * (a draft stored before `sent` existed) the draft itself is compared with the payment.
+ */
+function editsAfterSend(draft: Draft, recorded: BookingPayment): (keyof DraftFields)[] {
+  const matching = (draft.sent ?? []).filter((attempt) => differsFromRecorded(attempt, draft.currency, recorded).length === 0);
+  const held = matching.find((attempt) => (attempt.paidOn || null) === recorded.paid_on) ?? matching[0];
+  if (held) return DRAFT_FIELDS.filter((field) => draft[field] !== held[field]);
+  return differsFromRecorded(draftFields(draft), draft.currency, recorded);
 }
 type VoidDraft = { paymentId: string; reason: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -142,7 +153,8 @@ function parseStoredDraft(raw: string | null, scope: string | null): Draft | nul
     };
     const base = replaces === null ? null : fieldsOf(value.base);
     // A draft stored before `sent` existed has none: it is reconciled with the recorded payment.
-    const sent = fieldsOf(value.sent);
+    const attempts = Array.isArray(value.sent) ? value.sent.map(fieldsOf) : [fieldsOf(value.sent)];
+    const sent = attempts.length > 0 && attempts.every((attempt) => attempt !== null) ? attempts as DraftFields[] : null;
     return { kind: value.kind as PaymentKind, amount, currency, dueOn, paidOn, note, operationId: value.operationId!, replaces, replacesVersion, base, sent };
   } catch {
     return null;
@@ -420,7 +432,9 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
     // The same operationId on every attempt, before and after a reload: one payment at most.
     // What is sent is stored with the draft only once the request really starts (BF01).
     const send = (request: () => ReturnType<typeof createBookingPayment>) => () => {
-      setDraft({ ...draft, sent: draftFields(draft) });
+      const attempt = draftFields(draft);
+      const known = draft.sent?.some((sent) => DRAFT_FIELDS.every((field) => sent[field] === attempt[field]));
+      if (!known) setDraft({ ...draft, sent: [...(draft.sent ?? []), attempt] });
       return request();
     };
     const saved = draft.replaces
