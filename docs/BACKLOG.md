@@ -8,7 +8,7 @@ Status values: `Proposed` (not yet discussed) · `Needs decision` · `Ready` · 
 
 | ID | Item | Effort | Impact | Needs first | Status |
 |---|---|---|---|---|---|
-| F4 | Team and invitations: invite flow, member management, role permission matrix + RLS, multi-workspace selection | Very high | High | Request package: roles, invite channel, production email, data on removal | Needs decision |
+| F4 | Team and invitations: invite flow, member management, role permission matrix + RLS, multi-workspace selection | Very high | High | Slice 1 candidate on `feat/f4-invitations-slice1` per r02 (copy-link invites, accept, team list, deactivate/reactivate, role change; migration `017`, guarded, not applied; off by default; [docs](team-invitations.md)). Alberto: approve 017 bytes + target `hupkygptbvnzrihrlcxv`, enable `pg_cron`, apply, postflight, confirm OA2 mechanism, support link target and the QS14-2 selection interpretation, activation of `TEAM_INVITES_ENABLED`. Later slices: invite email (Resend), role permission matrix, multi-workspace selection | Slice 1 candidate in PR (not applied, not merged) |
 
 ## Features
 

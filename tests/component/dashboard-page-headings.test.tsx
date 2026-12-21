@@ -11,6 +11,7 @@ const server = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentUser: server.getCurrentUser, signOut: server.signOut }))
 vi.mock("@/lib/actions/artist-directory", () => ({ listArtistDirectory: server.listArtistDirectory }))
+vi.mock("@/lib/actions/team", () => ({ getTeam: vi.fn(async () => null) }))
 vi.mock("@/lib/actions/referente", () => ({ getReferenteContext: vi.fn(async () => ({ currentUserId: "u", canAssignAnyone: false, members: [] })) }))
 vi.mock("next/navigation", () => ({
   usePathname: () => server.pathname,
@@ -57,7 +58,10 @@ it.each(["empty", "populated"])("Artists has one page-owned primary heading in t
 
 it("Settings has one page-owned primary heading", async () => {
   server.pathname = "/dashboard/settings"
-  render(await DashboardLayout({ children: <SettingsPage /> }))
+  render(await DashboardLayout({ children: await SettingsPage() }))
   expect(expectPageHeading("Settings").className).toBe("text-2xl font-semibold mb-2")
-  expect(screen.getByText("Workspace settings coming soon. You'll be able to manage your team, billing, and preferences here.")).toBeTruthy()
+  // F4 slice 1: the placeholder is replaced by the Team section; without migration 017 it says so.
+  expect(screen.getByText("Manage your team and preferences.")).toBeTruthy()
+  expect(screen.getByRole("heading", { level: 2, name: "Team" })).toBeTruthy()
+  expect(screen.getByText("Team management is not available.")).toBeTruthy()
 })
