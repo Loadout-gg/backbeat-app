@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261219-workspace-invitations",
+  "revision": "r02",
+  "status": "OWNER_DECISIONS_RECORDED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-21 (PR97 Backbeat: write r02), relaying Alberto's owner decisions on r01 and Simone's product choices; PR #97",
+  "source": {
+    "head": "039155ec0607e9ad140b85ad140d177ed94aa66c",
+    "branch": "staging",
+    "worktree_state": "docs/arch-f4-workspace-invitations with origin/staging 039155e merged; only documentation changed by this branch (r01 and r02 packages, docs/BACKLOG.md F4 row, docs/HANDOVER.md entries)."
+  },
+  "supersedes": [
+    "r01"
+  ],
+  "architecture_approved": "relayed: owner decisions on r01 options as relayed by Simone; confirmation of r02 on PR #97 requested",
+  "architecture_approval_source": "Alberto's decisions relayed by Simone on 2026-12-21; no primary record in the repository; confirmation on PR #97 requested (OA7)",
+  "implementation_authorized": "bounded: slice 1 on a new branch with an unapplied candidate migration and TEAM_INVITES_ENABLED off, PR to staging with Quality and Codex",
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 15302,
+      "sha256": "9c759f8cd57d99cad56fcd30f9f7c233e93c8e615cc43680c68622923215ee0f"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 5637,
+      "sha256": "e8bc4ef599415695739fc44a8e3fc6b196560e7baf1fa871567afd56aa65a94b"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Decision table r01->r02 in REQUEST.md section 2. Owner: D1-A, D2-A with role change (master never assigned/removed, no self-change), D3-D copy-link bound to email then Resend (D7-B, sender distinct from Auth, per-environment server-only keys, configured by Alberto), D4 email-bound single-use hash-only revocable token max 7 days with one generic refusal, D5 5c refuse and selection only when none, D6-A /invite/<token> with headers and sign-in, D8-A status only with no logout or deletion and reactivation refused if active elsewhere, D9 names only for inactive members, emails Master only, invitations deleted after 30 days, inactive memberships kept, K1 D9-R1 with 011 unchanged, D10-A with accepted memberships kept active on rollback, D11 first slice. Simone: copy-link first, 7 days, reactivation as member, removed person may open own agency (bootstrap change open, OA1). Open: OA1-OA8, QS8-QS14. Migration bytes, staging apply, enabling, Resend setup and production not approved. No code, migration or SQL written or run; no hosted system read."
+}
