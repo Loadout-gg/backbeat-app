@@ -21,10 +21,13 @@ import {
 import { configuredCalendarDay } from "@/lib/calendar-day"
 import { eventDateParts } from "@/lib/event-date-display"
 import { getReferenteContext } from "@/lib/actions/referente"
+import { getFormerReferenteNames } from "@/lib/actions/former-referente"
 import {
   matchesBookingReferenteFilter,
   parseReferenteFilter,
+  previousReferenteLabel,
   referenteLabel,
+  showsPreviousReferente,
   type ReferenteContext,
   type ReferenteFilter,
 } from "@/lib/referente"
@@ -55,7 +58,7 @@ function bookingsHref(status: BookingStatusFilter, referente: ReferenteFilter): 
 
 const OPEN_STATUSES = new Set(["in_progress", "hold", "option"])
 
-function BookingRow({ booking, all, today, referenteContext }: { booking: BookingListItem; all: readonly BookingListItem[]; today: string; referenteContext: ReferenteContext | null }) {
+function BookingRow({ booking, all, today, referenteContext, previousReferente }: { booking: BookingListItem; all: readonly BookingListItem[]; today: string; referenteContext: ReferenteContext | null; previousReferente?: string }) {
   const { month, day } = eventDateParts(booking.date)
   const year = booking.date.slice(0, 4) !== today.slice(0, 4) ? booking.date.slice(0, 4) : undefined
   // Still open after its date: the status needs a decision (completed, cancelled or confirmed).
@@ -69,6 +72,7 @@ function BookingRow({ booking, all, today, referenteContext }: { booking: Bookin
         {isHoldExpired(booking, today) && <Badge variant="destructive">Hold expired</Badge>}
         {priority && <Badge variant="outline">{priority}</Badge>}
         <Badge variant="outline">Referente: {referenteLabel(booking.referente_user_id, referenteContext)}</Badge>
+        {previousReferente && showsPreviousReferente(booking) && <Badge variant="outline">{previousReferenteLabel(previousReferente)}</Badge>}
         {datePassed && <Badge variant="outline">Date passed: update status</Badge>}
       </div>
       <BookingCard
@@ -108,6 +112,15 @@ export default async function BookingsPage({ searchParams }: BookingsPageProps =
     }
   }
   const activeReferenteFilter: ReferenteFilter = referenteContext ? referenteFilter : "all"
+  // "Previously: <name>" on open bookings left unassigned by a deactivation. A failed read shows no label.
+  let previousReferenti: Record<string, string> = {}
+  if (!loadError) {
+    try {
+      previousReferenti = await getFormerReferenteNames(bookings.filter(showsPreviousReferente).map((booking) => booking.id))
+    } catch (error) {
+      unstable_rethrow(error)
+    }
+  }
 
   const visible = bookings
     .filter((booking) => filter === "all" || booking.status === filter)
@@ -181,7 +194,7 @@ export default async function BookingsPage({ searchParams }: BookingsPageProps =
           <section aria-labelledby="bookings-upcoming" className="space-y-3">
             <h2 id="bookings-upcoming" className="text-base font-semibold">Upcoming</h2>
             <ul className="space-y-3">
-              {upcoming.map((booking) => <BookingRow key={booking.id} booking={booking} all={bookings} today={today} referenteContext={referenteContext} />)}
+              {upcoming.map((booking) => <BookingRow key={booking.id} booking={booking} all={bookings} today={today} referenteContext={referenteContext} previousReferente={previousReferenti[booking.id]} />)}
             </ul>
           </section>
         )}
@@ -189,7 +202,7 @@ export default async function BookingsPage({ searchParams }: BookingsPageProps =
           <section aria-labelledby="bookings-past" className="space-y-3">
             <h2 id="bookings-past" className="text-base font-semibold">Past</h2>
             <ul className="space-y-3">
-              {past.map((booking) => <BookingRow key={booking.id} booking={booking} all={bookings} today={today} referenteContext={referenteContext} />)}
+              {past.map((booking) => <BookingRow key={booking.id} booking={booking} all={bookings} today={today} referenteContext={referenteContext} previousReferente={previousReferenti[booking.id]} />)}
             </ul>
           </section>
         )}

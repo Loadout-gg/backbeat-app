@@ -436,6 +436,24 @@ SELECT bb_test.eq('STATUS: the deactivated member reads no business rows and no 
 SELECT bb_test.eq('REFERENTE: 011 unchanged: deactivation returns the artist and the open booking to "to assign"',
   (SELECT coalesce(referente_user_id::text, 'null') FROM public.artists WHERE id = :art) || ':' || (SELECT coalesce(referente_user_id::text, 'null') FROM public.bookings WHERE id = :bk)
   || ':' || (SELECT count(*)::text FROM public.referente_audit WHERE reason = 'membership_end' AND from_user_id = :m1), 'null:null:2');
+-- PREVIOUSLY (r02 K1, Simone): the "Previously: <name>" label of an open booking needs no new
+-- object. An active member who is not the Master reads the person from the 011 audit (newest row
+-- that emptied the slot) and the name from the 017 team list: name and status only, no role, no
+-- email. The deactivated member reads neither.
+CREATE FUNCTION bb_test.previously(actor uuid, workspace uuid, booking uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT bb_test.read_as(actor, format($q$
+    SELECT a.reason || '/' || t.user_id::text || '/' || coalesce(t.display_name, '-') || '/' || coalesce(t.role, '-')
+      || '/' || t.status || '/' || coalesce(t.email, '-')
+    FROM (SELECT r.from_user_id, r.reason FROM public.referente_audit AS r
+          WHERE r.workspace_id = %L AND r.subject_kind = 'booking' AND r.subject_id = %L AND r.to_user_id IS NULL
+          ORDER BY r.seq DESC LIMIT 1) AS a
+    JOIN public.backbeat_workspace_team_list(%L) AS t ON t.user_id = a.from_user_id$q$,
+    workspace::text, booking::text, workspace::text));
+$$;
+SELECT bb_test.eq('PREVIOUSLY: an active non-Master member reads the former referente of the open booking, name only',
+  bb_test.previously(:ad, :wa, :bk) || ' # ' || bb_test.previously(:m1, :wa, :bk) || ' # ' || bb_test.previously(:mb, :wa, :bk),
+  'membership_end/' || :m1::text || '/Mo Member/-/inactive/- # none # none');
 SELECT bb_test.eq('STATUS: a stale second deactivation is refused', bb_test.set_status(:ma, :wa, :m1, 'inactive'), 'BB074');
 SELECT bb_test.eq('STATUS: only the Master reactivates (refused like every other reactivation)', bb_test.set_status(:ad, :wa, :m1, 'active'), 'BB073');
 SELECT bb_test.eq('QS14-3: a successful reactivation returns the person as member',

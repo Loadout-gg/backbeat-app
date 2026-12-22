@@ -13,6 +13,8 @@ import { getArtistTravelProfile } from "@/lib/actions/artist-travel-documents";
 import { BookingTravelPanel } from "@/components/dashboard/booking-travel/booking-travel-panel";
 import { BookingStaysPanel } from "@/components/dashboard/booking-travel/booking-stays-panel";
 import { getReferenteContext } from "@/lib/actions/referente";
+import { getFormerReferenteNames } from "@/lib/actions/former-referente";
+import { showsPreviousReferente } from "@/lib/referente";
 import { ReferenteControl } from "@/components/dashboard/referente-control";
 import { RecordUnavailable } from "@/components/record-unavailable";
 import { EventBookingClient } from "./event-booking-client";
@@ -54,7 +56,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
 
   // Every read below depends only on the saved booking, so they run together: the page waits
   // for the slowest read, not for their sum. Each read keeps its own failure state.
-  const [artistBookings, promoters, linkedEvent, payments, receipts, draftOwnerId, travel, travelProfile, referenteContext] =
+  const [artistBookings, promoters, linkedEvent, payments, receipts, draftOwnerId, travel, travelProfile, referenteContext, previousReferenti] =
     await Promise.all([
       readOrNull(() => getBookings({ artistId: booking.artist_id, failOnError: true })),
       // Promoter options and the linked event: a failed read is shown as such in its own
@@ -77,6 +79,10 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
       readOrNull(() => getBookingTravel(booking.id)),
       readOrNull(() => getArtistTravelProfile(booking.artist_id)),
       readOrNull(() => getReferenteContext()),
+      // "Previously: <name>" for an open booking left unassigned by a deactivation. Failed read: no label.
+      readOrNull(() => getFormerReferenteNames(
+        showsPreviousReferente({ referente_user_id: booking.referente_user_id ?? null, status: booking.status }) ? [booking.id] : [],
+      )),
     ]);
 
   // Keep other booking records server-side; counts let the notice follow draft date changes.
@@ -131,6 +137,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
           subject={{ kind: "booking", id: booking.id, status: booking.status }}
           current={booking.referente_user_id ?? null}
           context={referenteContext}
+          previousName={previousReferenti?.[booking.id] ?? null}
         />
       }
     />

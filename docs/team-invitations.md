@@ -84,6 +84,7 @@ SQL: `tests/sql/workspace-invitations.sql` (executed on a throwaway local Postgr
 | Deactivation changes status only; 011 referente unchanged | SQL [STATUS], [REFERENTE] |
 | Reactivation refused if active elsewhere, returns as member (QS14-3), neutral copy | SQL [QS14-3]; `team-actions.test.ts` "NEUTRAL"; `team-section.test.tsx` |
 | One answer for every refused reactivation (15 causes: same SQLSTATE, message, detail, hint; nothing written) | SQL [ONE-REFUSAL]; `team-actions.test.ts` "NEUTRAL"; static test |
+| "Previously: <name>" on an open booking whose referente was deactivated (K1, Simone): name only, newest clearing only, absent on any failed read, no database change | SQL [PREVIOUSLY]; `former-referente.test.ts`; `previous-referente.test.tsx` |
 | Team list per QS8 | SQL [TEAM-LIST]; `team-actions.test.ts`; `team-section.test.tsx` |
 | Team list is complete or unavailable, never truncated (Codex P2 on #99) | `team-actions.test.ts` "TEAM LIST PAGING" (more rows than the PostgREST limit; missing count, empty or failed page, moving count, duplicate row) |
 | Onboarding Join before Create (QS13) | SQL [QS13]; `onboarding-join.test.tsx` |
@@ -107,6 +108,6 @@ Red → green: five mutations of 017 each turn the suite red (email binding remo
 3. QS14-3: deactivate a member of A, they join B, Master of A reactivates → "This person can't be reactivated."; without B, reactivation returns them as Member. The same message for any other refused reactivation (for example a second click on a person already reactivated in another tab).
 4. Isolation: Master of A cannot list, invite into, revoke in or change members of B; a member of A sees nothing of B.
 5. Permissions per role: Master sees emails/invites and all actions; admin and member see names, roles, statuses only and no action; referente pickers still follow 011 (admin assigns anyone, member self-assigns).
-6. Referente on deactivation and reactivation: deactivating a referente returns their artists and open bookings to "to assign" (011 unchanged); reactivation does not restore them.
+6. Referente on deactivation and reactivation: deactivating a referente returns their artists and open bookings to "to assign" (011 unchanged); reactivation does not restore them. The open booking shows "Previously: <name>" in the booking list and on the booking page, for every active member, until someone is assigned; completed and cancelled bookings do not show it.
 7. Onboarding Join, wrong-email refusal, revoked link, used link, expired link (shortened by the operator on a synthetic row), flag off.
 8. Analytics (browser network tab on staging, with invites on): open `/invite/<token>` signed out, then Sign in; no request to `/_vercel/insights/*` contains the token (the URL shows `/invite/redacted`). NOT_RUN locally: the Vercel script is not loaded in development.
