@@ -37,6 +37,17 @@ function teamError(code: string | undefined, fallback: string): string {
   return fallback
 }
 
+/**
+ * ONE result for every refused reactivation (Alberto's review of 017 at d6a05a1): 017 raises
+ * BB073 whatever the cause, and the other refusal codes are mapped to the same copy so the
+ * causes stay indistinguishable through this action whatever the database returns. An outage is
+ * not a refusal and stays the retryable failure.
+ */
+const REACTIVATION_REFUSED: Result = { success: false, error: TEAM_COPY.reactivationRefused }
+const REACTIVATION_REFUSAL_CODES: readonly string[] = [
+  TEAM_SQLSTATE.notReactivatable, TEAM_SQLSTATE.notAllowed, TEAM_SQLSTATE.stateChanged,
+]
+
 /** Team list of the current workspace, or null when it cannot be read (017 not applied, read failed). */
 export async function getTeam(): Promise<Team | null> {
   const supabase = await createClient()
@@ -170,8 +181,9 @@ export async function revokeInvite(invitationId: string): Promise<Result> {
 
 /** Deactivate or reactivate a member. Not gated by the invitations flag (r02 §5.6, Q6). */
 export async function setMemberStatus(userId: string, status: "active" | "inactive"): Promise<Result> {
-  if (!idSchema.safeParse(userId).success || (status !== "active" && status !== "inactive")) {
-    return { success: false, error: TEAM_COPY.stateChanged }
+  if (status !== "active" && status !== "inactive") return { success: false, error: TEAM_COPY.stateChanged }
+  if (!idSchema.safeParse(userId).success) {
+    return status === "active" ? REACTIVATION_REFUSED : { success: false, error: TEAM_COPY.stateChanged }
   }
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -182,6 +194,7 @@ export async function setMemberStatus(userId: string, status: "active" | "inacti
   })
   if (error) {
     console.error("Error changing a member status", { code: error.code ?? "unknown" })
+    if (status === "active" && REACTIVATION_REFUSAL_CODES.includes(error.code ?? "")) return REACTIVATION_REFUSED
     return { success: false, error: teamError(error.code, TEAM_COPY.failed) }
   }
   revalidatePath("/dashboard", "layout")

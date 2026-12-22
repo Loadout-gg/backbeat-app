@@ -164,13 +164,28 @@ it("5c: an invitee active in another workspace gets its own copy; an outage is r
   expect(mocks.rpc).toHaveBeenLastCalledWith("backbeat_invite_accept_pending", { p_invitation_id: INVITE })
 })
 
-it("NEUTRAL: a refused reactivation never tells the Master that the person is active in another workspace", async () => {
-  mocks.rpc.mockResolvedValueOnce(fail("BB073"))
-  const result = await setMemberStatus(GONE, "active")
-  expect(result).toStrictEqual({ success: false, error: "This person can't be reactivated." })
-  expect(JSON.stringify(result)).not.toMatch(/another|other workspace|elsewhere|active in/i)
+it("NEUTRAL: every refused reactivation is one result, whatever the cause (never that the person is active in another workspace)", async () => {
+  const refused = { success: false, error: "This person can't be reactivated." }
+  // 017 raises BB073 for every refused reactivation; BB072 and BB074 are mapped as well, so an
+  // older or changed database function cannot make the causes distinguishable through the action.
+  for (const code of ["BB073", "BB072", "BB074"]) {
+    mocks.rpc.mockResolvedValueOnce(fail(code))
+    const result = await setMemberStatus(GONE, "active")
+    expect(result, code).toStrictEqual(refused)
+    expect(JSON.stringify(result)).not.toMatch(/another|other workspace|elsewhere|active in|owner|meantime/i)
+  }
+  expect(mocks.rpc).toHaveBeenCalledTimes(3)
+  // Refused before the database (not a person id): the same result.
+  expect(await setMemberStatus("not-an-id", "active")).toStrictEqual(refused)
+  expect(mocks.rpc).toHaveBeenCalledTimes(3)
+  // An outage is not a refusal: it stays the retryable failure.
+  mocks.rpc.mockResolvedValueOnce(fail("57014"))
+  expect(await setMemberStatus(GONE, "active")).toStrictEqual({ success: false, error: TEAM_COPY.failed })
+  // Deactivation keeps its own answers.
+  mocks.rpc.mockResolvedValueOnce(fail("BB072"))
+  expect(await setMemberStatus(GONE, "inactive")).toStrictEqual({ success: false, error: TEAM_COPY.notAllowed })
   mocks.rpc.mockResolvedValueOnce(fail("BB074"))
-  expect(await setMemberStatus(GONE, "active")).toStrictEqual({ success: false, error: TEAM_COPY.stateChanged })
+  expect(await setMemberStatus(GONE, "inactive")).toStrictEqual({ success: false, error: TEAM_COPY.stateChanged })
 })
 
 it("MASTER NEVER: the master role is refused before the database, and the actor is never sent", async () => {

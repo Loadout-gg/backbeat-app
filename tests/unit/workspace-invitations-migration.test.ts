@@ -107,12 +107,14 @@ it("STATIC: master is never written by an invitation or a role change", () => {
   // The only role values this file writes are member and the validated p_role (admin/member).
   // Every UPDATE of workspace_members: status only, or role member, or the validated p_role.
   const updates = (code(migration).match(/UPDATE public\.workspace_members SET [^;]*/g) ?? []).map((update) => update.replace(/\s+WHERE[\s\S]*$/, "").replace(/^.*? SET /, ""))
-  expect(updates).toEqual(["status = 'active', role = 'member'", "status = 'inactive'", "status = 'active', role = 'member'", "role = p_role"])
+  expect(updates).toEqual(["status = 'active', role = 'member'", "status = 'active', role = 'member'", "status = 'inactive'", "role = p_role"])
   expect(code(migration).match(/VALUES \([^)]*'(?:master|admin)'[^)]*\)/g)).toBeNull()
   expect(migration).toContain("VALUES (invite.workspace_id, actor, 'member', 'active');")
   expect(migration).toContain(`p_role NOT IN (${TEAM_ASSIGNABLE_ROLES.map((role) => `'${role}'`).join(", ")})`)
   expect(migration).toContain("p_user_id = actor OR p_role = 'master'")
   expect(migration.match(/IF member_role = 'master' THEN\n    RAISE EXCEPTION 'TEAM_NOT_ALLOWED' USING ERRCODE = 'BB072';/g)).toHaveLength(2)
+  // Reactivation: only an inactive member or admin row is ever activated.
+  expect(migration).toContain("(member_role IS DISTINCT FROM 'member' AND member_role IS DISTINCT FROM 'admin')")
   expect(migration).toContain("ELSIF member_status = 'pending' OR member_role = 'master' THEN")
 })
 
@@ -128,13 +130,38 @@ it("STATIC: 017 mirrors the application SQLSTATEs and uses codes no other migrat
   }
 })
 
+it("STATIC: a refused reactivation has one SQLSTATE and one message, with no detail or hint", () => {
+  const fn = migration.slice(migration.indexOf("CREATE FUNCTION public.backbeat_member_set_status"), migration.indexOf("CREATE FUNCTION public.backbeat_member_set_role"))
+  const start = fn.indexOf("IF p_status = 'active' THEN")
+  const branch = fn.slice(start, fn.indexOf("    RETURN;\n  END IF;"))
+  expect(start).toBeGreaterThan(-1)
+  // The reactivation branch comes before every other check and leaves through RETURN.
+  expect(code(fn).slice(0, start).match(/RAISE/g)).toBeNull()
+  const raises = code(branch).match(/RAISE[^;]*;/g) ?? []
+  expect(raises.length).toBeGreaterThanOrEqual(3)
+  expect(new Set(raises)).toStrictEqual(new Set(["RAISE EXCEPTION 'MEMBER_NOT_REACTIVATABLE' USING ERRCODE = 'BB073';"]))
+  // BB073 is raised nowhere else, and the other paths never raise it.
+  expect(migration.match(/ERRCODE = 'BB073'/g)).toHaveLength(raises.length)
+  expect(code(migration)).not.toMatch(/\b(?:DETAIL|HINT)\s*=/)
+})
+
+it("STATIC: the postflight counts a check that cannot be evaluated (NULL) as FAIL", () => {
+  const aggregates = postflight.match(/bool_and\(/g) ?? []
+  expect(aggregates.length).toBeGreaterThanOrEqual(7)
+  expect(postflight.match(/bool_and\(coalesce\(/g)).toHaveLength(aggregates.length)
+  expect(postflight).toContain("CASE WHEN coalesce(ok, false) THEN 'PASS' ELSE 'FAIL' END AS result")
+  expect(postflight).toContain("CASE WHEN count(*) = 13 AND bool_and(coalesce(ok, false)) THEN 'ALL PASS' ELSE 'FAIL' END")
+})
+
 it("STATIC: the 30-day deletion is scheduled by the migration and required on a hosted target", () => {
   expect(migration).toContain("PERFORM cron.schedule('backbeat-invite-purge', '17 3 * * *', 'SELECT public.backbeat_invite_purge()');")
   expect(migration).toContain("IF pg_catalog.to_regprocedure('cron.schedule(text, text, text)') IS NULL AND target <> 'development' THEN\n    RAISE EXCEPTION 'INVITES_017_PG_CRON_REQUIRED';")
   expect(keywords(migration)).not.toMatch(/CREATE EXTENSION/)
   const purge = migration.slice(migration.indexOf("CREATE FUNCTION public.backbeat_invite_purge"), migration.indexOf("REVOKE ALL ON FUNCTION"))
   expect(purge).toContain("WHERE i.accepted_at IS NULL")
-  expect(purge.match(/interval '30 days'/g)).toHaveLength(2)
+  // Counted from the earlier of expiry and revocation: revoking an expired invitation does not restart it.
+  expect(purge).toContain("AND LEAST(i.expires_at, i.revoked_at) < pg_catalog.now() - interval '30 days';")
+  expect(code(purge).match(/interval '30 days'/g)).toHaveLength(1)
   // The only DELETE in the file is that purge.
   expect(keywords(migration).match(/\bDELETE FROM\b/g)).toHaveLength(1)
 })

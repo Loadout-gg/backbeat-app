@@ -8,10 +8,11 @@
 --   * SECURITY DEFINER functions (empty search_path, actor = auth.uid(), EXECUTE for
 --     authenticated only): invite create / revoke / accept (by link or by confirmed email),
 --     pending invites of the signed-in email, member status, member role, team list;
---   * automatic deletion of expired or revoked invitations after 30 days: operator-only
---     backbeat_invite_purge(), scheduled daily through pg_cron. PROPOSED MECHANISM, FLAGGED FOR
---     ALBERTO (OA2): pg_cron must already be enabled on a hosted target (this file does not
---     create the extension); a development target without pg_cron is left unscheduled.
+--   * automatic deletion of expired or revoked invitations, 30 days after the earlier of expiry
+--     and revocation: operator-only backbeat_invite_purge(), scheduled daily through pg_cron
+--     (OA2, accepted by Alberto on 2026-12-22). pg_cron must already be enabled on a hosted
+--     target (this file does not create the extension; Alberto enables it on staging right
+--     before the apply); a development target without pg_cron is left unscheduled.
 -- No grant, policy or function on existing tables is changed; migration 011 and
 -- backbeat_bootstrap_workspace are unchanged. No client write on workspace_members.
 -- SQLSTATE BB070-BB075 (006: BB001-BB003, 007: BB004-BB005, 010: BB006-BB007, 008: BB008-BB011,
@@ -99,7 +100,8 @@ CREATE UNIQUE INDEX workspace_members_one_active_per_user
 
 -- Invitations. The raw token never reaches this table: only its sha256 (hex). No grant and no
 -- policy for any application role: every read and write goes through the functions below.
--- Accepted rows are kept; expired or revoked rows are deleted after 30 days (backbeat_invite_purge).
+-- Accepted rows are kept; expired or revoked rows are deleted 30 days after the earlier of expiry
+-- and revocation (backbeat_invite_purge).
 CREATE TABLE public.workspace_invitations (
   id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -159,9 +161,12 @@ REVOKE ALL ON TABLE public.workspace_member_audit FROM PUBLIC, anon, authenticat
 -- SQLSTATE BB070 invitation not valid (one code for unknown, expired, used, revoked, wrong or
 --                unconfirmed email, not signed in),
 --          BB071 the signed-in person is active in another workspace (told to that person only),
---          BB072 actor may not do this (not the active Master, own row, or a Master target),
---          BB073 member cannot be reactivated (neutral: the cause is never returned),
---          BB074 the invitation or member is not in the expected state (changed meanwhile),
+--          BB072 actor may not do this (not the active Master, own row, or a Master target);
+--                never raised for a reactivation,
+--          BB073 reactivation refused: the ONE code and message of every refused reactivation,
+--                whatever the cause (the cause is never returned),
+--          BB074 the invitation or member is not in the expected state (changed meanwhile);
+--                never raised for a reactivation,
 --          BB075 workspace_member_audit is append-only.
 -- OR REPLACE: the rollback keeps this guard on the renamed audit table, so a re-apply meets it.
 CREATE OR REPLACE FUNCTION public.backbeat_member_audit_guard()
@@ -258,9 +263,9 @@ $function$;
 --   * 5c/5f: active in another workspace: BB071, nothing written.
 --   * OA6 = B: an inactive membership here is reactivated with the reactivation rules
 --     (refused if active elsewhere, role reset to member). A Master row is never touched.
---   * Selection (5b; Q7 reading of QS14-2, for Alberto to confirm): set when the person has no
---     selection, or when the selection points to a workspace where they are not active. A
---     selection backed by an active membership is never changed.
+--   * Selection (5b; Q7 reading of QS14-2, accepted by Alberto on 2026-12-22): set when the
+--     person has no selection, or when the selection points to a workspace where they are not
+--     active. A selection backed by an active membership is never changed.
 -- The per-person advisory lock is the one backbeat_bootstrap_workspace takes, so accept,
 -- workspace creation and reactivation of the same person run one at a time.
 CREATE FUNCTION public.backbeat_invite_accept_core(p_invitation_id uuid, p_token_hash text)
@@ -379,8 +384,14 @@ $$;
 
 -- Deactivate or reactivate a member (D8-A: status only, nothing deleted, no session touched).
 -- Nobody changes their own status; a Master row is never a target. Reactivation returns the
--- person as member (R-B) and is refused with the neutral BB073 when the person is active in
--- another workspace: the Master is never told why.
+-- person as member (R-B).
+-- ONE REFUSAL FOR A REACTIVATION (Alberto's review at d6a05a1): every refused reactivation raises
+-- the same BB073 with the same message and no detail or hint, whatever the cause: the caller is
+-- not the active Master, own row, unknown person, a Master row, a row that is not inactive, the
+-- person is active in another workspace, a concurrent activation. Through this function the
+-- caller learns "refused" and nothing else. (That a refusal of an inactive member hints at a
+-- membership elsewhere is a residual inference accepted by Simone for now; the domain rule is
+-- out of scope.) Deactivation keeps BB072 and BB074.
 CREATE FUNCTION public.backbeat_member_set_status(p_workspace_id uuid, p_user_id uuid, p_status text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
@@ -389,37 +400,18 @@ DECLARE
   member_status text;
   member_role text;
 BEGIN
-  IF p_workspace_id IS NULL OR NOT public.backbeat_is_active_master(p_workspace_id)
-     OR p_user_id IS NULL OR p_user_id = actor THEN
-    RAISE EXCEPTION 'TEAM_NOT_ALLOWED' USING ERRCODE = 'BB072';
-  END IF;
-  IF p_status IS NULL OR p_status NOT IN ('active', 'inactive') THEN
-    RAISE EXCEPTION 'TEAM_INPUT_INVALID' USING ERRCODE = '22023';
-  END IF;
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_user_id::text, 314159));
-  SELECT m.status, m.role INTO member_status, member_role FROM public.workspace_members AS m
-    WHERE m.workspace_id = p_workspace_id AND m.user_id = p_user_id FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'TEAM_STATE_CHANGED' USING ERRCODE = 'BB074';
-  END IF;
-  IF member_role = 'master' THEN
-    RAISE EXCEPTION 'TEAM_NOT_ALLOWED' USING ERRCODE = 'BB072';
-  END IF;
-  IF p_status = 'inactive' THEN
-    IF member_status <> 'active' THEN
-      RAISE EXCEPTION 'TEAM_STATE_CHANGED' USING ERRCODE = 'BB074';
+  IF p_status = 'active' THEN
+    IF p_workspace_id IS NULL OR p_user_id IS NULL OR actor IS NULL OR p_user_id = actor
+       OR NOT public.backbeat_is_active_master(p_workspace_id) THEN
+      RAISE EXCEPTION 'MEMBER_NOT_REACTIVATABLE' USING ERRCODE = 'BB073';
     END IF;
-    UPDATE public.workspace_members SET status = 'inactive'
-      WHERE workspace_id = p_workspace_id AND user_id = p_user_id;
-    INSERT INTO public.workspace_member_audit (workspace_id, action, actor_id, subject_user_id,
-      from_status, to_status, from_role, to_role)
-    VALUES (p_workspace_id, 'deactivated', actor, p_user_id, 'active', 'inactive', member_role, member_role);
-  ELSE
-    IF member_status <> 'inactive' THEN
-      RAISE EXCEPTION 'TEAM_STATE_CHANGED' USING ERRCODE = 'BB074';
-    END IF;
-    IF EXISTS (SELECT 1 FROM public.workspace_members AS m
-        WHERE m.user_id = p_user_id AND m.status = 'active') THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_user_id::text, 314159));
+    SELECT m.status, m.role INTO member_status, member_role FROM public.workspace_members AS m
+      WHERE m.workspace_id = p_workspace_id AND m.user_id = p_user_id FOR UPDATE;
+    IF NOT FOUND OR (member_role IS DISTINCT FROM 'member' AND member_role IS DISTINCT FROM 'admin')
+       OR member_status IS DISTINCT FROM 'inactive'
+       OR EXISTS (SELECT 1 FROM public.workspace_members AS m
+         WHERE m.user_id = p_user_id AND m.status = 'active') THEN
       RAISE EXCEPTION 'MEMBER_NOT_REACTIVATABLE' USING ERRCODE = 'BB073';
     END IF;
     BEGIN
@@ -431,7 +423,33 @@ BEGIN
     INSERT INTO public.workspace_member_audit (workspace_id, action, actor_id, subject_user_id,
       from_status, to_status, from_role, to_role)
     VALUES (p_workspace_id, 'reactivated', actor, p_user_id, 'inactive', 'active', member_role, 'member');
+    RETURN;
   END IF;
+
+  IF p_workspace_id IS NULL OR NOT public.backbeat_is_active_master(p_workspace_id)
+     OR p_user_id IS NULL OR p_user_id = actor THEN
+    RAISE EXCEPTION 'TEAM_NOT_ALLOWED' USING ERRCODE = 'BB072';
+  END IF;
+  IF p_status IS DISTINCT FROM 'inactive' THEN
+    RAISE EXCEPTION 'TEAM_INPUT_INVALID' USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_user_id::text, 314159));
+  SELECT m.status, m.role INTO member_status, member_role FROM public.workspace_members AS m
+    WHERE m.workspace_id = p_workspace_id AND m.user_id = p_user_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'TEAM_STATE_CHANGED' USING ERRCODE = 'BB074';
+  END IF;
+  IF member_role = 'master' THEN
+    RAISE EXCEPTION 'TEAM_NOT_ALLOWED' USING ERRCODE = 'BB072';
+  END IF;
+  IF member_status <> 'active' THEN
+    RAISE EXCEPTION 'TEAM_STATE_CHANGED' USING ERRCODE = 'BB074';
+  END IF;
+  UPDATE public.workspace_members SET status = 'inactive'
+    WHERE workspace_id = p_workspace_id AND user_id = p_user_id;
+  INSERT INTO public.workspace_member_audit (workspace_id, action, actor_id, subject_user_id,
+    from_status, to_status, from_role, to_role)
+  VALUES (p_workspace_id, 'deactivated', actor, p_user_id, 'active', 'inactive', member_role, member_role);
 END
 $function$;
 
@@ -505,8 +523,10 @@ AS $$
   ORDER BY t.ord, (t.status <> 'active'), t.display_name NULLS LAST, t.created_at, t.user_id, t.invitation_id;
 $$;
 
--- Retention (D9): invitations that expired or were revoked at least 30 days ago are deleted.
--- Accepted invitations are kept. Operator-only: run by the scheduled job below, never by the app.
+-- Retention (D9): an invitation that was not accepted is deleted 30 days after the EARLIER of its
+-- expiry and its revocation, so revoking an already expired invitation does not restart the 30
+-- days (LEAST skips a NULL revoked_at). Accepted invitations are kept. Operator-only: run by the
+-- scheduled job below, never by the app.
 CREATE FUNCTION public.backbeat_invite_purge()
 RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
@@ -515,8 +535,7 @@ DECLARE
 BEGIN
   DELETE FROM public.workspace_invitations AS i
   WHERE i.accepted_at IS NULL
-    AND ((i.revoked_at IS NOT NULL AND i.revoked_at < pg_catalog.now() - interval '30 days')
-      OR (i.revoked_at IS NULL AND i.expires_at < pg_catalog.now() - interval '30 days'));
+    AND LEAST(i.expires_at, i.revoked_at) < pg_catalog.now() - interval '30 days';
   GET DIAGNOSTICS removed = ROW_COUNT;
   RETURN removed;
 END

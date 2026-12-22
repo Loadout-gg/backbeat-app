@@ -2,7 +2,7 @@
 -- guard, preflight/postflight, both pg_cron branches, Master-only actions, hash-only token,
 -- email binding and the uniform refusal, 5c/5e/OA6, workspace selection, deactivation and
 -- reactivation, role change, team list visibility, no direct writes, append-only audit,
--- 30-day purge, one active membership per person (index, bootstrap, three two-session races),
+-- one reactivation refusal, 30-day purge, one active membership per person (index, bootstrap, three two-session races),
 -- isolation between two workspaces, referente on deactivation/reactivation (011 unchanged) and
 -- the rollback with a re-apply. Labels start with the rule they prove (see the rule map in
 -- docs/team-invitations.md). QS14-1..3 are the three staging cases.
@@ -238,6 +238,15 @@ SELECT bb_test.eq('postflight: every check passes',
   (SELECT result || ' ' || detail FROM (:postflight) AS p WHERE ord = 99), 'ALL PASS 13/13');
 SELECT bb_test.eq('postflight: no failing row',
   (SELECT coalesce(string_agg(item, '; '), 'none') FROM (:postflight) AS p WHERE result <> 'PASS' AND ord <> 99), 'none');
+-- POSTFLIGHT-NULL: a check that cannot be evaluated is a FAIL, never skipped. A function without
+-- any SET has proconfig NULL, so "proconfig @> ..." is NULL (bool_and alone would ignore it).
+ALTER FUNCTION public.backbeat_invite_purge() RESET ALL;
+SELECT bb_test.eq('POSTFLIGHT-NULL: a function without search_path fails check 7 and the summary',
+  (SELECT string_agg(ord::text || ' ' || result || ' ' || detail, ' | ' ORDER BY ord) FROM (:postflight) AS p WHERE result <> 'PASS'),
+  '7 FAIL 12/12 | 99 FAIL 12/13');
+ALTER FUNCTION public.backbeat_invite_purge() SET search_path = '';
+SELECT bb_test.eq('POSTFLIGHT-NULL: with the search_path restored every check passes again',
+  (SELECT result || ' ' || detail FROM (:postflight) AS p WHERE ord = 99), 'ALL PASS 13/13');
 SELECT bb_test.eq('AC10: existing policies, grants, membership triggers, is_active_member and bootstrap are byte-identical',
   (SELECT (b.policies = (SELECT md5(string_agg(tablename || policyname || cmd || roles::text || coalesce(qual, '') || coalesce(with_check, ''), ';' ORDER BY tablename, policyname))
             FROM pg_policies WHERE schemaname = 'public'))::text
@@ -410,7 +419,7 @@ SELECT bb_test.eq('STATUS: admin, member, other workspace master cannot deactiva
   || ':' || bb_test.set_status(:ad, :wa, :ad, 'inactive') || ':' || bb_test.set_status(:ma, :wa, :oldmaster, 'active')
   || ':' || bb_test.set_status(:ad, :wa, :ma, 'inactive') || ':' || bb_test.set_status(:ma, :wa, :m1, 'pending')
   || ':' || bb_test.set_status(:ma, :wa, :pend, 'active'),
-  'BB072:BB072:BB072:BB072:BB072:BB072:BB072:22023:BB074');
+  'BB072:BB072:BB072:BB072:BB072:BB073:BB072:22023:BB073');
 SELECT bb_test.set_role(:ma, :wa, :m1, 'admin');
 CREATE TABLE bb_test.before_m1 AS SELECT (SELECT count(*) FROM public.workspace_members) AS members,
   (SELECT count(*) FROM auth.users) AS users, (SELECT count(*) FROM public.artists) AS artists;
@@ -428,7 +437,7 @@ SELECT bb_test.eq('REFERENTE: 011 unchanged: deactivation returns the artist and
   (SELECT coalesce(referente_user_id::text, 'null') FROM public.artists WHERE id = :art) || ':' || (SELECT coalesce(referente_user_id::text, 'null') FROM public.bookings WHERE id = :bk)
   || ':' || (SELECT count(*)::text FROM public.referente_audit WHERE reason = 'membership_end' AND from_user_id = :m1), 'null:null:2');
 SELECT bb_test.eq('STATUS: a stale second deactivation is refused', bb_test.set_status(:ma, :wa, :m1, 'inactive'), 'BB074');
-SELECT bb_test.eq('STATUS: only the Master reactivates', bb_test.set_status(:ad, :wa, :m1, 'active'), 'BB072');
+SELECT bb_test.eq('STATUS: only the Master reactivates (refused like every other reactivation)', bb_test.set_status(:ad, :wa, :m1, 'active'), 'BB073');
 SELECT bb_test.eq('QS14-3: a successful reactivation returns the person as member',
   bb_test.set_status(:ma, :wa, :m1, 'active') || ':' || bb_test.member(:wa, :m1), 'OK:1:member/active');
 SELECT bb_test.eq('REFERENTE: reactivation does not restore referente slots; the member can self-assign again',
@@ -442,6 +451,59 @@ SELECT bb_test.invite(:ma, :wa, 'third@example.test', 't1a');
 SELECT bb_test.accept(:t1, 't1a');
 SELECT bb_test.eq('QS14-3: reactivation fails when the person is active elsewhere; neutral code; row stays inactive',
   bb_test.member(:wa, :t1) || ':' || bb_test.set_status(:mb, :wb, :t1, 'active') || ':' || bb_test.member(:wb, :t1), 'member/active:BB073:member/inactive');
+-- ONE-REFUSAL (Alberto's review of 017 at d6a05a1): a refused reactivation is the same SQLSTATE,
+-- message, detail and hint whatever the cause, so the API tells the Master nothing more than
+-- "refused". Causes: active in another workspace; actor is an admin, a member, the Master of
+-- another workspace, a stranger, or signed out; own row; unknown person; a member of another
+-- workspace only; an inactive Master row; a pending row; an already active member; NULL arguments.
+CREATE FUNCTION bb_test.refusal(actor uuid, statement text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE message text; detail text; hint text;
+BEGIN
+  BEGIN
+    PERFORM set_config('request.jwt.claim.sub', coalesce(actor::text, ''), true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    EXECUTE 'SET LOCAL ROLE authenticated';
+    EXECUTE statement;
+    EXECUTE 'RESET ROLE';
+    RETURN 'OK';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS message = MESSAGE_TEXT, detail = PG_EXCEPTION_DETAIL, hint = PG_EXCEPTION_HINT;
+    EXECUTE 'RESET ROLE';
+    RETURN SQLSTATE || '/' || message || '/' || detail || '/' || hint;
+  END;
+END
+$$;
+CREATE FUNCTION bb_test.reactivate(actor uuid, ws uuid, usr uuid) RETURNS text LANGUAGE sql
+AS $$ SELECT bb_test.refusal(actor, format('SELECT public.backbeat_member_set_status(%L, %L, ''active'')', ws, usr)) $$;
+DROP TABLE bb_test.mark;
+CREATE TABLE bb_test.mark AS SELECT bb_test.audit_count() AS n,
+  (SELECT md5(string_agg(workspace_id::text || user_id::text || role || status, ';' ORDER BY workspace_id, user_id)) FROM public.workspace_members) AS members;
+SELECT bb_test.eq('ONE-REFUSAL: every cause of a refused reactivation gives one code and one message',
+  (SELECT count(*)::text || ' causes -> ' || string_agg(DISTINCT r.answer, ' <> ') FROM (VALUES
+    ('active elsewhere', bb_test.reactivate(:mb, :wb, :t1)),
+    ('actor is an admin', bb_test.reactivate(:ad, :wa, :s1)),
+    ('actor is a member', bb_test.reactivate(:b2, :wb, :s1)),
+    ('actor is the Master of another workspace', bb_test.reactivate(:mb, :wa, :s1)),
+    ('actor has no membership', bb_test.reactivate(:stranger, :wa, :s1)),
+    ('actor is an inactive Master', bb_test.reactivate(:oldmaster, :wa, :s1)),
+    ('not signed in', bb_test.reactivate(NULL, :wa, :s1)),
+    ('own row', bb_test.reactivate(:ma, :wa, :ma)),
+    ('unknown person', bb_test.reactivate(:ma, :wa, :stranger)),
+    ('member of another workspace only', bb_test.reactivate(:ma, :wa, :b2)),
+    ('inactive Master row', bb_test.reactivate(:ma, :wa, :oldmaster)),
+    ('pending row', bb_test.reactivate(:ma, :wa, :pend)),
+    ('already active', bb_test.reactivate(:ma, :wa, :ad)),
+    ('NULL workspace', bb_test.refusal(:ma, format('SELECT public.backbeat_member_set_status(NULL, %L, ''active'')', :s1::text))),
+    ('NULL person', bb_test.refusal(:ma, format('SELECT public.backbeat_member_set_status(%L, NULL, ''active'')', :wa::text)))
+  ) AS r(cause, answer)),
+  '15 causes -> BB073/MEMBER_NOT_REACTIVATABLE//');
+SELECT bb_test.eq('ONE-REFUSAL: the refused reactivations wrote nothing (memberships and audit unchanged)',
+  (SELECT (bb_test.audit_count() = n)::text || ':' || (members = (SELECT md5(string_agg(workspace_id::text || user_id::text || role || status, ';' ORDER BY workspace_id, user_id)) FROM public.workspace_members))::text
+   FROM bb_test.mark), 'true:true');
+SELECT bb_test.eq('ONE-REFUSAL: deactivation keeps its own answers (not allowed, changed meanwhile)',
+  bb_test.set_status(:ad, :wa, :m1, 'inactive') || ':' || bb_test.set_status(:ma, :wa, :s1, 'inactive') || ':' || bb_test.set_status(:ma, :wa, :stranger, 'inactive'),
+  'BB072:BB074:BB074');
 
 -- ROLE (D2, AC7): Master changes member <-> admin; master never assigned or removed; no self change.
 SELECT bb_test.eq('ROLE: the Master changes member to admin and back',
@@ -502,18 +564,22 @@ SELECT bb_test.eq('AUDIT: append-only for every role, operator included',
   bb_test.run_operator('UPDATE public.workspace_member_audit SET action = ''invited''') || ':' || bb_test.run_operator('DELETE FROM public.workspace_member_audit')
   || ':' || bb_test.run_operator('TRUNCATE public.workspace_member_audit'), 'BB075:BB075:BB075');
 
--- PURGE (D9, OA2): expired or revoked for 30 days are deleted; younger and accepted rows are kept.
+-- PURGE (D9, OA2): deleted 30 days after the EARLIER of expiry and revocation; younger and
+-- accepted rows are kept. p4 expired 34 days ago and was revoked 29 days ago: revoking an
+-- already expired invitation does not restart the 30 days. p6 was revoked (29 days ago) before
+-- its expiry (27 days ago): kept, the earlier date is not 30 days old yet.
 INSERT INTO public.workspace_invitations (workspace_id, email_normalized, token_hash, created_by, created_at, expires_at, revoked_at, revoked_by, accepted_at, accepted_by) VALUES
   (:wa, 'p1@example.test', bb_test.h('p1'), :ma, now() - interval '40 days', now() - interval '33 days', NULL, NULL, NULL, NULL),
   (:wa, 'p2@example.test', bb_test.h('p2'), :ma, now() - interval '36 days', now() - interval '29 days', NULL, NULL, NULL, NULL),
   (:wa, 'p3@example.test', bb_test.h('p3'), :ma, now() - interval '40 days', now() - interval '34 days', now() - interval '31 days', :ma, NULL, NULL),
   (:wa, 'p4@example.test', bb_test.h('p4'), :ma, now() - interval '40 days', now() - interval '34 days', now() - interval '29 days', :ma, NULL, NULL),
-  (:wa, 'p5@example.test', bb_test.h('p5'), :ma, now() - interval '90 days', now() - interval '84 days', NULL, NULL, now() - interval '89 days', :nv);
-SELECT bb_test.eq('PURGE: the scheduled command deletes exactly the rows expired or revoked 30 days ago',
+  (:wa, 'p5@example.test', bb_test.h('p5'), :ma, now() - interval '90 days', now() - interval '84 days', NULL, NULL, now() - interval '89 days', :nv),
+  (:wa, 'p6@example.test', bb_test.h('p6'), :ma, now() - interval '34 days', now() - interval '27 days', now() - interval '29 days', :ma, NULL, NULL);
+SELECT bb_test.eq('PURGE: the scheduled command deletes exactly the rows whose earlier of expiry and revocation is 30 days old',
   (SELECT command FROM cron.job WHERE jobname = 'backbeat-invite-purge') || ' -> ' || bb_test.q('SELECT public.backbeat_invite_purge()')
   || ':' || bb_test.q('SELECT string_agg(email_normalized, '','' ORDER BY email_normalized) FROM public.workspace_invitations WHERE email_normalized LIKE ''p_@example.test''')
   || ':' || bb_test.q('SELECT public.backbeat_invite_purge()'),
-  'SELECT public.backbeat_invite_purge() -> 2:p2@example.test,p4@example.test,p5@example.test:0');
+  'SELECT public.backbeat_invite_purge() -> 3:p2@example.test,p5@example.test,p6@example.test:0');
 
 -- ONE-ACTIVE (f): one active membership per person on every path.
 SELECT bb_test.eq('ONE-ACTIVE: a second active row is refused by the database for any writer',

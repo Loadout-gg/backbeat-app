@@ -15,10 +15,11 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 | Onboarding | "Join <workspace>" is shown before "Create workspace" for a signed-in user whose confirmed email matches a valid invite; joining needs no link (QS13, confirmed by Alberto). |
 | Team list (Settings › Team) | Every active member sees names, roles and statuses. Emails and pending invites: Master only. Inactive members: name and status only, for everyone (new F4 list only; the existing `workspace_members` read is unchanged). |
 | Team list read | Read in pages of 500 with an exact count and a total order (`kind`, `user_id`, `invitation_id`); shown only when every counted row arrived exactly once, otherwise "Team management is not available." Display order is applied in the app: active members by name, then the others; invitations by expiry. |
-| Deactivate / reactivate | Master only, never on self, never on a Master. Deactivation changes the status only (role kept in the row, 011 referente trigger runs unchanged). Reactivation returns the person as `member` and is refused, with the neutral copy "This person can't be reactivated.", when the person is active elsewhere. |
+| Deactivate / reactivate | Master only, never on self, never on a Master. Deactivation changes the status only (role kept in the row, 011 referente trigger runs unchanged). Reactivation returns the person as `member`. **Every refused reactivation is one answer**: the database raises the same `BB073` / `MEMBER_NOT_REACTIVATABLE` (no detail, no hint) and the app shows "This person can't be reactivated.", whatever the cause (active elsewhere, caller not the Master, own row, unknown person, Master row, row not inactive, concurrent activation). Residual, accepted by Simone for now: a refusal of a person the Master sees as inactive still hints at a membership elsewhere; the domain rule is out of scope. |
 | Role change | Master only, `admin` ⇄ `member`, never on self, never to or from `master`. |
 | Ended access | A deactivated member who opens the app sees "Your access to this workspace has ended. Contact the workspace owner." with the support link and a sign-out button. Such a person still cannot create a workspace (OA1); that failure shows the support link too. |
-| Deletion after 30 days | Expired or revoked invites are deleted by a daily database job, 30 days after expiry/revocation. Accepted invites are kept (audit trail). |
+| Deletion after 30 days | Expired or revoked invites are deleted by a daily database job, 30 days after the **earlier** of expiry and revocation (revoking an already expired invite does not restart the 30 days). Accepted invites are kept (audit trail). |
+| Analytics | Vercel Analytics never receives an invite token: `beforeSend` (`lib/analytics.ts`, mounted by `components/backbeat-analytics.tsx`) replaces the token in `/invite/<token>` and in `?next=%2Finvite%2F<token>` on sign-in/sign-up with `redacted` before a pageview or event is sent. |
 
 ## Database (migration `017_workspace_invitations.sql`)
 
@@ -27,10 +28,27 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 - `workspace_invitations` and append-only `workspace_member_audit`: RLS on, no policy, no grant to `anon`, `authenticated`, `service_role` or `PUBLIC`.
 - All writes go through `SECURITY DEFINER` functions with `search_path = ''`, actor = `auth.uid()`, EXECUTE for `authenticated` only: `backbeat_invite_create`, `backbeat_invite_revoke`, `backbeat_invite_accept`, `backbeat_invite_accept_pending`, `backbeat_invite_pending_for_me`, `backbeat_member_set_status`, `backbeat_member_set_role`, `backbeat_workspace_team_list`. Internal (no EXECUTE for any app role): `backbeat_is_active_master`, `backbeat_invite_accept_core`, `backbeat_invite_purge`, `backbeat_member_audit_guard`.
 - No policy, grant or column on `workspace_members`, `onboarding_status`, `workspaces` or `profiles` is changed. The client still has no INSERT/UPDATE/DELETE on `workspace_members`.
-- SQLSTATEs: `BB070` invite not valid, `BB071` other workspace, `BB072` not allowed, `BB073` not reactivatable, `BB074` state changed, `BB075` audit append-only.
+- SQLSTATEs: `BB070` invite not valid, `BB071` other workspace (told to the invited person only), `BB072` not allowed, `BB073` reactivation refused (the only code of a refused reactivation), `BB074` state changed, `BB075` audit append-only. `BB072` and `BB074` are never raised for a reactivation.
+- Migration number: `017` for now. Alberto (2026-12-22): the number goes to whichever migration is applied first; if F4 lands before #94, `017` becomes `016`. Not renumbered here.
+- Postflight: a check that cannot be evaluated (NULL) is a FAIL. Every aggregated condition is `bool_and(coalesce(…, false))` and the summary is `ALL PASS` only for 13 rows that are all true.
 - Ops: `ops/supabase/workspace-invitations/{preflight,postflight,rollback}.sql`. Rollback drops the 017 functions, the schedule and the unique index, and renames both tables to `*_rollback_backup` (no data deleted). **Memberships created or reactivated by acceptance stay active after a rollback.**
 
+## Owner answers (Alberto, relayed by Simone on 2026-12-22)
+
+Review of migration candidate 017 at `d6a05a1` (`2d6ce83` changed only `lib/actions/team.ts`).
+
+- **OA2:** the `pg_cron` purge is accepted. Alberto enables `pg_cron` on staging right before applying 017.
+- **QS14-2:** the reading is accepted: a selection pointing to a workspace without an active membership counts as none.
+- **Support link:** stays `mailto:support@backbeat.show`; the constant in `lib/support.ts` is unchanged.
+- **Invite switch:** the switch in the app only (`TEAM_INVITES_ENABLED`) is fine. In production he applies 017 only when invites are turned on.
+- **Migration number:** goes to whichever is applied first (see Database).
+- **Fixes required before apply** (after apply every change needs a new migration), done in this candidate: one refusal for every refused reactivation; purge counted from the earlier of expiry and revocation; postflight NULL = FAIL; invite token stripped from Vercel Analytics.
+
+No apply, merge or activation is approved by these answers: 017 changed after the review, so its new bytes need Alberto's clearance.
+
 ## Flagged for Alberto
+
+Items 1 to 3 are answered above and kept for the record.
 
 1. **OA2 mechanism (proposal).** The 30-day deletion is `pg_cron`: `cron.schedule('backbeat-invite-purge', '17 3 * * *', 'SELECT public.backbeat_invite_purge()')`. On a hosted target the migration refuses to apply without `pg_cron` (`INVITES_017_PG_CRON_REQUIRED`) and does not create the extension itself: enabling `pg_cron` on staging is an owner step before applying 017. Alternative if refused: a Vercel schedule calling a privileged route (needs a service credential; not built).
 2. **Support link target.** One constant, `lib/support.ts` → `SUPPORT_LINK_HREF = "mailto:support@backbeat.show"`. Placeholder; target not decided.
@@ -65,26 +83,30 @@ SQL: `tests/sql/workspace-invitations.sql` (executed on a throwaway local Postgr
 | Master never assigned/removed; nobody changes own role or status | SQL [MASTER-NEVER], [STATUS], [ROLE]; `team-actions.test.ts`; `team-section.test.tsx`; static test |
 | Deactivation changes status only; 011 referente unchanged | SQL [STATUS], [REFERENTE] |
 | Reactivation refused if active elsewhere, returns as member (QS14-3), neutral copy | SQL [QS14-3]; `team-actions.test.ts` "NEUTRAL"; `team-section.test.tsx` |
+| One answer for every refused reactivation (15 causes: same SQLSTATE, message, detail, hint; nothing written) | SQL [ONE-REFUSAL]; `team-actions.test.ts` "NEUTRAL"; static test |
 | Team list per QS8 | SQL [TEAM-LIST]; `team-actions.test.ts`; `team-section.test.tsx` |
 | Team list is complete or unavailable, never truncated (Codex P2 on #99) | `team-actions.test.ts` "TEAM LIST PAGING" (more rows than the PostgREST limit; missing count, empty or failed page, moving count, duplicate row) |
 | Onboarding Join before Create (QS13) | SQL [QS13]; `onboarding-join.test.tsx` |
 | Writes only through DB functions; no anon/PUBLIC EXECUTE | SQL [NO-DIRECT-WRITE], [NO-ANON], [MASTER-ONLY], [AC10]; static test |
 | One active membership on every path, concurrent included | SQL [ONE-ACTIVE], [RACE accept/accept/create], [RACE reactivate/reactivate], [RACE accept/reactivate] (two sessions via dblink) |
-| Deleted automatically after 30 days | SQL [PURGE], [OA2] |
+| Deleted automatically 30 days after the earlier of expiry and revocation | SQL [PURGE] (p4: expired 34 days ago, revoked 29 days ago, deleted; p6: revoked 29 days ago before its expiry, kept), [OA2]; static test |
+| Postflight: NULL is FAIL | SQL [POSTFLIGHT-NULL] (a function without `search_path` fails check 7 and the summary); static test |
+| Invite token never sent to Vercel Analytics | `analytics-invite-token.test.ts` |
 | Isolation between two workspaces | SQL [ISOLATION] |
 | OA1 block kept + support link | SQL [OA1]; `onboarding-join.test.tsx`; `ended-access.test.tsx` |
 | Audit append-only | SQL [AUDIT] |
 | Feature off by default | `team-actions.test.ts` "FLAG OFF"; `invite-page.test.tsx`; `team-section.test.tsx` |
 | Rollback | SQL [ROLLBACK]; static test |
 
-Red → green: five mutations of 017 each turn the suite red (email binding removed → [REFUSAL]; expiry check removed → [7-DAYS]; index not unique → postflight; reactivation keeps old role → [QS14-3]; self/master role guard removed → [MASTER-NEVER]); the unmodified file is green.
+Red → green: five mutations of 017 each turn the suite red (email binding removed → [REFUSAL]; expiry check removed → [7-DAYS]; index not unique → postflight; reactivation keeps old role → [QS14-3]; self/master role guard removed → [MASTER-NEVER]); the unmodified file is green. 2026-12-22 fixes, each red before the fix: [STATUS]/[ONE-REFUSAL] (three codes for a refused reactivation; a `DETAIL` on one cause also turns [ONE-REFUSAL] red), [PURGE] (p4 kept), [POSTFLIGHT-NULL] (check 7 passed and the summary said `ALL PASS 13/13` for a function without `search_path`), `team-actions.test.ts` "NEUTRAL" (`BB072`/`BB074` gave other copy), `analytics-invite-token.test.ts` "WIRING" (no `beforeSend`).
 
 ## Staging test plan (after Alberto applies 017; synthetic accounts only)
 
 1. QS14-1: a person active in workspace B opens a valid invite to A → refused, still only in B.
 2. QS14-2: a new confirmed account accepts → member of A, lands on A's dashboard; a person with an active selection is not moved.
-3. QS14-3: deactivate a member of A, they join B, Master of A reactivates → "This person can't be reactivated."; without B, reactivation returns them as Member.
+3. QS14-3: deactivate a member of A, they join B, Master of A reactivates → "This person can't be reactivated."; without B, reactivation returns them as Member. The same message for any other refused reactivation (for example a second click on a person already reactivated in another tab).
 4. Isolation: Master of A cannot list, invite into, revoke in or change members of B; a member of A sees nothing of B.
 5. Permissions per role: Master sees emails/invites and all actions; admin and member see names, roles, statuses only and no action; referente pickers still follow 011 (admin assigns anyone, member self-assigns).
 6. Referente on deactivation and reactivation: deactivating a referente returns their artists and open bookings to "to assign" (011 unchanged); reactivation does not restore them.
 7. Onboarding Join, wrong-email refusal, revoked link, used link, expired link (shortened by the operator on a synthetic row), flag off.
+8. Analytics (browser network tab on staging, with invites on): open `/invite/<token>` signed out, then Sign in; no request to `/_vercel/insights/*` contains the token (the URL shows `/invite/redacted`). NOT_RUN locally: the Vercel script is not loaded in development.

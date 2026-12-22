@@ -10,6 +10,7 @@ export const TEAM_COPY = {
   endedAccess: "Your access to this workspace has ended. Contact the workspace owner.",
   otherWorkspace: "This account already belongs to another workspace.",
   // Never says why: the Master must not learn that the person is active in another workspace.
+  // The one message of every refused reactivation, whatever the cause.
   reactivationRefused: "This person can't be reactivated.",
   invitesUnavailable: "Invitations are not available",
   teamUnavailable: "Team management is not available.",
