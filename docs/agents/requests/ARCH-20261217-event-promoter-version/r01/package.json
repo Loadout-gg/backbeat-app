@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261217-event-promoter-version",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (fix handoff of 7 December 2026)",
+  "task_reference": "Fix handoff sent by Alberto on Telegram 2026-12-07 22:10 against release a9d550c5, findings EVENT-01 (P1) and PROMOTER-01 (P2); rule A (Telegram 2026-12-08 12:20, 2026-12-09 12:31); decisions 2a and 4b on ARCH-20261211-payment-correction r01 (Telegram 2026-12-11 12:39); docs/BACKLOG.md F43",
+  "source": {
+    "head": "9c4214e4fd0bbe51f8940cb7223dff7aa9a41842",
+    "branch": "staging",
+    "worktree_state": "docs/arch-event-promoter-version-r01 created from origin/staging 9c4214e; only this package and status notes in docs/ added."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 24013,
+      "sha256": "02a55e58693234332b32e5a48afa0a4645648e4ec4a2f48994d99ec806dc19fb"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 9994,
+      "sha256": "7d50cb3f99ba98052408e67f88a7b974bfaaa5188543b815f448b49e48348c79"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. No application code, test, migration or SQL file is changed by this package; no hosted database was read or written. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}

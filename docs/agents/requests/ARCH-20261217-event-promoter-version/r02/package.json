@@ -1,0 +1,49 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261217-event-promoter-version",
+  "revision": "r02",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (fix handoff of 7 December 2026)",
+  "task_reference": "Alberto's owner input of 2026-12-18 on r01 (relayed by Simone): proposal 1a, 2d, 3a, 4a, 5a, 6a; migration and rollback for review only for events and promoters; app-only follow-up for artists, payment edit and transport after #93 and #86; no implementation and no SQL application; bookings_updated_at active on staging. Fix handoff EVENT-01 and PROMOTER-01; rule A; docs/BACKLOG.md F43",
+  "source": {
+    "head": "039155ec0607e9ad140b85ad140d177ed94aa66c",
+    "branch": "staging",
+    "worktree_state": "docs/arch-event-promoter-version-r01 (previous head 3592a3547e7a9b20b1e80f2d81db5b1cf89f49aa) with origin/staging 039155e merged in (no rebase); only documentation changed by this branch; r01 files unchanged."
+  },
+  "supersedes": [
+    {
+      "request_id": "ARCH-20261217-event-promoter-version",
+      "revision": "r01",
+      "manifest_sha256": "5405ae817093b5d58f6c2427c3142e4d418866a09f49fa393723773f9846c529",
+      "reason": "Records Alberto's proposal 1a, 2d, 3a, 4a, 5a, 6a on r01 and adds the review-only candidate migration and rollback (decision 6a); r01 kept frozen."
+    }
+  ],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 17109,
+      "sha256": "ed59b7d773a99557b6d2b47f50a6a125b96337bfd4a40b4644bd106a9c2e1e7e"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 10842,
+      "sha256": "730a3bd67c27cc0c3ec10983cafdb4c5c60fc6d144fa53c37e898d404b5f567f"
+    },
+    {
+      "path": "candidate-migration.sql",
+      "bytes": 6657,
+      "sha256": "ef31f641fb34b728c0d0dba5e6f17174f9612a5201c6a6149f37839a5f1ef69d"
+    },
+    {
+      "path": "candidate-rollback.sql",
+      "bytes": 3654,
+      "sha256": "b3e1403060b0f9cbb0bada7c9e6f3f9416a7d5a20a310bb67901bb2ff91e8c6f"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. The two .sql files are CANDIDATE - NOT APPLIED - FOR OWNER REVIEW, outside migrations/ and ops/; no database (hosted or local) has run them. No application code, test, migration or ops file is changed by this package. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}

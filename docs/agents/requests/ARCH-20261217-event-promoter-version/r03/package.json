@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261217-event-promoter-version",
+  "revision": "r03",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (fix handoff of 7 December 2026)",
+  "task_reference": "Alberto's review of r02 (relayed by Simone, 2026-12-21): triggers BEFORE INSERT OR UPDATE; rollback checks the exact shape and runs only after the app PR is removed; deletion unchanged as for bookings; staging PostgreSQL 17.11; exact body check kept; bookings_updated_at check removed; rolled-back verify script; Alberto runs the staging checks; migration 016 confirmed for #94; bookings insert-time token gap to the backlog. Fix handoff EVENT-01 and PROMOTER-01; rule A; docs/BACKLOG.md F46",
+  "source": {
+    "head": "039155ec0607e9ad140b85ad140d177ed94aa66c",
+    "branch": "staging",
+    "worktree_state": "docs/arch-event-promoter-version-r01 at ba88d74ce5ea36e4416c6c42a1842fee7e2be857 (r02), already containing origin/staging 039155e (unchanged on 2026-12-21); only documentation changed by this branch; r01 and r02 files unchanged."
+  },
+  "supersedes": [
+    {
+      "request_id": "ARCH-20261217-event-promoter-version",
+      "revision": "r02",
+      "manifest_sha256": "a5170cb9cdd5194b2e730f87ebe2173c52683477fc04cee6dd67c89287ec7a84",
+      "reason": "Applies Alberto's review of r02: INSERT-time stamp, exact-shape rollback guard, answers to the r02 open questions, rolled-back verify script, migration 016 confirmed; r02 kept frozen."
+    }
+  ],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 18287,
+      "sha256": "a43fcf3010d539b2c51b626ec5d23a586bc91731081da57001a0baba9ef1f9db"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 8074,
+      "sha256": "3f6b1de21b5e161cd9b7cf3304ea8cc09c997127570891f27b8616a29bb68260"
+    },
+    {
+      "path": "candidate-migration.sql",
+      "bytes": 7015,
+      "sha256": "cba2b2d2895b1f3d31a1a6581a1c44cc1db5fe2e0553b94ef774f7d146123dad"
+    },
+    {
+      "path": "candidate-rollback.sql",
+      "bytes": 5837,
+      "sha256": "f708dc647d577151c15bc9da2d7f498362890b12aa46b1767c01df21480b4074"
+    },
+    {
+      "path": "candidate-verify.sql",
+      "bytes": 8683,
+      "sha256": "537964855fc47500debe7ea4994fd6ac9ff99b7c483fceaad703aee17f68d9c9"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. The three .sql files are CANDIDATE - NOT APPLIED - FOR OWNER REVIEW, outside migrations/ and ops/; no database (hosted or local) has run them. No application code, test, migration or ops file is changed by this package. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
