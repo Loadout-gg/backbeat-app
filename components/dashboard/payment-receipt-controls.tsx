@@ -9,11 +9,17 @@ import { finalizePaymentReceipt, reservePaymentReceipt, voidPaymentReceipt } fro
 import { getSupabaseEnvironment } from "@/lib/supabase/environment"
 import {
   MAX_RECEIPT_VOID_REASON_LENGTH, RECEIPT_FILE_ACCEPT, RECEIPT_MAX_BYTES, RECEIPT_SIZE_MESSAGE, RECEIPT_SNIFF_BYTES,
-  RECEIPT_TYPE_MESSAGE, sniffReceiptMediaType,
+  RECEIPT_TYPE_MESSAGE, RECEIPT_UPLOAD_UNCONFIRMED_MESSAGE, sniffReceiptMediaType,
 } from "@/lib/payment-receipt-file"
+import { WORKSPACE_UNAVAILABLE_MESSAGE, WORKSPACE_UNAVAILABLE_NOTHING_SAVED_MESSAGE } from "@/lib/workspace-unavailable"
 
 const DOWNLOAD_FAILED = "Unable to download the receipt. Please try again."
 const UPLOAD_FAILED = "Unable to upload the receipt. Please try again."
+
+/** Only for the actions that read the workspace before any write (reserve, void), never after an upload. */
+function beforeWriteError(error: string | undefined, fallback: string) {
+  return error === WORKSPACE_UNAVAILABLE_MESSAGE ? WORKSPACE_UNAVAILABLE_NOTHING_SAVED_MESSAGE : error || fallback
+}
 
 /** Asks the app for a short-lived link to one stored receipt and hands it to the browser as a download. */
 export function ReceiptDownloadButton({ receiptId, label }: { receiptId: string; label: string }) {
@@ -102,7 +108,7 @@ export function ReceiptUploadButton({ bookingId, paymentId, label }: { bookingId
       const mediaType = sniffReceiptMediaType(new Uint8Array(await file.slice(0, RECEIPT_SNIFF_BYTES).arrayBuffer()))
       if (!mediaType) return fail(RECEIPT_TYPE_MESSAGE)
       const reserved = await reservePaymentReceipt(bookingId, paymentId, file.name)
-      if (!reserved.success) return fail(reserved.error || UPLOAD_FAILED)
+      if (!reserved.success) return fail(beforeWriteError(reserved.error, UPLOAD_FAILED))
       const form = new FormData()
       form.append("cacheControl", "0")
       form.append("", new File([file], "receipt", { type: mediaType }))
@@ -119,7 +125,7 @@ export function ReceiptUploadButton({ bookingId, paymentId, label }: { bookingId
       setUpload(paymentId, { pending: false, error: null, notice: "Receipt attached." })
       router.refresh()
     } catch {
-      fail("Unable to confirm the upload. Reload the page before retrying.")
+      fail(RECEIPT_UPLOAD_UNCONFIRMED_MESSAGE)
     }
   }
 
@@ -159,7 +165,7 @@ export function ReceiptVoidControl({ bookingId, receiptId, label }: { bookingId:
     try {
       const result = await voidPaymentReceipt(bookingId, receiptId, reason)
       if (!result.success) {
-        setError(result.error || "Unable to void the receipt. Please try again.")
+        setError(beforeWriteError(result.error, "Unable to void the receipt. Please try again."))
         return
       }
       setOpen(false)
