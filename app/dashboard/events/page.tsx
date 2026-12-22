@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { listEvents, type EventWithRelations } from "@/lib/actions/events"
+import { bookingTimeSortKey } from "@/lib/booking-display"
 import { eventDateParts } from "@/lib/event-date-display"
 import { RetryButton } from "@/components/retry-button"
 import { configuredCalendarDay } from "@/lib/calendar-day"
@@ -81,6 +82,11 @@ function EventRow({ event, today }: { event: EventWithRelations; today: string }
   )
 }
 
+/** Same-day order: by start time, untimed last; ties keep the order read (the sort is stable). */
+function compareStartTime(a: EventWithRelations, b: EventWithRelations) {
+  return bookingTimeSortKey(a.start_time) - bookingTimeSortKey(b.start_time)
+}
+
 type EventsPageProps = {
   searchParams?: Promise<{ status?: string | string[] }>
 }
@@ -98,13 +104,13 @@ export default async function EventsPage({ searchParams }: EventsPageProps = {})
 
   const today = configuredCalendarDay()
   const visible = filter === "all" ? events : events.filter((event) => event.status === filter)
-  // Upcoming soonest first, past most recent first.
-  const upcoming = visible.filter((event) => event.date >= today).sort((a, b) => a.date.localeCompare(b.date))
-  const past = visible.filter((event) => event.date < today).sort((a, b) => b.date.localeCompare(a.date))
+  // Upcoming soonest day first, past most recent day first; within a day always by start time.
+  const upcoming = visible.filter((event) => event.date >= today).sort((a, b) => a.date.localeCompare(b.date) || compareStartTime(a, b))
+  const past = visible.filter((event) => event.date < today).sort((a, b) => b.date.localeCompare(a.date) || compareStartTime(a, b))
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Events</h1>
           <p className="text-sm text-muted-foreground">The events you create for your artists</p>
