@@ -177,3 +177,57 @@ it("voids a receipt with a reason and shows the server's answer", async () => {
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce())
   expect(mocks.voidPaymentReceipt).toHaveBeenLastCalledWith("booking-a", "rec-1", "wrong transfer")
 })
+
+// --- F50: only a failure before any write says that nothing was saved ---
+const WORKSPACE_FAILED = { success: false, error: "Unable to load your workspace. Please try again." }
+const NOTHING_SAVED = "Unable to load your workspace. Nothing was saved in this attempt. Please try again."
+const UPLOAD_UNCONFIRMED = "Unable to confirm the upload. Reload the page before retrying."
+const attach = async (panel: Awaited<ReturnType<typeof open>>) => {
+  const file = new File([new TextEncoder().encode("%PDF-1.7 synthetic")], "saldo.pdf")
+  await act(async () => { fireEvent.change(panel.getByLabelText(/Attach a receipt to Balance/), { target: { files: [file] } }) })
+}
+
+it("F50 attach: a workspace read that failed before the reservation says nothing was saved in this attempt", async () => {
+  mocks.reservePaymentReceipt.mockResolvedValueOnce(WORKSPACE_FAILED)
+  const fetchMock = vi.fn()
+  vi.stubGlobal("fetch", fetchMock)
+  const panel = await open({ enabled: true, receipts: [] })
+  await attach(panel)
+  expect((await panel.findByRole("alert")).textContent).toBe(NOTHING_SAVED)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(mocks.finalizePaymentReceipt).not.toHaveBeenCalled()
+})
+
+it("F50 void: a workspace read that failed before the write says nothing was saved in this attempt and keeps the reason", async () => {
+  mocks.voidPaymentReceipt.mockResolvedValueOnce(WORKSPACE_FAILED).mockRejectedValueOnce(new Error("connection lost"))
+  const panel = await open({ enabled: true, receipts: [stored("rec-1", "pay-1", "acconto.pdf")] })
+  await act(async () => { fireEvent.click(panel.getByRole("button", { name: "Void receipt acconto.pdf" })) })
+  const group = within(panel.getByRole("group", { name: "Void receipt acconto.pdf" }))
+  const reason = group.getByLabelText("Why is the receipt voided?") as HTMLInputElement
+  fireEvent.change(reason, { target: { value: "wrong transfer" } })
+  await act(async () => { fireEvent.click(group.getByRole("button", { name: "Void receipt" })) })
+  expect((await group.findByRole("alert")).textContent).toBe(NOTHING_SAVED)
+  expect(reason.value).toBe("wrong transfer")
+  expect(mocks.refresh).not.toHaveBeenCalled()
+  // A lost response may follow a committed void: unconfirmed, as before.
+  await act(async () => { fireEvent.click(group.getByRole("button", { name: "Void receipt" })) })
+  expect((await group.findByRole("alert")).textContent).toBe("Unable to confirm the change. Reload the page before retrying.")
+})
+
+it("F50 attach: once the upload has started a failure is unconfirmed, never 'nothing was saved'", async () => {
+  mocks.reservePaymentReceipt.mockResolvedValue({ success: true, receiptId: "rec-9", uploadUrl: "https://storage.example.test/upload?token=one-time" })
+  const fetchMock = vi.fn().mockRejectedValueOnce(new Error("connection lost")).mockResolvedValue({ ok: true })
+  vi.stubGlobal("fetch", fetchMock)
+  const panel = await open({ enabled: true, receipts: [] })
+  // The file transfer itself is lost.
+  await attach(panel)
+  expect((await panel.findByRole("alert")).textContent).toBe(UPLOAD_UNCONFIRMED)
+  expect(mocks.finalizePaymentReceipt).not.toHaveBeenCalled()
+  // The file is stored; the check then fails, as an answer or as a lost response.
+  mocks.finalizePaymentReceipt.mockResolvedValueOnce({ success: false, error: UPLOAD_UNCONFIRMED }).mockRejectedValueOnce(new Error("connection lost"))
+  for (const call of [1, 2]) {
+    await attach(panel)
+    await waitFor(() => expect(mocks.finalizePaymentReceipt).toHaveBeenCalledTimes(call))
+    expect((await panel.findByRole("alert")).textContent).toBe(UPLOAD_UNCONFIRMED)
+  }
+})

@@ -16,7 +16,7 @@ import {
 } from "@/lib/payment-receipt-file";
 import { BOOKING_FEE_CURRENCIES, formatBookingFeeInput, type BookingFeeCurrency } from "@/lib/booking-fee";
 import { createClient } from "@/lib/supabase/client";
-import { WORKSPACE_UNAVAILABLE_MESSAGE } from "@/lib/workspace-unavailable";
+import { WORKSPACE_UNAVAILABLE_MESSAGE, WORKSPACE_UNAVAILABLE_NOTHING_SAVED_MESSAGE } from "@/lib/workspace-unavailable";
 import { clearPaymentDrafts, readPaymentDraft, subscribePaymentDraftLogout, subscribePaymentDrafts, writePaymentDraft } from "@/lib/payment-draft-storage";
 import {
   COMMISSION_MODE_LABELS, MAX_PAYMENT_NOTE_LENGTH, MAX_PAYMENT_VOID_REASON_LENGTH, PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CURRENCY_PENDING_MESSAGE, PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_NEEDS_FEE_MESSAGE,
@@ -168,9 +168,6 @@ const PAYMENT_CORRECTION_UNVERSIONED_MESSAGE =
 // Without the payments list an earlier lost save of this draft cannot be ruled out (F47).
 const PAYMENT_CORRECTION_UNVERSIONED_UNLISTED_MESSAGE =
   "This correction was opened before an update and cannot be checked, because payments could not be loaded. Nothing was saved in this attempt and your draft is kept; an earlier attempt may already have been saved. Load the current payment, check it, then save again.";
-// The action stopped before writing; an earlier attempt with the same draft may still have been saved.
-const PAYMENT_WORKSPACE_UNAVAILABLE_MESSAGE =
-  "Unable to load your workspace. Nothing was saved in this attempt. Please try again.";
 const PAYMENT_CURRENT_LOADED_NOTICE =
   "Current payment loaded. Fields you had not changed now show its current values (for example, the paid date). Check the correction, then save it.";
 const PAYMENT_DRAFT_CURRENCY_CHANGED_MESSAGE =
@@ -360,7 +357,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
       const result = await action();
       if (!scopeIsCurrent()) return false;
       if (!result.success) {
-        onError(result.error === WORKSPACE_UNAVAILABLE_MESSAGE ? PAYMENT_WORKSPACE_UNAVAILABLE_MESSAGE
+        onError(result.error === WORKSPACE_UNAVAILABLE_MESSAGE ? WORKSPACE_UNAVAILABLE_NOTHING_SAVED_MESSAGE
           : result.error || "Unable to save the payment. Please try again.", result.conflict === true);
         return false;
       }
