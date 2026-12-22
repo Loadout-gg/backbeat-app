@@ -18,7 +18,7 @@ import { BOOKING_FEE_CURRENCIES, formatBookingFeeInput, type BookingFeeCurrency 
 import { createClient } from "@/lib/supabase/client";
 import { clearPaymentDrafts, readPaymentDraft, subscribePaymentDraftLogout, subscribePaymentDrafts, writePaymentDraft } from "@/lib/payment-draft-storage";
 import {
-  COMMISSION_MODE_LABELS, MAX_PAYMENT_NOTE_LENGTH, MAX_PAYMENT_VOID_REASON_LENGTH, PAYMENT_CURRENCY_PENDING_MESSAGE, PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_NEEDS_FEE_MESSAGE,
+  COMMISSION_MODE_LABELS, MAX_PAYMENT_NOTE_LENGTH, MAX_PAYMENT_VOID_REASON_LENGTH, PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CURRENCY_PENDING_MESSAGE, PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_NEEDS_FEE_MESSAGE,
   bookingFinanceTotals, formatCommissionValue, formatMinorAmount, parseMoneyAmount, paymentCountsAsPaid,
   type BookingCommission, type BookingPayment, type PaymentKind,
 } from "@/lib/booking-finance";
@@ -51,8 +51,81 @@ interface BookingPaymentsProps {
  * A new payment, or a correction that replaces `replaces`. `operationId` is the id the payment
  * will have and the server's idempotency key; it is created once per draft and never changes.
  */
-type Draft = { kind: PaymentKind; amount: string; currency: BookingFeeCurrency; dueOn: string; paidOn: string; note: string; operationId: string; replaces: string | null };
-const EMPTY_DRAFT = { kind: "deposit", amount: "", dueOn: "", paidOn: "", note: "", replaces: null } as const;
+type DraftFields = { kind: PaymentKind; amount: string; dueOn: string; paidOn: string; note: string };
+type Draft = DraftFields & {
+  currency: BookingFeeCurrency; operationId: string; replaces: string | null;
+  /**
+   * Correction only (BF01, migration 015): `updated_at` of the payment being corrected, exactly
+   * as the server returned it when the draft was opened or last loaded. Sent back untouched.
+   */
+  replacesVersion: string | null;
+  /** Correction only: that payment's fields at the same moment, to tell which ones the user changed. */
+  base: DraftFields | null;
+  /**
+   * The fields of every distinct request actually sent with `operationId`, oldest first. If a
+   * response is lost but the payment was recorded, the attempt it holds is found among these and
+   * only fields edited after it are local edits: the recorded payment may have changed elsewhere
+   * since (for example, paid by a colleague), and a retry with other fields may have been refused.
+   */
+  sent: DraftFields[] | null;
+};
+const EMPTY_DRAFT = { kind: "deposit", amount: "", dueOn: "", paidOn: "", note: "", replaces: null, replacesVersion: null, base: null, sent: null } as const;
+const DRAFT_FIELDS = ["kind", "amount", "dueOn", "paidOn", "note"] as const;
+/** A recorded payment as the editor fields show it. */
+function paymentFields(payment: BookingPayment): DraftFields {
+  return {
+    kind: payment.kind, amount: formatBookingFeeInput(payment.amount_minor, payment.currency),
+    dueOn: payment.due_on ?? "", paidOn: payment.paid_on ?? "", note: payment.note ?? "",
+  };
+}
+/**
+ * Puts a correction draft on the payment as it is now. A field the user changed keeps the
+ * user's value; a field left as it was opened takes the current value, so a paid date recorded
+ * elsewhere is not dropped by a note-only correction. A draft stored before versions existed has
+ * no baseline: its paid date follows the payment and the other fields keep what was typed.
+ */
+function rebaseDraft(draft: Draft, current: BookingPayment): Draft {
+  const now = paymentFields(current);
+  const next = { ...draft, replacesVersion: current.updated_at, base: now };
+  for (const field of DRAFT_FIELDS) {
+    const changed = draft.base ? draft[field] !== draft.base[field] : field !== "paidOn";
+    if (!changed) Object.assign(next, { [field]: now[field] });
+  }
+  return next;
+}
+/** The editor fields of a draft. */
+function draftFields(draft: Draft): DraftFields {
+  return { kind: draft.kind, amount: draft.amount, dueOn: draft.dueOn, paidOn: draft.paidOn, note: draft.note };
+}
+/**
+ * Fields other than the paid date in which editor values differ from a recorded payment,
+ * normalized as the server does. The paid date is left out: a difference there cannot be told
+ * apart from a payment made elsewhere.
+ */
+function differsFromRecorded(fields: DraftFields, currency: BookingFeeCurrency, recorded: BookingPayment): (keyof DraftFields)[] {
+  const amount = parseMoneyAmount(fields.amount, currency, "payment amount", true);
+  const differs: Record<Exclude<keyof DraftFields, "paidOn">, boolean> = {
+    kind: fields.kind !== recorded.kind,
+    amount: !amount.success || amount.data !== recorded.amount_minor,
+    dueOn: (fields.dueOn || null) !== recorded.due_on,
+    note: (fields.note.trim() || null) !== recorded.note,
+  };
+  return DRAFT_FIELDS.filter((field) => field !== "paidOn" && differs[field]);
+}
+/**
+ * The fields edited in this page after the request the recorded payment holds, for a draft
+ * whose payment is already recorded (lost response). That request is the sent attempt matching
+ * the payment (paid date aside; one also matching the paid date first); a field is edited when
+ * the draft differs from it, whatever the payment holds now. A retry refused because its fields
+ * differ from the recorded ones therefore never counts as saved. Without a matching attempt
+ * (a draft stored before `sent` existed) the draft itself is compared with the payment.
+ */
+function editsAfterSend(draft: Draft, recorded: BookingPayment): (keyof DraftFields)[] {
+  const matching = (draft.sent ?? []).filter((attempt) => differsFromRecorded(attempt, draft.currency, recorded).length === 0);
+  const held = matching.find((attempt) => (attempt.paidOn || null) === recorded.paid_on) ?? matching[0];
+  if (held) return DRAFT_FIELDS.filter((field) => draft[field] !== held[field]);
+  return differsFromRecorded(draftFields(draft), draft.currency, recorded);
+}
 type VoidDraft = { paymentId: string; reason: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -70,23 +143,35 @@ function parseStoredDraft(raw: string | null, scope: string | null): Draft | nul
     const fields = [value.amount, value.dueOn, value.paidOn, value.note].map(text);
     if (fields.some((field) => field === null)) return null;
     const [amount, dueOn, paidOn, note] = fields as string[];
-    return { kind: value.kind as PaymentKind, amount, currency, dueOn, paidOn, note, operationId: value.operationId!, replaces };
+    // A correction stored before 015 has neither: it is kept, and Save asks to load the payment first.
+    const replacesVersion = replaces === null ? null : text(value.replacesVersion);
+    const fieldsOf = (raw: unknown): DraftFields | null => {
+      const object = raw as Partial<DraftFields> | null | undefined;
+      return object && typeof object === "object" && PAYMENT_KINDS.includes(object.kind as PaymentKind)
+        && [object.amount, object.dueOn, object.paidOn, object.note].every((field) => typeof field === "string")
+        ? { kind: object.kind!, amount: object.amount!, dueOn: object.dueOn!, paidOn: object.paidOn!, note: object.note! } : null;
+    };
+    const base = replaces === null ? null : fieldsOf(value.base);
+    // A draft stored before `sent` existed has none: it is reconciled with the recorded payment.
+    const attempts = Array.isArray(value.sent) ? value.sent.map(fieldsOf) : [fieldsOf(value.sent)];
+    const sent = attempts.length > 0 && attempts.every((attempt) => attempt !== null) ? attempts as DraftFields[] : null;
+    return { kind: value.kind as PaymentKind, amount, currency, dueOn, paidOn, note, operationId: value.operationId!, replaces, replacesVersion, base, sent };
   } catch {
     return null;
   }
 }
 const PAYMENT_SAVED_DIFFERENTLY_MESSAGE =
   "This payment was already saved with other details. Your changes are kept below as a correction of it: save to replace it, or cancel to keep it as saved.";
+const PAYMENT_CORRECTION_UNVERSIONED_MESSAGE =
+  "This correction was opened before an update and cannot be checked against the current payment. Nothing was saved and your draft is kept. Load the current payment, check it, then save again.";
+const PAYMENT_CURRENT_LOADED_NOTICE =
+  "Current payment loaded. Fields you had not changed now show its current values (for example, the paid date). Check the correction, then save it.";
 const PAYMENT_DRAFT_CURRENCY_CHANGED_MESSAGE =
   "The booking’s saved currency changed. Cancel this draft before starting a new payment. The amount has not been converted.";
-/** Whether a recorded payment holds exactly what the draft would have sent (normalized as the server does). */
-function draftMatches(draft: Draft, payment: BookingPayment): boolean {
-  const amount = parseMoneyAmount(draft.amount, draft.currency, "payment amount", true);
-  const note = draft.note.trim() || null;
-  return amount.success && amount.data === payment.amount_minor && draft.kind === payment.kind
-    && (draft.dueOn || null) === payment.due_on && (draft.paidOn || null) === payment.paid_on
-    && note === payment.note && (draft.replaces?.toLowerCase() ?? null) === (payment.replaces_payment_id ?? null);
-}
+const PAYMENT_PAID_DATE_NOT_CARRIED =
+  " The paid date shows the saved payment's: a paid date changed after the lost save is not carried over. To change it, set it again in this correction.";
+const PAYMENT_PAID_DATE_NOT_SAVED =
+  " A paid date changed after that save was not saved. To change it, correct the payment.";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const fieldClass = "h-9 min-w-0 text-sm";
@@ -169,6 +254,10 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
 
   const inFlight = useRef<DraftLease | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
+  // Keys (operationId) of the correction draft that met a conflict, and of the one waiting for
+  // the reloaded payment. Keyed, so neither can leak onto another draft.
+  const [conflictKey, setConflictKey] = useState<string | null>(null);
+  const [rebaseKey, setRebaseKey] = useState<string | null>(null);
   const [editorLease, setEditorLease] = useState<DraftLease | null>(null);
   if (editorLease !== currentLease) {
     setEditorLease(currentLease);
@@ -179,27 +268,56 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
     setNotice("");
     setBusy(null);
     setSavedKey(null);
+    setConflictKey(null);
+    setRebaseKey(null);
   }
   const candidate = !currentLease || editorLease !== currentLease ? null : localDraft !== undefined ? localDraft : stored;
   // The lost response did commit: a payment with the draft's key is in the booking.
   const recorded = candidate && busy === null
     ? payments?.find((payment) => payment.id === candidate.operationId.toLowerCase() && payment.currency === candidate.currency) ?? null : null;
-  // Done only when it holds what the draft holds; edits made after the lost response are kept.
-  const committed = !!candidate && !!recorded && draftMatches(candidate, recorded);
+  // BF01: what the draft sent is recorded. Only edits made after that send are local; a field
+  // changed elsewhere since (a paid date) is the payment's, never the draft's. A paid date
+  // edited after the send is not carried: changing it needs a fresh, intentional correction.
+  const edits = candidate && recorded ? editsAfterSend(candidate, recorded) : [];
+  const paidDateEdited = edits.includes("paidOn");
+  const carried = edits.filter((field) => field !== "paidOn");
+  const sameParent = !!candidate && !!recorded && (candidate.replaces?.toLowerCase() ?? null) === (recorded.replaces_payment_id ?? null);
+  // Done when no other field was edited after the send: acknowledged, nothing is written again.
+  const committed = !!candidate && !!recorded && sameParent && carried.length === 0;
   if (candidate && recorded && !committed) {
-    // Adjusted during render: keep the edits as a correction of the recorded payment (new key).
-    setLocalDraft({ ...candidate, operationId: crypto.randomUUID(), replaces: recorded.id });
+    // Adjusted during render: keep the edits as a correction of the recorded payment as it is
+    // now (new key, its current version); every field not edited takes the recorded value.
+    const now = paymentFields(recorded);
+    const kept = Object.fromEntries(carried.map((field) => [field, candidate[field]])) as Partial<DraftFields>;
+    setLocalDraft({ ...candidate, ...now, ...kept, operationId: crypto.randomUUID(), replaces: recorded.id, replacesVersion: recorded.updated_at, base: now, sent: null });
     setNotice("");
-    setFormError(PAYMENT_SAVED_DIFFERENTLY_MESSAGE);
+    setFormError(PAYMENT_SAVED_DIFFERENTLY_MESSAGE + (paidDateEdited ? PAYMENT_PAID_DATE_NOT_CARRIED : ""));
   }
   if (committed) {
     // Adjusted during render (no effect): close the draft and report it as saved.
     setLocalDraft(null);
     setSavedKey(candidate.operationId);
     setFormError(null);
-    setNotice(candidate.replaces ? "Payment corrected." : "Payment added.");
+    setNotice((candidate.replaces ? "Payment corrected." : "Payment added.") + (paidDateEdited ? PAYMENT_PAID_DATE_NOT_SAVED : ""));
   }
   const draft = committed ? null : candidate;
+  // "Load current payment": once the refreshed payments are rendered, put the draft on the
+  // payment as it is now (adjusted during render). Until they differ from what the draft was
+  // opened at, the request stays pending and the conflict stays shown.
+  const corrected = draft?.replaces && rebaseKey === draft.operationId && !refreshing && busy === null
+    ? payments?.find((payment) => payment.id === draft.replaces!.toLowerCase()) ?? null : null;
+  if (draft && corrected && corrected.updated_at !== draft.replacesVersion) {
+    setRebaseKey(null);
+    setConflictKey(null);
+    if (corrected.void_kind != null) {
+      setFormError(PAYMENT_ALREADY_CLOSED_MESSAGE);
+    } else {
+      setLocalDraft(rebaseDraft(draft, corrected));
+      setFormError(null);
+      setNotice(PAYMENT_CURRENT_LOADED_NOTICE);
+    }
+  }
+  const conflict = draft !== null && conflictKey === draft.operationId;
   const notice = refreshing && noticeState ? "Updating payments and totals..." : noticeState;
   /** A draft came back after a reload, so the editor can show the Financial tab. */
   const restored = localDraft === undefined && stored !== null;
@@ -224,7 +342,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
 
   // One mutation at a time; a thrown action is reported as unconfirmed, never as success.
   // Even a successful late response may not affect a different or invalidated editor.
-  const run = async (key: string, action: () => Promise<{ success: boolean; error?: string }>, done: string, onError: (message: string) => void, retrySameDraft = false) => {
+  const run = async (key: string, action: () => Promise<{ success: boolean; error?: string; conflict?: true }>, done: string, onError: (message: string, conflict: boolean) => void, retrySameDraft = false) => {
     if (!scopeIsCurrent() || inFlight.current === currentLease || refreshing) return false;
     inFlight.current = currentLease;
     setBusy(key);
@@ -235,7 +353,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
       const result = await action();
       if (!scopeIsCurrent()) return false;
       if (!result.success) {
-        onError(result.error || "Unable to save the payment. Please try again.");
+        onError(result.error || "Unable to save the payment. Please try again.", result.conflict === true);
         return false;
       }
       setNotice(done);
@@ -245,7 +363,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
       if (!scopeIsCurrent()) return false;
       onError(retrySameDraft
         ? "Unable to confirm the change. Retry this draft or check the booking before starting another payment."
-        : "Unable to confirm the change. Reload the booking before retrying.");
+        : "Unable to confirm the change. Reload the booking before retrying.", false);
       return false;
     } finally {
       if (inFlight.current === currentLease) inFlight.current = null;
@@ -254,16 +372,24 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
   };
   /** Runs an editor change only when no request is pending. */
   const unlessBusy = (change: () => void) => { if (scopeIsCurrent() && inFlight.current !== currentLease && !refreshing) change(); };
+  /** The correction draft with this key was refused as a conflict; nothing was written. */
+  const markConflict = (key: string) => { if (scopeIsCurrent()) setConflictKey(key); };
+  /** Reads the booking's payments again; the draft with this key is then put on the current payment. */
+  const loadCurrentPayment = (key: string) => unlessBusy(() => {
+    setRebaseKey(key);
+    startRefresh(() => router.refresh());
+  });
 
   return {
     draft, setDraft, voidDraft, setVoidDraft, formError, setFormError,
     rowError, setRowError, notice, busy, refreshing, run, unlessBusy, restored, ready: currentLease !== null,
+    conflict, markConflict, loadCurrentPayment,
   };
 }
 export type BookingPaymentsState = ReturnType<typeof useBookingPaymentsState>;
 
 export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, payments, receipts = { enabled: false }, today, state, currencyChangePending = false }: BookingPaymentsProps) {
-  const { draft, setDraft, voidDraft, setVoidDraft, formError, setFormError, rowError, setRowError, notice, busy, refreshing, run, unlessBusy, ready } = state;
+  const { draft, setDraft, voidDraft, setVoidDraft, formError, setFormError, rowError, setRowError, notice, busy, refreshing, run, unlessBusy, ready, conflict, markConflict, loadCurrentPayment } = state;
   // While the refreshed server copy loads, nothing is edited against stale totals.
   const locked = busy !== null || !ready || refreshing;
   const currencyMismatch = draft !== null && draft.currency !== feeCurrency;
@@ -297,22 +423,33 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
       // With receipts in force a new payment is never created already paid (014 gate).
       paid_on: receiptsOn && !draft.replaces ? null : draft.paidOn || null, note: draft.note, currency: draft.currency,
     };
+    // A correction is sent with the version it was opened at; without one it is not sent (015).
+    if (draft.replaces && !draft.replacesVersion) {
+      setFormError(PAYMENT_CORRECTION_UNVERSIONED_MESSAGE);
+      markConflict(draft.operationId);
+      return;
+    }
     // The same operationId on every attempt, before and after a reload: one payment at most.
+    // What is sent is stored with the draft only once the request really starts (BF01).
+    const send = (request: () => ReturnType<typeof createBookingPayment>) => () => {
+      const attempt = draftFields(draft);
+      const known = draft.sent?.some((sent) => DRAFT_FIELDS.every((field) => sent[field] === attempt[field]));
+      if (!known) setDraft({ ...draft, sent: [...(draft.sent ?? []), attempt] });
+      return request();
+    };
     const saved = draft.replaces
-      ? await run("form", () => createBookingPayment(bookingId, fields, draft.operationId, draft.replaces!), "Payment corrected.", setFormError, true)
-      : await run("form", () => createBookingPayment(bookingId, fields, draft.operationId), "Payment added.", setFormError, true);
+      ? await run("form", send(() => createBookingPayment(bookingId, fields, draft.operationId, draft.replaces!, draft.replacesVersion!)), "Payment corrected.",
+        (message, refused) => { setFormError(message); if (refused) markConflict(draft.operationId); }, true)
+      : await run("form", send(() => createBookingPayment(bookingId, fields, draft.operationId)), "Payment added.", setFormError, true);
     if (saved) setDraft(null);
   };
 
   const startCorrection = (payment: BookingPayment) => unlessBusy(() => {
     setFormError(null);
     setVoidDraft(null);
-    setDraft({
-      operationId: crypto.randomUUID(), replaces: payment.id, kind: payment.kind,
-      amount: formatBookingFeeInput(payment.amount_minor, payment.currency),
-      currency: payment.currency,
-      dueOn: payment.due_on ?? "", paidOn: payment.paid_on ?? "", note: payment.note ?? "",
-    });
+    const fields = paymentFields(payment);
+    // The version travels with the draft (also across a reload) and is sent back untouched.
+    setDraft({ ...fields, operationId: crypto.randomUUID(), replaces: payment.id, replacesVersion: payment.updated_at, base: fields, sent: null, currency: payment.currency });
   });
 
   const submitVoid = async () => {
@@ -538,6 +675,9 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
               <Button type="button" onClick={submitDraft} disabled={currencyMismatch} aria-disabled={draftLocked} className="aria-disabled:cursor-wait aria-disabled:opacity-50">
                 {busy === "form" ? "Saving..." : draft.replaces ? "Save correction" : "Save new payment"}
               </Button>
+              {conflict && (
+                <Button type="button" variant="outline" aria-disabled={locked} onClick={() => loadCurrentPayment(draft.operationId)}>Load current payment</Button>
+              )}
               <Button type="button" variant="outline" aria-disabled={locked} onClick={() => unlessBusy(() => { setDraft(null); setFormError(null); })}>Cancel</Button>
             </div>
           </div>

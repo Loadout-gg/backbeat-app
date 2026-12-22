@@ -21,8 +21,10 @@ const ENTRY_POINTS = [
 const INTERNAL = ["backbeat_member_audit_guard()", "backbeat_is_active_master(uuid)", "backbeat_invite_accept_core(uuid, text)", "backbeat_invite_purge()"]
 
 it("STATIC: 017 is the next unused number and its rollback needs an explicit development or staging target, never production", () => {
-  // 015 (#92) and 016 (#94) are candidates on other branches; neither is in this tree.
-  expect(readdirSync("migrations").filter((name) => /^01[5-9]|^0[2-9]/.test(name))).toEqual(["017_workspace_invitations.sql"])
+  // 015 (#92) is on staging; 016 (#94) is a candidate on another branch and not in this tree.
+  // Alberto (2026-12-22): the number goes to whichever is applied first, so 017 becomes 016 if
+  // F4 lands before #94. Not renumbered here.
+  expect(readdirSync("migrations").filter((name) => /^01[5-9]|^0[2-9]/.test(name))).toEqual(["015_booking_payment_correction_version.sql", "017_workspace_invitations.sql"])
   for (const sql of [migration, rollback]) {
     expect(sql).toContain("current_setting('backbeat.workspace_invitations_target', true)")
     expect(sql).toContain("IF target = 'development' THEN\n    expected_id := 'backbeat-dev'; expected_environment := 'development';")

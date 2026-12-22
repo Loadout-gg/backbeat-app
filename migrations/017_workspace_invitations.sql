@@ -17,7 +17,7 @@
 -- backbeat_bootstrap_workspace are unchanged. No client write on workspace_members.
 -- SQLSTATE BB070-BB075 (006: BB001-BB003, 007: BB004-BB005, 010: BB006-BB007, 008: BB008-BB011,
 -- 009: BB012-BB021, 011: BB022-BB026, 012: BB030-BB033, 013: BB040-BB044, 014: BB050-BB053,
--- 015 candidate: BB060).
+-- 015: BB060).
 -- NOT APPLIED ANYWHERE. RESERVED (AGENTS.md, r03 point 3): Alberto approves these exact bytes,
 -- the staging target and the order (after 001-014; before the app is switched on) first.
 -- Prefix with an explicit target, in the same run:
