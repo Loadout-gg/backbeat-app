@@ -216,9 +216,9 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
               Edit
             </Link>
           </Button>
-          <Button variant="outline" disabled title="Coming soon">
-            <MessageSquare className="mr-2 h-4 w-4" />
-            Message
+          <Button variant="outline" disabled>
+            <MessageSquare aria-hidden="true" className="mr-2 h-4 w-4" />
+            Message (unavailable)
           </Button>
           <Button onClick={() => setIsBookingModalOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
@@ -643,10 +643,13 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
             {/* Documents Tab */}
             <TabsContent value="documents" className="mt-6">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                <h3 className="text-xl font-semibold">Documents</h3>
-                <Button variant="outline" disabled title="Coming soon">
-                  <Upload className="mr-2 h-4 w-4" />
-                  Upload document
+                <div>
+                  <h3 className="text-xl font-semibold">Documents</h3>
+                  <p className="text-sm text-muted-foreground">Document upload is not available yet</p>
+                </div>
+                <Button variant="outline" disabled>
+                  <Upload aria-hidden="true" className="mr-2 h-4 w-4" />
+                  Upload documents (unavailable)
                 </Button>
               </div>
 
@@ -696,13 +699,7 @@ export function ArtistProfileClient({ artist, bookings, events, calendarError = 
               ) : (
                 <div className="text-center py-12 border rounded-lg">
                   <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <p className="text-muted-foreground mb-4">
-                    No documents uploaded yet.
-                  </p>
-                  <Button variant="outline" disabled title="Coming soon">
-                    <Upload className="mr-2 h-4 w-4" />
-                    Upload document
-                  </Button>
+                  <p className="text-muted-foreground">No documents.</p>
                 </div>
               )}
             </TabsContent>

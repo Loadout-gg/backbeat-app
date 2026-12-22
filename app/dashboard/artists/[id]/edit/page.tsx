@@ -688,16 +688,15 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                   <h2 className="text-lg font-medium mb-4">Documents</h2>
                   <div className="border rounded-lg p-4 sm:p-6">
                     <div className="bg-muted/50 border-2 border-dashed rounded-lg p-12 text-center">
-                      <FileText className="h-10 w-10 mx-auto mb-4 text-muted-foreground" />
-                      <p className="text-sm font-medium mb-1">Drag and drop documents here or click to upload</p>
+                      <FileText aria-hidden="true" className="h-10 w-10 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-sm font-medium mb-1">Document upload is not available yet</p>
                       <p className="text-xs text-muted-foreground mb-4">
-                        Supported formats: PDF, DOC, DOCX, JPG, PNG (Max 10MB)
+                        Documents cannot be attached to an artist for now. You can save the artist without them.
                       </p>
                       <Button variant="outline" disabled>
-                        <Upload className="h-4 w-4 mr-2" />
-                        Upload documents
+                        <Upload aria-hidden="true" className="h-4 w-4 mr-2" />
+                        Upload documents (unavailable)
                       </Button>
-                      <p className="text-xs text-muted-foreground mt-2">Coming soon</p>
                     </div>
                     {formData.documents.length > 0 && (
                       <div className="mt-4 space-y-2">
@@ -765,16 +764,15 @@ export default function EditArtistPage({ params }: EditArtistPageProps) {
                   <h2 className="text-lg font-medium mb-4">Supporting documentation</h2>
                   <div className="border rounded-lg p-4 sm:p-6">
                     <div className="bg-muted/50 border-2 border-dashed rounded-lg p-12 text-center">
-                      <FileText className="h-10 w-10 mx-auto mb-4 text-muted-foreground" />
-                      <p className="text-sm font-medium mb-1">Drag and drop documents here or click to upload</p>
+                      <FileText aria-hidden="true" className="h-10 w-10 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-sm font-medium mb-1">Document upload is not available yet</p>
                       <p className="text-xs text-muted-foreground mb-4">
-                        Supported formats: PDF, DOC, DOCX, JPG, PNG (Max 10MB)
+                        Documents cannot be attached to an artist for now. You can save the artist without them.
                       </p>
                       <Button variant="outline" disabled>
-                        <Upload className="h-4 w-4 mr-2" />
-                        Upload documents
+                        <Upload aria-hidden="true" className="h-4 w-4 mr-2" />
+                        Upload documents (unavailable)
                       </Button>
-                      <p className="text-xs text-muted-foreground mt-2">Coming soon</p>
                     </div>
                   </div>
                 </section>

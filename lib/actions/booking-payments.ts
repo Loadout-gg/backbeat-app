@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { readCompleteCollection } from "@/lib/read-complete-collection";
 import { getCurrentWorkspaceId } from "./workspace";
+import { isWorkspaceUnavailable, WORKSPACE_UNAVAILABLE_MESSAGE } from "@/lib/workspace-unavailable";
 import { bookingIdSchema } from "@/lib/booking-validation";
 import { configuredCalendarDay } from "@/lib/calendar-day";
 import { RECEIPT_REQUIRED_MESSAGE } from "@/lib/payment-receipt-file";
@@ -28,6 +29,19 @@ const RETRY_UNCONFIRMED = "Unable to confirm this payment. Check the booking bef
 /** `conflict`: the payment being corrected changed after the correction was opened; nothing was written. */
 type Result = { success: boolean; error?: string; conflict?: true };
 const CORRECTION_CONFLICT: Result = { success: false, error: PAYMENT_CHANGED_ELSEWHERE_MESSAGE, conflict: true };
+
+/**
+ * The workspace of a payment write. A failed workspace read happens before any write, so it is
+ * returned as a result, as in updateBooking (#86, F47): a rejection would read as unconfirmed.
+ */
+async function getWriteWorkspace(): Promise<{ workspaceId: string; failure?: never } | { workspaceId?: never; failure: Result }> {
+  try {
+    return { workspaceId: await getCurrentWorkspaceId() };
+  } catch (error) {
+    if (isWorkspaceUnavailable(error)) return { failure: { success: false, error: WORKSPACE_UNAVAILABLE_MESSAGE } };
+    throw error;
+  }
+}
 
 function revalidate(bookingId?: string) {
   revalidatePath("/dashboard/bookings");
@@ -87,7 +101,8 @@ export async function createBookingPayment(bookingId: string, input: CreatePayme
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Not authenticated" };
-  const workspaceId = await getCurrentWorkspaceId();
+  const { workspaceId, failure } = await getWriteWorkspace();
+  if (failure) return failure;
 
   // Currency rule, application side. The trigger (BB004) enforces it for every writer.
   const bookingQuery = () => supabase
@@ -179,7 +194,8 @@ export async function updateBookingPayment(paymentId: string, patch: UpdatePayme
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Not authenticated" };
-  const workspaceId = await getCurrentWorkspaceId();
+  const { workspaceId, failure } = await getWriteWorkspace();
+  if (failure) return failure;
 
   // The schema is the write allowlist: no currency, booking or workspace can be changed here.
   const dbPatch: Record<string, unknown> = {};
@@ -216,7 +232,8 @@ export async function markBookingPaymentPaidToday(paymentId: string): Promise<Re
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Not authenticated" };
-  const workspaceId = await getCurrentWorkspaceId();
+  const { workspaceId, failure } = await getWriteWorkspace();
+  if (failure) return failure;
 
   const { data: changed, error } = await supabase
     .from("booking_payments")
@@ -264,7 +281,8 @@ export async function voidBookingPayment(paymentId: string, reason: string): Pro
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Not authenticated" };
-  const workspaceId = await getCurrentWorkspaceId();
+  const { workspaceId, failure } = await getWriteWorkspace();
+  if (failure) return failure;
 
   const { data: changed, error } = await supabase
     .from("booking_payments")
