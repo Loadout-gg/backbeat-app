@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -11,6 +11,9 @@ import { Label } from "@/components/ui/label"
 import { BackbeatLogoFull } from "@/components/backbeat-logo"
 import { getCurrentUser, updateProfile, createWorkspace } from "@/lib/actions/workspace"
 import { User, Building2, ArrowRight, Check } from "lucide-react"
+
+// The proxy's marker only changes with a new request, so there is nothing to subscribe to.
+const subscribeToNothing = () => () => {}
 
 export default function OnboardingPage() {
   const { push } = useRouter()
@@ -24,11 +27,24 @@ export default function OnboardingPage() {
   const [unconfirmedName, setUnconfirmedName] = useState<string | null>(null)
 
   const [loadAttempt, setLoadAttempt] = useState(0)
+  // Review WORKSPACE-01: the proxy marks a request whose onboarding status could not be read.
+  // An existing workspace must not be offered "Create your workspace": only Retry is shown.
+  const statusMarked = useSyncExternalStore(
+    subscribeToNothing,
+    () => new URLSearchParams(window.location.search).get("status") === "unavailable",
+    () => false,
+  )
+  // Alberto, 2026-12-11: the page's own status read can fail too (a second failure after the
+  // proxy's). That is still not "no workspace": only Retry is shown, never "Create your workspace".
+  const [statusReadFailed, setStatusReadFailed] = useState(false)
+  const statusUnavailable = statusMarked || statusReadFailed
   useEffect(() => {
+    if (statusUnavailable) return
     let active = true
     getCurrentUser().then((current) => {
       if (!active) return
       if (!current?.user) { push("/auth/login"); return }
+      if (current.onboardingStatusUnavailable) { setStatusReadFailed(true); return }
       if (current.onboardingStatus?.completed && current.workspace) { push("/dashboard"); return }
       const profile = current.profile
       if (!profile) throw new Error("Profile unavailable")
@@ -36,7 +52,7 @@ export default function OnboardingPage() {
       setStep(profile?.first_name?.trim() && profile?.last_name?.trim() ? 2 : 1)
     }).catch(() => { if (active) setError("Could not load your profile. Please try again.") })
     return () => { active = false }
-  }, [loadAttempt, push])
+  }, [loadAttempt, push, statusUnavailable])
 
   const handleStepOne = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -84,7 +100,12 @@ export default function OnboardingPage() {
             <BackbeatLogoFull />
           </div>
 
-          {step === 0 && (error ? <div className="grid gap-4">
+          {statusUnavailable && <div className="grid gap-4">
+            <p role="alert" className="text-sm text-destructive">We could not check your workspace. Please try again.</p>
+            {/* A full request: the proxy reads the status again and opens the existing workspace once it recovers. */}
+            <Button onClick={() => { window.location.assign(new URL("/onboarding", window.location.origin).href) }}>Retry</Button>
+          </div>}
+          {!statusUnavailable && step === 0 && (error ? <div className="grid gap-4">
             <p role="alert" className="text-sm text-destructive">{error}</p>
             <Button onClick={() => { setError(null); setLoadAttempt((attempt) => attempt + 1) }}>Try again</Button>
           </div> : <p role="status" className="text-center text-sm text-muted-foreground">Loading your profile...</p>)}
