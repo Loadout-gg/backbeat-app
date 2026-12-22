@@ -8,7 +8,7 @@ Status values: `Proposed` (not yet discussed) · `Needs decision` · `Ready` · 
 
 | ID | Item | Effort | Impact | Needs first | Status |
 |---|---|---|---|---|---|
-| F4 | Team and invitations: invite flow, member management, role permission matrix + RLS, multi-workspace selection | Very high | High | Request package: roles, invite channel, production email, data on removal | Needs decision |
+| F4 | Team and invitations: invite flow, member management, role permission matrix + RLS, multi-workspace selection | Very high | High | [ARCH-20261219-workspace-invitations r02](agents/requests/ARCH-20261219-workspace-invitations/r02/REQUEST.md) (PR #97) records Alberto's decisions and his answers of 2026-12-21/22 as relayed by Simone, and Simone's product choices: Master-only invites and role changes (never `master`, no self-change), email-bound single-use hashed token (7 days), `/invite/<token>` with sign-in, Join from onboarding without the link, refusal of people active in another workspace, status-only deactivation, reactivation as `member` only if it succeeds, re-invite reactivates (OA6 = B), emails visible to the Master only, DB-function-only writes, 011 unchanged. Only expired or revoked invitations are deleted, 30 days after the earlier of expiry and revocation, through `pg_cron`. Copy-link before email is Simone's choice; Alberto will configure Resend and will say when it is ready. Slice 1: PR #99, migration not applied, invitations off. Open for Alberto: production Auth email retest, Resend setup, migration bytes, `pg_cron` on staging, apply, enabling, production. Later slices: invite email, role permission matrix, multi-workspace selection | Decided (r02); slice 1 in review (#99), not applied |
 
 ## Features
 
