@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
-  createBookingStay, deleteBookingStay, updateBookingStay, type BookingStay,
+  createBookingStay, deleteBookingStay, getBookingTravel, updateBookingStay, type BookingStay,
 } from "@/lib/actions/booking-travel"
 import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
-  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, selectClass, shortTime,
+  DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailablePart, selectClass, shortTime, useLastLoaded, useRetriedPart,
   useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
 } from "./form-kit"
 
@@ -61,12 +61,22 @@ interface BookingStaysPanelProps {
   bookingId: string
   /** null: the scoped read failed; the panel says so instead of showing an empty list. */
   stays: BookingStay[] | null
+  /** Identifies this server read of the travel parts: a newer read discards a Retry result. */
+  readId?: string
 }
 
-export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) {
+export function BookingStaysPanel({ bookingId, stays: staysRead, readId }: BookingStaysPanelProps) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const guard = useEditorSwitchGuard()
+  // Retry re-reads only the stays, never the page (Alberto, 2026-12-11).
+  const staysRetry = useRetriedPart(staysRead, readId, async () => {
+    const travel = await getBookingTravel(bookingId)
+    return travel.stays === "unavailable" ? undefined : travel.stays
+  })
+  // A failed refresh after a successful read keeps the last stays and any open editor (R09).
+  const loadedStays = useLastLoaded(staysRetry.value, staysRetry.value === null)
+  const stays = loadedStays.value ?? null
 
   return (
     <section aria-labelledby="booking-stays-heading" className="space-y-4">
@@ -80,11 +90,15 @@ export function BookingStaysPanel({ bookingId, stays }: BookingStaysPanelProps) 
         )}
       </div>
       {stays === null ? (
-        <UnavailableNotice>Accommodation could not be loaded. Reload the page to try again.</UnavailableNotice>
+        <UnavailablePart retryLabel="Retry accommodation" retry={staysRetry}>Accommodation could not be loaded. Reload the page to try again.</UnavailablePart>
       ) : (
         <>
+          {loadedStays.stale && (
+            <UnavailablePart retryLabel="Retry accommodation" retry={staysRetry}>Accommodation could not be refreshed. Showing the last loaded accommodation; unsaved changes are kept.</UnavailablePart>
+          )}
           {adding && <StayForm bookingId={bookingId} onDone={() => setAdding(false)} />}
-          {stays.length === 0 && !adding && (
+          {/* Review 4b (Alberto, 2026-12-11): after a failed re-read the last list may be out of date. */}
+          {stays.length === 0 && !adding && !loadedStays.stale && (
             <p className="text-sm text-muted-foreground">No accommodation yet.</p>
           )}
           {guard.notice && editingId !== null && <p role="alert" className="text-sm text-destructive">{guard.notice}</p>}

@@ -7,7 +7,8 @@ import { paymentReceiptsEnabled } from "@/lib/supabase/privileged"
 import { readCompleteCollection } from "@/lib/read-complete-collection"
 import { getCurrentWorkspaceId } from "./workspace"
 import { bookingIdSchema } from "@/lib/booking-validation"
-import { MAX_RECEIPT_VOID_REASON_LENGTH, type PaymentReceipt } from "@/lib/payment-receipt-file"
+import { isWorkspaceUnavailable, WORKSPACE_UNAVAILABLE_MESSAGE } from "@/lib/workspace-unavailable"
+import { MAX_RECEIPT_VOID_REASON_LENGTH, RECEIPT_UPLOAD_UNCONFIRMED_MESSAGE, type PaymentReceipt } from "@/lib/payment-receipt-file"
 import { RECEIPT_FAILURE_COPY, finalizeReceiptUpload, reserveReceiptUpload } from "@/lib/payment-receipts/receipt-service"
 
 // Payment receipts of a booking (migration 014). Reads use the session client and explicit
@@ -84,7 +85,12 @@ export async function finalizePaymentReceipt(bookingId: string, receiptId: strin
     return { success: false, error: RECEIPT_FAILURE_COPY.not_found }
   }
   const finalized = await finalizeReceiptUpload(receiptId.toLowerCase())
-  if (!finalized.ok) return { success: false, error: RECEIPT_FAILURE_COPY[finalized.failure] }
+  if (!finalized.ok) {
+    // F50: the receipt is already reserved and its file may be stored, so a failed workspace read
+    // here is unconfirmed, never "nothing was saved".
+    return { success: false, error: finalized.failure === "workspace_unavailable"
+      ? RECEIPT_UPLOAD_UNCONFIRMED_MESSAGE : RECEIPT_FAILURE_COPY[finalized.failure] }
+  }
   revalidate(bookingId)
   return { success: true }
 }
@@ -100,7 +106,14 @@ export async function voidPaymentReceipt(bookingId: string, receiptId: string, r
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { success: false, error: "Not authenticated" }
-  const workspaceId = await getCurrentWorkspaceId()
+  let workspaceId: string
+  try {
+    workspaceId = await getCurrentWorkspaceId()
+  } catch (error) {
+    // F50: nothing was written, so say so with a result, as updateBooking (#86) and payments (F47).
+    if (isWorkspaceUnavailable(error)) return { success: false, error: WORKSPACE_UNAVAILABLE_MESSAGE }
+    throw error
+  }
   const { error } = await supabase.rpc("backbeat_receipt_void", {
     p_workspace_id: workspaceId, p_receipt_id: receiptId.toLowerCase(), p_reason: validation.data,
   })

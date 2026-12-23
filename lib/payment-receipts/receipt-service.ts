@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
 import { createReceiptsPrivilegedClient, paymentReceiptsEnabled } from "@/lib/supabase/privileged"
 import { getCurrentWorkspaceId } from "@/lib/actions/workspace"
+import { isWorkspaceUnavailable, WORKSPACE_UNAVAILABLE_MESSAGE } from "@/lib/workspace-unavailable"
 import {
   PAYMENT_RECEIPT_BUCKET, RECEIPT_DOWNLOAD_TTL_SECONDS, inspectReceiptBytes, isReceiptMediaType, receiptDownloadName,
 } from "@/lib/payment-receipt-file"
@@ -22,7 +23,7 @@ import {
 
 export type ReceiptFailure =
   | "disabled" | "unauthenticated" | "not_found" | "not_allowed" | "closed_payment"
-  | "missing_file" | "invalid_file" | "unavailable"
+  | "missing_file" | "invalid_file" | "unavailable" | "workspace_unavailable"
 
 export const RECEIPT_FAILURE_COPY: Record<ReceiptFailure, string> = {
   disabled: "Receipt storage is not enabled yet.",
@@ -33,10 +34,11 @@ export const RECEIPT_FAILURE_COPY: Record<ReceiptFailure, string> = {
   missing_file: "The receipt file is missing. Upload it again.",
   invalid_file: "The file was not accepted. Use a PDF, JPEG, PNG, HEIC or WebP file of 10 MB or less.",
   unavailable: "Receipt storage is unavailable. Please try again.",
+  workspace_unavailable: WORKSPACE_UNAVAILABLE_MESSAGE,
 }
 export const RECEIPT_FAILURE_STATUS: Record<ReceiptFailure, number> = {
   disabled: 503, unauthenticated: 401, not_found: 404, not_allowed: 409, closed_payment: 409,
-  missing_file: 409, invalid_file: 422, unavailable: 503,
+  missing_file: 409, invalid_file: 422, unavailable: 503, workspace_unavailable: 503,
 }
 
 type ProviderError = { code?: string | null } | null
@@ -80,6 +82,8 @@ async function resolveScope(): Promise<Scope | Failed> {
     workspaceId = await getCurrentWorkspaceId()
   } catch (caught) {
     unstable_rethrow(caught)
+    // F50: a failed workspace read is not a refusal; nothing privileged has run in this call.
+    if (isWorkspaceUnavailable(caught)) return { ok: false, failure: "workspace_unavailable" }
     return { ok: false, failure: "not_allowed" }
   }
   const admin = createReceiptsPrivilegedClient()

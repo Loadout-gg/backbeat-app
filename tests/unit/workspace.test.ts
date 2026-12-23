@@ -1,8 +1,8 @@
-import { beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 const { db, queries } = vi.hoisted(() => ({ db: { auth: { getUser: vi.fn() }, from: vi.fn() }, queries: {} as Record<string, Record<string, ReturnType<typeof vi.fn>>> }))
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => db) }))
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect") }) }))
-import { getCurrentWorkspaceId } from "@/lib/actions/workspace"
+import { getCurrentUser, getCurrentWorkspaceId } from "@/lib/actions/workspace"
 beforeEach(() => {
   db.auth.getUser.mockResolvedValue({ data: { user: { id: "user-a" } } })
   for (const table of ["onboarding_status", "workspace_members"]) {
@@ -25,4 +25,48 @@ it("resolves the selected active membership (characterization)", async () => {
 it("fails closed on membership lookup error (characterization)", async () => {
   queries.workspace_members.single.mockResolvedValue({ data: null, error: { message: "unavailable" } })
   await expect(getCurrentWorkspaceId()).rejects.toThrow("No active workspace membership")
+})
+
+// Alberto, 2026-12-11: getCurrentWorkspaceId itself tells a failed read from a truly absent status.
+it("WORKSPACE-01 rejects a failed onboarding-status read with fixed copy, never sending to onboarding", async () => {
+  queries.onboarding_status.single.mockResolvedValue({ data: null, error: { code: "08006", message: "synthetic secret detail" } })
+  const failure = await getCurrentWorkspaceId().catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(Error)
+  expect((failure as Error).message).toBe("Unable to load your workspace. Please try again.")
+  expect(queries.workspace_members.single).not.toHaveBeenCalled()
+})
+it("WORKSPACE-01 still sends a truly absent status to onboarding", async () => {
+  for (const absent of [
+    { data: null, error: { code: "PGRST116", message: "no rows" } },
+    { data: { workspace_id: null }, error: null },
+  ]) {
+    queries.onboarding_status.single.mockResolvedValue(absent)
+    await expect(getCurrentWorkspaceId()).rejects.toThrow("redirect")
+  }
+  expect(queries.workspace_members.single).not.toHaveBeenCalled()
+})
+
+// Alberto, 2026-12-11: getCurrentUser reports a failed status read instead of "no workspace".
+describe("getCurrentUser onboarding status", () => {
+  function serveStatus(result: unknown) {
+    const q: Record<string, ReturnType<typeof vi.fn>> = {}
+    for (const method of ["select", "eq"]) q[method] = vi.fn(() => q)
+    q.single = vi.fn(async () => result)
+    const profile: Record<string, ReturnType<typeof vi.fn>> = {}
+    for (const method of ["select", "eq"]) profile[method] = vi.fn(() => profile)
+    profile.single = vi.fn(async () => ({ data: { full_name: "Ada" }, error: null }))
+    db.from.mockImplementation((table: string) => table === "profiles" ? profile : q)
+  }
+  it("WORKSPACE-01 a failed read is unavailable, not an absent workspace", async () => {
+    serveStatus({ data: null, error: { code: "08006", message: "synthetic" } })
+    expect(await getCurrentUser()).toMatchObject({ onboardingStatus: null, onboardingStatusUnavailable: true, workspace: null })
+  })
+  it("WORKSPACE-01 no row is first-time setup, as before", async () => {
+    serveStatus({ data: null, error: { code: "PGRST116", message: "no rows" } })
+    expect(await getCurrentUser()).toMatchObject({ onboardingStatus: null, onboardingStatusUnavailable: false })
+  })
+  it("WORKSPACE-01 a readable status is returned unchanged", async () => {
+    serveStatus({ data: { completed: true, workspaces: { id: "workspace-a" } }, error: null })
+    expect(await getCurrentUser()).toMatchObject({ onboardingStatusUnavailable: false, workspace: { id: "workspace-a" } })
+  })
 })

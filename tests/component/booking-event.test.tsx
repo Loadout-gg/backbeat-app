@@ -357,7 +357,7 @@ it("disables Delete for a booking that has an event and says to cancel it instea
 
 // #33 + #35 together: payment rows (007 RESTRICT FK) and a linked event (008 BB011) both block delete.
 const payment: BookingPayment = {
-  voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+  voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00",
   id: "pay-1", booking_id: BOOKING, kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: null, paid_on: null, note: null,
 }
 

@@ -245,27 +245,41 @@ it("does not clear a replacement draft when an unmounted editor's action complet
   expect(mocks.router.refresh).not.toHaveBeenCalled();
 });
 
-it("clears only financial drafts through the header before the server sign-out responds", async () => {
-  let settle!: () => void;
-  mocks.signOut.mockImplementationOnce(() => new Promise<void>((resolve) => { settle = resolve; }));
-  render(editor()); await enterDraft();
-  window.sessionStorage.setItem("backbeat:payment-draft:other-booking", "old or other financial draft");
-  window.sessionStorage.setItem("backbeat:unrelated", "keep");
+it("keeps financial drafts while the header sign-out is pending and clears only them once it is confirmed", async () => {
+  // Simone, 2026-12-09: drafts survive until sign-out is confirmed; then none survives for the next user.
+  let settle!: (value: unknown) => void;
+  mocks.signOut.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+  const originalLocation = window.location;
+  const assign = vi.fn();
+  Object.defineProperty(window, "location", { configurable: true, value: { origin: "http://localhost", href: "http://localhost/dashboard/bookings/booking-a", assign } });
+  try {
+    render(editor()); await enterDraft();
+    window.sessionStorage.setItem("backbeat:payment-draft:other-booking", "old or other financial draft");
+    window.sessionStorage.setItem("backbeat:unrelated", "keep");
 
-  fireEvent.keyDown(screen.getByRole("button", { name: "Account menu for User" }), { key: "Enter" });
-  await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })); });
-  expect(mocks.signOut).toHaveBeenCalledOnce();
-  expect(rawDraft()).toBeNull();
-  expect(window.sessionStorage.getItem("backbeat:payment-draft:other-booking")).toBeNull();
-  expect(window.sessionStorage.getItem("backbeat:unrelated")).toBe("keep");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Account menu for User" }), { key: "Enter" });
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })); });
+    expect(mocks.signOut).toHaveBeenCalledOnce();
+    const pending = rawDraft();
+    expect(pending).not.toBeNull();
+    expect(window.sessionStorage.getItem("backbeat:payment-draft:other-booking")).toBe("old or other financial draft");
+    expect(assign).not.toHaveBeenCalled();
 
-  await act(async () => emit("TOKEN_REFRESHED", A));
-  await clickSavedIfOffered();
-  expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
-  expect(mocks.create).not.toHaveBeenCalled();
-  await act(async () => settle());
-  cleanup(); initialIdentity = B; render(editor(booking, B));
-  expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
+    await act(async () => settle({ success: true }));
+    expect(rawDraft()).toBeNull();
+    expect(window.sessionStorage.getItem("backbeat:payment-draft:other-booking")).toBeNull();
+    expect(window.sessionStorage.getItem("backbeat:unrelated")).toBe("keep");
+    expect(assign).toHaveBeenCalledWith("http://localhost/auth/login");
+
+    await act(async () => emit("TOKEN_REFRESHED", A));
+    await clickSavedIfOffered();
+    expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
+    expect(mocks.create).not.toHaveBeenCalled();
+    cleanup(); initialIdentity = B; render(editor(booking, B));
+    expect(screen.queryByDisplayValue(PRIVATE)).toBeNull();
+  } finally {
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+  }
 });
 
 it.each(["USD", null] as const)("retains the EUR draft without submitting it after the saved currency becomes %s", async (currency) => {
@@ -529,7 +543,7 @@ it("does not reconcile an EUR draft against a recorded row with the same key in 
   const id = JSON.parse(original!).operationId;
   cleanup(); render(editor({ ...booking, fee_currency: "USD" }, A, [{
     id, booking_id: booking.id, kind: "deposit", currency: "USD", amount_minor: 15000, note: PRIVATE,
-    due_on: null, paid_on: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+    due_on: null, paid_on: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00",
   }]));
   await financial();
   expect(rawDraft()).toBe(original);
@@ -545,7 +559,7 @@ it("BF03: a currency draft left behind when the first payment lands can be resto
   fireEvent.change(screen.getByLabelText("Tax note"), { target: { value: "Reverse charge" } });
   const payment: BookingPayment = {
     id: "pay-1", booking_id: booking.id, kind: "deposit", amount_minor: 15000, currency: "EUR",
-    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00",
   };
   view.rerender(editor(booking, A, [payment]));
   expect(currency.disabled).toBe(true);
@@ -565,7 +579,7 @@ it("BF03: restore offers the currency of the latest read when it changed under a
   fireEvent.change(screen.getByLabelText("Booking fee amount"), { target: { value: "160" } });
   const payment: BookingPayment = {
     id: "pay-1", booking_id: booking.id, kind: "deposit", amount_minor: 15000, currency: "USD",
-    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null,
+    due_on: null, paid_on: null, note: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00",
   };
   view.rerender(editor({ ...booking, fee_currency: "USD" }, A, [payment]));
   expect(currency.disabled).toBe(true);
