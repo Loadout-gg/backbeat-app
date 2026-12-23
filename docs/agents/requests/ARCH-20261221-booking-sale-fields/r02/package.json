@@ -1,0 +1,39 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261221-booking-sale-fields",
+  "revision": "r02",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief 2026-12-23 (PR98 Backbeat: r02 with Alberto's Telegram answers QA1-QA9 of 2026-12-23 16:32 and Simone's QS1-QS10 of 2026-12-21); docs/BACKLOG.md F51 (F45 in r01)",
+  "source": {
+    "head": "b0a4a6c159b3339fcbea8a81b3e3271e68ab0cee",
+    "branch": "staging",
+    "worktree_state": "docs/arch-booking-sale-fields with origin/staging merged in (merge commit 75e1d3a, no rebase); only documentation changed by this branch; r01 files unchanged."
+  },
+  "supersedes": [
+    {
+      "request_id": "ARCH-20261221-booking-sale-fields",
+      "revision": "r01",
+      "manifest_sha256": "a9d68a7936159b2bac5b1fa0f8fe227453a8ca00b048b9c544386f0da85358bb",
+      "reason": "Alberto answered QA1-QA9 and asked for an r02 with his answers and Simone's; the r01 per-payee totals rule and slice 1 rollback are replaced. r01 kept byte-identical."
+    }
+  ],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 36291,
+      "sha256": "248994401634104a06ff92dcf1930482f8aac116d6a33853a5e9acb3c88bfa19"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 19663,
+      "sha256": "159c064d20d1812306a34690be069850cf484a0ffdd0f29fa900418e82b956e8"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "The status and the three flags describe this revision's text, which Alberto has not reviewed. His specification answers on r01 (Telegram, relayed by Simone) are recorded separately in docs/agents/decisions/ARCH-20261221-BOOKING-SALE-FIELDS-R01.md; they approve the specification only, not migration bytes, implementation, apply or release. Open: QA10-QA12 (Alberto), QS11-QS12 (Simone). No code, migration or SQL written or run; no hosted system read. No migration number or SQLSTATE reserved."
+}
