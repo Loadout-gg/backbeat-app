@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({ from: mocks.from, auth: { getUser: mocks.getUser } })) }))
 vi.mock("@/lib/actions/workspace", () => ({ getCurrentWorkspaceId: mocks.workspace }))
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }))
-import { createBookingPayment, deleteBookingPayment, getBookingPayments, updateBookingPayment, voidBookingPayment } from "@/lib/actions/booking-payments"
+import { createBookingPayment, deleteBookingPayment, getBookingPayments, markBookingPaymentPaidToday, updateBookingPayment, voidBookingPayment } from "@/lib/actions/booking-payments"
 import { createBooking as createBookingWithKey, deleteBooking, updateBooking as updateBookingAt } from "@/lib/actions/bookings"
 // BOOK-CRE-01: every call is one creation intent with its own key.
 const createBooking = (input: Parameters<typeof createBookingWithKey>[0]) => createBookingWithKey(input, crypto.randomUUID())
@@ -448,4 +448,27 @@ it("rejects a malformed or self-referencing correction before backend access", a
   expect(await createBookingPayment(BOOKING, payment, PAYMENT, "nope")).toEqual({ success: false, error: "Invalid payment ID" })
   expect(await createBookingPayment(BOOKING, payment, PAYMENT, PAYMENT.toUpperCase())).toEqual({ success: false, error: "Invalid payment ID" })
   untouched()
+})
+
+// --- F47: a failed workspace read happens before any write ---
+const paymentWrites = [
+  ["add", () => createBookingPayment(BOOKING, payment, PAYMENT)],
+  ["correct", () => createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL, VERSION)],
+  ["update", () => updateBookingPayment(PAYMENT, { paid_on: "2026-12-11" })],
+  ["mark as paid", () => markBookingPaymentPaidToday(PAYMENT)],
+  ["void", () => voidBookingPayment(PAYMENT, "Event cancelled")],
+] as const
+it.each(paymentWrites)("%s returns the updateBooking error when the workspace read fails, without any query", async (_name, write) => {
+  mocks.workspace.mockRejectedValue(new Error("Unable to load your workspace. Please try again."))
+  const expected = { success: false, error: "Unable to load your workspace. Please try again." }
+  await expect(updateBooking(BOOKING, { notes: "x" })).resolves.toEqual(expected)
+  await expect(write()).resolves.toEqual(expected)
+  expect(mocks.from).not.toHaveBeenCalled()
+  expect(mocks.revalidatePath).not.toHaveBeenCalled()
+})
+it.each(paymentWrites)("%s still rejects any other workspace failure (for example the onboarding redirect)", async (_name, write) => {
+  const other = new Error("NEXT_REDIRECT")
+  mocks.workspace.mockRejectedValue(other)
+  await expect(write()).rejects.toBe(other)
+  expect(mocks.from).not.toHaveBeenCalled()
 })

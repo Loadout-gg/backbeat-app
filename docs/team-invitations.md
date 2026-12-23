@@ -2,7 +2,7 @@
 
 Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-20261219-workspace-invitations/r02/REQUEST.md` on `docs/arch-f4-workspace-invitations`, PR #97; not in this tree) with Simone's QS8–QS14 and Alberto's additions relayed on 2026-12-21. Classification: `WITHIN_APPROVED_PLAN` (Alberto approved r02 for slice 1; relayed by Simone, 2026-12-21).
 
-**State: candidate. Migration `017` is NOT applied anywhere. Invitations are switched off by default (`TEAM_INVITES_ENABLED` unset). No email is sent (Resend is a later slice). Migration `011` is unchanged.**
+**State: candidate, not merged. Migration `017` is applied on staging by Alberto (his message, reported 2026-12-23; the applied digest and the postflight result are not verified here). It is NOT applied in production. Invitations are switched off by default (`TEAM_INVITES_ENABLED` unset); activation on staging is to be agreed with Alberto. No email is sent (Resend is a later slice). Migration `011` is unchanged.**
 
 ## What exists
 
@@ -29,7 +29,7 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 - All writes go through `SECURITY DEFINER` functions with `search_path = ''`, actor = `auth.uid()`, EXECUTE for `authenticated` only: `backbeat_invite_create`, `backbeat_invite_revoke`, `backbeat_invite_accept`, `backbeat_invite_accept_pending`, `backbeat_invite_pending_for_me`, `backbeat_member_set_status`, `backbeat_member_set_role`, `backbeat_workspace_team_list`. Internal (no EXECUTE for any app role): `backbeat_is_active_master`, `backbeat_invite_accept_core`, `backbeat_invite_purge`, `backbeat_member_audit_guard`.
 - No policy, grant or column on `workspace_members`, `onboarding_status`, `workspaces` or `profiles` is changed. The client still has no INSERT/UPDATE/DELETE on `workspace_members`.
 - SQLSTATEs: `BB070` invite not valid, `BB071` other workspace (told to the invited person only), `BB072` not allowed, `BB073` reactivation refused (the only code of a refused reactivation), `BB074` state changed, `BB075` audit append-only. `BB072` and `BB074` are never raised for a reactivation.
-- Migration number: `017` for now. Alberto (2026-12-22): the number goes to whichever migration is applied first; if F4 lands before #94, `017` becomes `016`. Not renumbered here.
+- Migration number: stays `017`, applied on staging under that number (reported 2026-12-23). Alberto's 2026-12-22 option to renumber it to `016` was not used.
 - Postflight: a check that cannot be evaluated (NULL) is a FAIL. Every aggregated condition is `bool_and(coalesce(…, false))` and the summary is `ALL PASS` only for 13 rows that are all true.
 - Ops: `ops/supabase/workspace-invitations/{preflight,postflight,rollback}.sql`. Rollback drops the 017 functions, the schedule and the unique index, and renames both tables to `*_rollback_backup` (no data deleted). **Memberships created or reactivated by acceptance stay active after a rollback.**
 
@@ -44,7 +44,7 @@ Review of migration candidate 017 at `d6a05a1` (`2d6ce83` changed only `lib/acti
 - **Migration number:** goes to whichever is applied first (see Database).
 - **Fixes required before apply** (after apply every change needs a new migration), done in this candidate: one refusal for every refused reactivation; purge counted from the earlier of expiry and revocation; postflight NULL = FAIL; invite token stripped from Vercel Analytics.
 
-No apply, merge or activation is approved by these answers: 017 changed after the review, so its new bytes need Alberto's clearance.
+These answers did not approve an apply, merge or activation: 017 changed after the review. Alberto has since applied 017 on staging (reported 2026-12-23). Merge and activation of `TEAM_INVITES_ENABLED` remain open.
 
 ## Flagged for Alberto
 
@@ -101,7 +101,7 @@ SQL: `tests/sql/workspace-invitations.sql` (executed on a throwaway local Postgr
 
 Red → green: five mutations of 017 each turn the suite red (email binding removed → [REFUSAL]; expiry check removed → [7-DAYS]; index not unique → postflight; reactivation keeps old role → [QS14-3]; self/master role guard removed → [MASTER-NEVER]); the unmodified file is green. 2026-12-22 fixes, each red before the fix: [STATUS]/[ONE-REFUSAL] (three codes for a refused reactivation; a `DETAIL` on one cause also turns [ONE-REFUSAL] red), [PURGE] (p4 kept), [POSTFLIGHT-NULL] (check 7 passed and the summary said `ALL PASS 13/13` for a function without `search_path`), `team-actions.test.ts` "NEUTRAL" (`BB072`/`BB074` gave other copy), `analytics-invite-token.test.ts` "WIRING" (no `beforeSend`).
 
-## Staging test plan (after Alberto applies 017; synthetic accounts only)
+## Staging test plan (017 applied on staging, reported 2026-12-23; needs this PR deployed and, for invites, the flag on; synthetic accounts only)
 
 1. QS14-1: a person active in workspace B opens a valid invite to A → refused, still only in B.
 2. QS14-2: a new confirmed account accepts → member of A, lands on A's dashboard; a person with an active selection is not moved.
