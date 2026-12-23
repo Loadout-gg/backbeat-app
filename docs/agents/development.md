@@ -28,7 +28,7 @@ Use existing components/helpers and server-action patterns before introducing an
 
 ## Toolchain and local gates
 
-Read [package.json](../../package.json), [the lockfile](../../pnpm-lock.yaml), [.node-version](../../.node-version), [the package policy](../../pnpm-workspace.yaml) and [CI](../../.github/workflows/ci.yml). The inspected baseline qualifies Node 22.23.4 and pnpm 12.3.4. Package ranges and actual lock resolutions are different facts; the lockfile contains multiple YAML documents, so do not assume its first packages map is the application graph.
+Read [package.json](../../package.json), [the lockfile](../../pnpm-lock.yaml), [.node-version](../../.node-version), [the package policy](../../pnpm-workspace.yaml) and [CI](../../.github/workflows/ci.yml). The inspected baseline qualifies Node 22.23.4; the current pnpm pin is 12.10.0. Package ranges and actual lock resolutions are different facts; the lockfile contains multiple YAML documents, so do not assume its first packages map is the application graph.
 
 Only after execution/setup is authorized, the exact toolchain is available and the workspace/cache ownership and resource bounds are known:
 

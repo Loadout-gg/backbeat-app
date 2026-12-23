@@ -13,7 +13,7 @@
 | Validation/forms | Zod 4.6.6; React Hook Form lock 7.71.1 and resolver 5.2.2 | [package](../../package.json), [artist schema](../../lib/artist-validation.ts), [booking schema](../../lib/booking-validation.ts) |
 | Application backend boundary | Existing Next server actions plus Supabase SSR/browser clients | [workspace actions](../../lib/actions/workspace.ts), [server client](../../lib/supabase/server.ts), [browser client](../../lib/supabase/client.ts) |
 | Identity/data | Supabase Auth and Postgres contracts, with RLS/constraints/RPC described by repository migrations | [access contract](../access-foundation.md), [migrations](../../migrations/003_access_foundation.sql) |
-| Quality/runtime policy | Node 22.23.4, pnpm 12.3.4, Vitest, runtime-policy tests, Playwright Chrome; existing secret-free CI Quality job | [CI](../../.github/workflows/ci.yml), [package policy](../../pnpm-workspace.yaml), [browser configuration](../../playwright.config.ts) |
+| Quality/runtime policy | Node 22.23.4, pnpm 12.10.0, Vitest, runtime-policy tests, Playwright Chrome; existing secret-free CI Quality job | [CI](../../.github/workflows/ci.yml), [package policy](../../pnpm-workspace.yaml), [browser configuration](../../playwright.config.ts) |
 
 Versions are the observed baseline, not a claim that they are the latest or a license to upgrade/downgrade. No Valibot migration or new infrastructure is present in this baseline.
 
