@@ -8,6 +8,10 @@
 -- App order: either side may go first. With this file applied and the 015 app still live, a
 -- correction is refused with a generic error and nothing is written; redeploy the previous app
 -- version to correct payments again.
+-- Refused over a later change: under the table lock, both installed functions must be exactly
+-- 015's (md5 of prosrc). A later migration may replace them to protect more columns (payment
+-- method and payee, ARCH-20261221-booking-sale-fields slice 1); putting the 010 bodies back over
+-- it would silently remove that protection. Nothing is changed when it refuses.
 -- NOT APPLIED ANYWHERE. RESERVED: Alberto approves these exact bytes, target and order.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
@@ -43,6 +47,20 @@ END
 $guard$;
 
 LOCK TABLE public.booking_payments IN SHARE ROW EXCLUSIVE MODE;
+
+-- Replace only 015's own functions (their bodies, byte for byte), checked under the lock.
+DO $installed$
+BEGIN
+  IF (SELECT pg_catalog.md5(prosrc) FROM pg_catalog.pg_proc
+      WHERE oid = pg_catalog.to_regprocedure('public.backbeat_booking_payment_history_insert()'))
+        IS DISTINCT FROM '4ca5d382b144e2a2081dcc8ae6eb882a'
+    OR (SELECT pg_catalog.md5(prosrc) FROM pg_catalog.pg_proc
+      WHERE oid = pg_catalog.to_regprocedure('public.backbeat_guard_booking_payment_record()'))
+        IS DISTINCT FROM '7f2e2fd67eabf3caf3751ac7571508b6' THEN
+    RAISE EXCEPTION 'PAYMENT_CORRECTION_015_FUNCTIONS_NOT_015';
+  END IF;
+END
+$installed$;
 
 -- 1. The 010 functions, byte for byte as in migrations/010_booking_payment_history.sql.
 CREATE OR REPLACE FUNCTION public.backbeat_booking_payment_history_insert()
