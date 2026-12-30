@@ -2,7 +2,7 @@
 
 Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-20261219-workspace-invitations/r02/REQUEST.md` on `docs/arch-f4-workspace-invitations`, PR #97; not in this tree) with Simone's QS8–QS14 and Alberto's additions relayed on 2026-12-21. Classification: `WITHIN_APPROVED_PLAN` (Alberto approved r02 for slice 1; relayed by Simone, 2026-12-21).
 
-**State: candidate, not merged. Migration `017` is applied on staging by Alberto (his message, reported 2026-12-23; the applied digest and the postflight result are not verified here). It is NOT applied in production. Invitations are switched off by default (`TEAM_INVITES_ENABLED` unset); activation on staging is to be agreed with Alberto. No email is sent (Resend is a later slice). Migration `011` is unchanged.**
+**State: in review (PR #99). Migration `017` is applied on staging by Alberto (2026-12-22 15:23, recorded as `20261222142358 workspace_invitations_017_e980d49`, sha256 `3be170ec7d2a2877dd1c977e46d3af349a72cd826d5ab5d7ac68bccb049ea485`; postflight `ALL PASS 13/13` after the apply and again on 2026-12-23; `pg_cron` active, first automatic purge succeeded; his message of 2026-12-23 17:31, relayed by Simone). It is immutable: any change needs a new migration. It is NOT applied in production. Invitations are switched off by default (`TEAM_INVITES_ENABLED` unset); Alberto turns them on in staging after #99 and the separate remembered-invite fix (BACKLOG F52); production stays off. No email is sent (Resend is a later slice). Migration `011` is unchanged.**
 
 ## What exists
 
@@ -29,7 +29,7 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 - All writes go through `SECURITY DEFINER` functions with `search_path = ''`, actor = `auth.uid()`, EXECUTE for `authenticated` only: `backbeat_invite_create`, `backbeat_invite_revoke`, `backbeat_invite_accept`, `backbeat_invite_accept_pending`, `backbeat_invite_pending_for_me`, `backbeat_member_set_status`, `backbeat_member_set_role`, `backbeat_workspace_team_list`. Internal (no EXECUTE for any app role): `backbeat_is_active_master`, `backbeat_invite_accept_core`, `backbeat_invite_purge`, `backbeat_member_audit_guard`.
 - No policy, grant or column on `workspace_members`, `onboarding_status`, `workspaces` or `profiles` is changed. The client still has no INSERT/UPDATE/DELETE on `workspace_members`.
 - SQLSTATEs: `BB070` invite not valid, `BB071` other workspace (told to the invited person only), `BB072` not allowed, `BB073` reactivation refused (the only code of a refused reactivation), `BB074` state changed, `BB075` audit append-only. `BB072` and `BB074` are never raised for a reactivation.
-- Migration number: stays `017`, applied on staging under that number (reported 2026-12-23). Alberto's 2026-12-22 option to renumber it to `016` was not used.
+- Migration number: `017`, fixed. `016` belongs to #94; #91 takes the first free number when it restarts (Alberto, 2026-12-23).
 - Postflight: a check that cannot be evaluated (NULL) is a FAIL. Every aggregated condition is `bool_and(coalesce(…, false))` and the summary is `ALL PASS` only for 13 rows that are all true.
 - Ops: `ops/supabase/workspace-invitations/{preflight,postflight,rollback}.sql`. Rollback drops the 017 functions, the schedule and the unique index, and renames both tables to `*_rollback_backup` (no data deleted). **Memberships created or reactivated by acceptance stay active after a rollback.**
 
@@ -37,20 +37,20 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 
 Review of migration candidate 017 at `d6a05a1` (`2d6ce83` changed only `lib/actions/team.ts`).
 
-- **OA2:** the `pg_cron` purge is accepted. Alberto enables `pg_cron` on staging right before applying 017.
+- **OA2:** the `pg_cron` purge is accepted. `pg_cron` is active on staging (2026-12-23).
 - **QS14-2:** the reading is accepted: a selection pointing to a workspace without an active membership counts as none.
 - **Support link:** stays `mailto:support@backbeat.show`; the constant in `lib/support.ts` is unchanged.
 - **Invite switch:** the switch in the app only (`TEAM_INVITES_ENABLED`) is fine. In production he applies 017 only when invites are turned on.
-- **Migration number:** goes to whichever is applied first (see Database).
+- **Migration number:** fixed as `017` (see Database).
 - **Fixes required before apply** (after apply every change needs a new migration), done in this candidate: one refusal for every refused reactivation; purge counted from the earlier of expiry and revocation; postflight NULL = FAIL; invite token stripped from Vercel Analytics.
 
-These answers did not approve an apply, merge or activation: 017 changed after the review. Alberto has since applied 017 on staging (reported 2026-12-23). Merge and activation of `TEAM_INVITES_ENABLED` remain open.
+These answers did not approve an apply, merge or activation: 017 changed after the review. Alberto then applied the final file on staging (2026-12-22). On 2026-12-23 he allowed the merge of #99 once `Quality` and Codex are clean on the new commit, with no further check by him. Activation of `TEAM_INVITES_ENABLED` on staging follows #99 and BACKLOG F52.
 
 ## Flagged for Alberto
 
 Items 1 to 3 are answered above and kept for the record.
 
-1. **OA2 mechanism (proposal).** The 30-day deletion is `pg_cron`: `cron.schedule('backbeat-invite-purge', '17 3 * * *', 'SELECT public.backbeat_invite_purge()')`. On a hosted target the migration refuses to apply without `pg_cron` (`INVITES_017_PG_CRON_REQUIRED`) and does not create the extension itself: enabling `pg_cron` on staging is an owner step before applying 017. Alternative if refused: a Vercel schedule calling a privileged route (needs a service credential; not built).
+1. **OA2 mechanism (proposal).** The 30-day deletion is `pg_cron`: `cron.schedule('backbeat-invite-purge', '17 3 * * *', 'SELECT public.backbeat_invite_purge()')`. On a hosted target the migration refuses to apply without `pg_cron` (`INVITES_017_PG_CRON_REQUIRED`) and does not create the extension itself: enabling `pg_cron` is an owner step before applying 017 (done on staging; still needed in production). Alternative if refused: a Vercel schedule calling a privileged route (needs a service credential; not built).
 2. **Support link target.** One constant, `lib/support.ts` → `SUPPORT_LINK_HREF = "mailto:support@backbeat.show"`. Placeholder; target not decided.
 3. **Interpretation of QS14-2 (Simone, Q7 = b).** "Sets the workspace selection only for someone with none": a selection that points to a workspace where the person has no active membership counts as "none", so a successful acceptance moves it to the new workspace. A selection backed by an active membership is never changed. To be confirmed.
 4. **One active membership per person** is a new database constraint on an existing table (index only; no policy change). It also binds `backbeat_bootstrap_workspace`: a concurrent accept and create are serialized by the existing per-person advisory lock and the loser is refused.
@@ -101,7 +101,7 @@ SQL: `tests/sql/workspace-invitations.sql` (executed on a throwaway local Postgr
 
 Red → green: five mutations of 017 each turn the suite red (email binding removed → [REFUSAL]; expiry check removed → [7-DAYS]; index not unique → postflight; reactivation keeps old role → [QS14-3]; self/master role guard removed → [MASTER-NEVER]); the unmodified file is green. 2026-12-22 fixes, each red before the fix: [STATUS]/[ONE-REFUSAL] (three codes for a refused reactivation; a `DETAIL` on one cause also turns [ONE-REFUSAL] red), [PURGE] (p4 kept), [POSTFLIGHT-NULL] (check 7 passed and the summary said `ALL PASS 13/13` for a function without `search_path`), `team-actions.test.ts` "NEUTRAL" (`BB072`/`BB074` gave other copy), `analytics-invite-token.test.ts` "WIRING" (no `beforeSend`).
 
-## Staging test plan (017 applied on staging, reported 2026-12-23; needs this PR deployed and, for invites, the flag on; synthetic accounts only)
+## Staging test plan (017 applied on staging 2026-12-22; needs this PR deployed and, for invites, the flag on; synthetic accounts only)
 
 1. QS14-1: a person active in workspace B opens a valid invite to A → refused, still only in B.
 2. QS14-2: a new confirmed account accepts → member of A, lands on A's dashboard; a person with an active selection is not moved.
