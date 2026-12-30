@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { createClient } from "@/lib/supabase/client"
 import { readPendingSignup, pendingSignupKey } from "@/lib/auth/pending-signup"
 import { takeInviteReturn } from "@/lib/auth/invite-return"
+import { useInviteReturnLink } from "@/lib/auth/use-invite-return"
 import { nativeEmailFeedback } from "@/lib/auth/native-email-feedback"
 import SignupPage from "@/app/auth/signup/page"
 import { markConfirmationReturn } from "@/components/auth/confirmation-focus"
@@ -23,6 +24,7 @@ export default function SignupSuccessPage() {
 
 function ConfirmationFlow() {
   const router = useRouter()
+  const inviteReturnLink = useInviteReturnLink()
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState(() => readPendingSignup()?.email || "")
@@ -73,7 +75,7 @@ function ConfirmationFlow() {
   }
 
   // Escape and Close return to sign-up with focus on the opener, at the same scroll position (UX-FOCUS).
-  const close = () => { setToken(""); markConfirmationReturn(); router.push("/auth/signup", { scroll: false }) }
+  const close = () => { setToken(""); markConfirmationReturn(); router.push(inviteReturnLink("/auth/signup").href, { scroll: false }) }
 
   return <>
     <SignupPage />

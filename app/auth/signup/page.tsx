@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { useAuthClientReady } from "@/lib/auth/use-client-ready"
 import { pendingSignupKey, readPendingSignup } from "@/lib/auth/pending-signup"
-import { rememberInviteReturn } from "@/lib/auth/invite-return"
+import { useInviteReturnLink, useRememberInviteReturn } from "@/lib/auth/use-invite-return"
 import { nativeEmailFeedback } from "@/lib/auth/native-email-feedback"
 import { BackbeatLogoFull } from "@/components/backbeat-logo"
 import { confirmationOpenerId, restoreConfirmationOpenerFocus } from "@/components/auth/confirmation-focus"
@@ -37,13 +37,16 @@ function SignupForm() {
   useEffect(() => { restoreConfirmationOpenerFocus() }, [])
   // F4: kept in this tab only; the confirmation step returns to the invite. The invite path is
   // never placed in emailRedirectTo, so the token is not sent through the confirmation email.
-  useEffect(() => { rememberInviteReturn(new URLSearchParams(window.location.search).get("next")) }, [])
+  // F52: a visit without an invite forgets an earlier one; every step of the flow carries it. This
+  // form is also rendered behind the confirmation dialog, so both hold for /auth/signup-success.
+  useRememberInviteReturn()
+  const inviteReturnLink = useInviteReturnLink()
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()
     if (isLoading) return
     if (pendingEmail && pendingEmail.toLowerCase() === email.trim().toLowerCase()) {
-      setPassword(""); setRepeatPassword(""); router.push("/auth/signup-success"); return
+      setPassword(""); setRepeatPassword(""); router.push(inviteReturnLink("/auth/signup-success").href); return
     }
     const supabase = createClient()
     setIsLoading(true)
@@ -92,7 +95,7 @@ function SignupForm() {
       setPendingEmail(email.trim())
       setPassword("")
       setRepeatPassword("")
-      router.push("/auth/signup-success")
+      router.push(inviteReturnLink("/auth/signup-success").href)
     } catch (error: unknown) {
       const nativeMessage = nativeEmailFeedback(error)
       if (nativeMessage) {
@@ -176,18 +179,18 @@ function SignupForm() {
                   {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
                   {pendingEmail && <div className="grid gap-2 text-sm">
                     <p className="break-words text-muted-foreground">Your registration is awaiting email confirmation.</p>
-                    <Button id={confirmationOpenerId} type="button" variant="outline" onClick={() => router.push("/auth/signup-success")}>Continue confirmation</Button>
+                    <Button id={confirmationOpenerId} type="button" variant="outline" onClick={() => router.push(inviteReturnLink("/auth/signup-success").href)}>Continue confirmation</Button>
                   </div>}
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? "Creating account..." : "Create account"}
                   </Button>
                 </div>
                 {!pendingEmail && <p className="mt-4 text-center text-sm text-muted-foreground">
-                  Already have a code? <Link id={confirmationOpenerId} href="/auth/signup-success" className="text-foreground underline underline-offset-4">Continue confirmation</Link>
+                  Already have a code? <Link id={confirmationOpenerId} {...inviteReturnLink("/auth/signup-success")} className="text-foreground underline underline-offset-4">Continue confirmation</Link>
                 </p>}
                 <div className="mt-4 text-center text-sm">
                   Already have an account?{" "}
-                  <Link href="/auth/login" className="underline underline-offset-4">
+                  <Link {...inviteReturnLink("/auth/login")} className="underline underline-offset-4">
                     Login
                   </Link>
                 </div>
