@@ -22,9 +22,33 @@ it("resolves the selected active membership (characterization)", async () => {
   queries.workspace_members.single.mockResolvedValue({ data: { workspace_id: "workspace-a" }, error: null })
   expect(await getCurrentWorkspaceId()).toBe("workspace-a")
 })
-it("fails closed on membership lookup error (characterization)", async () => {
-  queries.workspace_members.single.mockResolvedValue({ data: null, error: { message: "unavailable" } })
-  await expect(getCurrentWorkspaceId()).rejects.toThrow("No active workspace membership")
+// F50 (b), Alberto, 2026-12-23: a failed membership read is not a refusal; access stays denied.
+it.each([
+  ["a provider error", { code: "08006", message: "PRIVATE_PROVIDER_DETAIL" }, "08006"],
+  ["an error without a code", { message: "PRIVATE_PROVIDER_DETAIL" }, "unknown"],
+])("F50 rejects a membership read that fails with %s with the workspace copy, logging the code only", async (_name, error, code) => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    // A row next to an error never grants access.
+    queries.workspace_members.single.mockResolvedValue({ data: { workspace_id: "workspace-a" }, error })
+    const failure = await getCurrentWorkspaceId().catch((caught: unknown) => caught)
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toBe("Unable to load your workspace. Please try again.")
+    expect((failure as Error).cause).toBeUndefined()
+    expect(logged.mock.calls).toEqual([["Error loading workspace membership", { code }]])
+  } finally {
+    logged.mockRestore()
+  }
+})
+it("F50 keeps PGRST116 (no active row) a refusal, without a log", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    queries.workspace_members.single.mockResolvedValue({ data: null, error: { code: "PGRST116", message: "no rows" } })
+    await expect(getCurrentWorkspaceId()).rejects.toThrow("No active workspace membership")
+    expect(logged).not.toHaveBeenCalled()
+  } finally {
+    logged.mockRestore()
+  }
 })
 
 // Alberto, 2026-12-11: getCurrentWorkspaceId itself tells a failed read from a truly absent status.

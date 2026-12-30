@@ -116,7 +116,9 @@ export async function signOut(): Promise<{ success: true } | { success: false; e
  * Review WORKSPACE-01 (Alberto, 2026-12-11): a failed status read is not "no workspace". It
  * rejects with fixed copy, so a page shows its own unavailable state with Retry on the same URL
  * and a server action leaves the form in place. Only a status that is truly absent (no row,
- * PGRST116, or no selection) goes to onboarding. Membership verification is unchanged.
+ * PGRST116, or no selection) goes to onboarding.
+ * F50 (b) (Alberto, 2026-12-23): a failed membership read rejects with the same fixed copy. Only a
+ * read that found no active membership is a refusal. Neither case returns a workspace.
  */
 export async function getCurrentWorkspaceId(): Promise<string> {
   const supabase = await createClient()
@@ -151,6 +153,11 @@ export async function getCurrentWorkspaceId(): Promise<string> {
     .eq("status", "active")
     .single()
 
+  if (membershipError && membershipError.code !== "PGRST116") {
+    // SQLSTATE only: the provider message is never logged or returned.
+    console.error("Error loading workspace membership", { code: membershipError.code ?? "unknown" })
+    throw new Error(WORKSPACE_UNAVAILABLE_MESSAGE)
+  }
   if (membershipError || !membership) {
     throw new Error("No active workspace membership")
   }
