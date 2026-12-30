@@ -9,6 +9,7 @@ import { OPERATIONAL_DATE_RANGE, dateRangeMessage, isDateInRange } from "@/lib/c
 import { z } from "zod"
 import { BOOKING_EVENT_COPY, bookingEventErrorCopy } from "@/lib/booking-event"
 import { bookingFeeShape, type BookingFeeCurrency } from "@/lib/booking-fee"
+import { EVENT_VERSION_COPY, isRecordVersion } from "@/lib/event-promoter-version"
 
 // Types derived from Supabase schema
 export type Event = {
@@ -205,6 +206,8 @@ export type EventDetail = Pick<Event, "id" | "title" | "date" | "location" | "st
   /** Snapshot taken at conversion, then edited only here. Same pair rule as the booking fee. */
   fee_amount_minor: number | null
   fee_currency: BookingFeeCurrency | null
+  /** Version token (migration 016), the untouched string of the read; sent back by updateEvent. */
+  updated_at: string
 }
 
 export type EventUpdateInput = {
@@ -224,7 +227,7 @@ export type EventUpdateInput = {
 const EVENT_SAVE_FAILED = "Unable to save the event. Please try again."
 const EVENT_NOT_FOUND = "Event not found."
 
-const EVENT_DETAIL_FIELDS = "id,title,date,location,status,artist_id,promoter_id,booking_id,start_time,fee_amount_minor,fee_currency"
+const EVENT_DETAIL_FIELDS = "id,title,date,location,status,artist_id,promoter_id,booking_id,start_time,fee_amount_minor,fee_currency,updated_at"
 
 // Same field rules as creation; on update every field is stated, and null clears a link.
 // start_time and the fee pair (migration 008) are optional: omitted stays unchanged.
@@ -264,14 +267,20 @@ export async function getEvent(id: string): Promise<EventDetail | null> {
     status: row.status, artist_id: row.artist_id, promoter_id: row.promoter_id,
     booking_id: row.booking_id ?? null, start_time: row.start_time ?? null,
     fee_amount_minor: row.fee_amount_minor ?? null, fee_currency: row.fee_currency ?? null,
+    updated_at: row.updated_at,
   }
 }
+
+const EVENT_SAVE_CONFLICT = { success: false, error: EVENT_VERSION_COPY.conflict, conflict: true } as const
 
 export async function updateEvent(
   id: string,
   input: EventUpdateInput,
-): Promise<{ success: true } | { success: false; error: string }> {
+  /** EVENT-01: updated_at of the read the draft was loaded from, untouched (lib/event-promoter-version.ts). */
+  expectedVersion: string,
+): Promise<{ success: true; version?: string } | { success: false; error: string; conflict?: true }> {
   if (!z.guid().safeParse(id).success) return { success: false, error: EVENT_NOT_FOUND }
+  if (!isRecordVersion(expectedVersion)) return EVENT_SAVE_CONFLICT
   const validation = updateEventSchema.safeParse(input)
   if (!validation.success) return { success: false, error: validation.error.issues[0].message }
 
@@ -279,16 +288,29 @@ export async function updateEvent(
   const workspaceId = await getCurrentWorkspaceId()
   // Omitted optional fields are left out of the write, so they stay unchanged.
   const patch = Object.fromEntries(Object.entries(validation.data).filter(([, value]) => value !== undefined))
+  // The version check and the write are one statement; a stale draft writes nothing.
   const { data, error } = await supabase
     .from("events")
     .update(patch)
     .eq("workspace_id", workspaceId)
     .eq("id", id)
-    .select("id")
+    .eq("updated_at", expectedVersion)
+    .select("id,updated_at")
 
   // The provider message is never shown to the user.
   // BB008–BB011 (migration 008 triggers) are answered with their fixed copy.
   if (error) return { success: false, error: bookingEventErrorCopy(error) ?? EVENT_SAVE_FAILED }
+  if (Array.isArray(data) && data.length === 0) {
+    // Nothing written: tell a changed event apart from one that is gone or not accessible.
+    const { data: current, error: readError } = await supabase
+      .from("events")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq("id", id)
+      .maybeSingle()
+    if (readError) return { success: false, error: EVENT_SAVE_FAILED }
+    return (current as { id?: string } | null)?.id === id ? EVENT_SAVE_CONFLICT : { success: false, error: EVENT_NOT_FOUND }
+  }
   // No provider error is not proof of a write: require exactly the targeted row back.
   if (!Array.isArray(data) || data.length !== 1 || data[0].id !== id) return { success: false, error: EVENT_NOT_FOUND }
 
@@ -296,7 +318,9 @@ export async function updateEvent(
   revalidatePath(`/dashboard/events/${id}`)
   revalidatePath("/dashboard")
   revalidatePath("/dashboard/artists")
-  return { success: true }
+  // The new version, as the server returned it: the editor's next save is checked against it.
+  const version = (data[0] as { updated_at?: unknown }).updated_at
+  return { success: true, ...(isRecordVersion(version) ? { version } : {}) }
 }
 
 const EVENT_DELETE_FAILED = "Unable to delete the event. Please try again."

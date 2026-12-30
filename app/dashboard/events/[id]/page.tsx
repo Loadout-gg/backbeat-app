@@ -1,4 +1,5 @@
 import { notFound, unstable_rethrow } from "next/navigation"
+import { RecordUnavailable } from "@/components/record-unavailable"
 import { RetryButton } from "@/components/retry-button"
 import { getArtists, type ArtistOption } from "@/lib/actions/artists"
 import { getEvent, getEventBookingStatus, listPromoters, type PromoterOption } from "@/lib/actions/events"
@@ -6,7 +7,14 @@ import { EventEditClient } from "./event-edit-client"
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const event = await getEvent(id)
+  // A failed read is not "not found": Retry reads the same event again.
+  let event: Awaited<ReturnType<typeof getEvent>>
+  try {
+    event = await getEvent(id)
+  } catch (error) {
+    unstable_rethrow(error)
+    return <RecordUnavailable heading="Event unavailable" message="Unable to load the event. Please try again." />
+  }
   if (!event) notFound()
 
   let artists: ArtistOption[] = []

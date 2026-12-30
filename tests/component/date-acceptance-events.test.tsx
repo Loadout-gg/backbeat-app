@@ -20,7 +20,7 @@ import EventPage from "@/app/dashboard/events/[id]/page"
 import NewEventPage from "@/app/dashboard/events/new/page"
 
 const ID = "11111111-1111-4111-8111-111111111111"
-const stored = { id: ID, title: "Synthetic Night", date: "2010-03-01", location: "Rome", status: "confirmed", artist_id: null, promoter_id: null }
+const stored = { id: ID, title: "Synthetic Night", date: "2010-03-01", location: "Rome", status: "confirmed", artist_id: null, promoter_id: null, updated_at: "2026-12-01T10:00:00.123456+00:00" }
 beforeEach(() => {
   for (const mock of Object.values(mocks)) if ("mockReset" in mock) mock.mockReset()
   mocks.router.push.mockReset()
@@ -61,5 +61,5 @@ it("event editor: an unrelated edit on an in-range (past) event saves; an out-of
   expect((screen.getByLabelText("Location") as HTMLInputElement).value).toBe("Milan")
   fireEvent.change(screen.getByLabelText("Date *"), { target: { value: "2010-03-01" } })
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save changes" })) })
-  expect(mocks.updateEvent).toHaveBeenCalledExactlyOnceWith(ID, expect.objectContaining({ date: "2010-03-01", location: "Milan" }))
+  expect(mocks.updateEvent).toHaveBeenCalledExactlyOnceWith(ID, expect.objectContaining({ date: "2010-03-01", location: "Milan" }), stored.updated_at)
 })
