@@ -129,9 +129,9 @@ it("an intentional venue edit survives the pre-write error and the retry sends a
   expect(screen.getByText("Booking saved.")).toBeTruthy()
 })
 
-// Contract boundary, not a pass against a new acceptance requirement: 5ddc046 only
-// translates the onboarding_status provider error. Observe the unchanged membership path.
-it("characterization: a provider failure reading membership still gets ambiguous booking copy before any update", async () => {
+// F50 (b), approved by Alberto on 2026-12-23: this was a characterization of the ambiguous copy
+// that the membership path still had in #86. It now gets the workspace copy, as the status read.
+it("F50 a provider failure reading membership gets the workspace copy before any update", async () => {
   render(<EventBookingClient booking={{ ...m.row } as unknown as BookingWithArtist} today="2026-11-21" />)
   fireEvent.change(venue(), { target: { value: "Draft venue" } })
   m.failMembershipRead = true
@@ -140,7 +140,5 @@ it("characterization: a provider failure reading membership still gets ambiguous
   expect(m.row.venue_name).toBe("Original venue")
   expect(venue().value).toBe("Draft venue")
   expect(screen.queryByText(/^Booking (?:details )?saved\./)).toBeNull()
-  expect(screen.getByRole("alert").textContent).toBe(
-    "Unable to save booking. The result could not be confirmed. Your changes are still on this page; open this booking in a new tab to check what was saved before saving again.",
-  )
+  expect(screen.getByRole("alert").textContent).toBe("Unable to load your workspace. Please try again.")
 })
