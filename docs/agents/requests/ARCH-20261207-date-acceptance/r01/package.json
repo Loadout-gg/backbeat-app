@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261207-date-acceptance",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (work on the functional review of 4 December 2026)",
+  "task_reference": "Review package sent by Alberto on Telegram 2026-12-06; findings DATE-01 and DOC-01; docs/BACKLOG.md F33 (added by PR #74); Codex comment on PR #74",
+  "source": {
+    "head": "4e47083bafc167a4cf67f0770a22727c16ced24f",
+    "branch": "staging",
+    "worktree_state": "docs/arch-date-acceptance-r01 created from origin/staging 4e47083; only this package added."
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 10951,
+      "sha256": "d07c6bdab267281269a7a31ad2878e71dc3a50c389a1f34fddc0ee825be87506"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 5559,
+      "sha256": "a568209c8159d5f86fedf54d6c1bed2a28d44405ee87dcd00a084dde093c7819"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. No acceptance rule is changed by this package or by PR #74. A range implementation existed in the first commit of PR #74 and was removed before any merge. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}
