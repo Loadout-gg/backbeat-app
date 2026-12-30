@@ -7,10 +7,10 @@ import type { useSavedVersion } from "./use-saved-version"
 /** The save error, and for a conflict (rule A) the way to load the current record. */
 export function SaveFeedback({ error, saved, copy }: {
   error: string | null
-  saved: Pick<ReturnType<typeof useSavedVersion>, "conflict" | "loadFailed" | "currentLoaded" | "isLoading" | "loadCurrent">
+  saved: Pick<ReturnType<typeof useSavedVersion>, "conflict" | "loadProblem" | "currentLoaded" | "isLoading" | "loadCurrent">
   copy: VersionCopy
 }) {
-  const message = saved.loadFailed ? copy.loadFailed : error
+  const message = saved.loadProblem === "failed" ? copy.loadFailed : saved.loadProblem === "gone" ? copy.gone : error
   return (
     <>
       <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-foreground empty:m-0">

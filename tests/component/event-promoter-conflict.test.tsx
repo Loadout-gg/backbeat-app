@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 // EVENT-01 and PROMOTER-01: a conflict writes nothing, keeps the draft and offers to load the
-// current record. router.refresh() re-reads the page like the server does, inside the transition.
+// current record. router.refresh() renders the real page again, with its reads, inside the
+// transition: a page that answers "unavailable" or "not found" replaces whatever was mounted.
 const mocks = vi.hoisted(() => ({
   getEvent: vi.fn(), updateEvent: vi.fn(), listPromoters: vi.fn(), getArtists: vi.fn(),
   getPromoter: vi.fn(), updatePromoter: vi.fn(),
@@ -39,14 +40,18 @@ const editors = [
   { record: "promoter", page: () => EditPromoterPage(params), read: mocks.getPromoter, update: mocks.updatePromoter, stored: storedPromoter, copy: PROMOTER_VERSION_COPY,
     edited: "Name *", other: "Phone", otherKey: "phone", elsewhere: "+39 2", key: "name", unavailable: "Unable to load the promoter. Please try again." },
 ]
-let show: (page: React.ReactNode) => void
-function Route({ initial }: { initial: React.ReactNode }) {
+type Page = React.ReactNode | Promise<React.ReactNode>
+let show: (page: Page) => void
+function Route({ initial }: { initial: Page }) {
   const [page, setPage] = React.useState(initial)
   React.useLayoutEffect(() => { show = setPage }, [])
-  return page
+  return page instanceof Promise ? React.use(page) : page
 }
-/** The next refresh delivers this page render, as the server would. */
-const nextRefresh = (page: React.ReactNode) => mocks.router.refresh.mockImplementationOnce(() => show(page))
+/** What a refresh delivers: the page rendered from its own reads, or the not-found screen. */
+const rendered = (page: () => Promise<React.ReactNode>) => page().catch((error: { digest?: string }) => {
+  if (error.digest?.includes("404")) return <p>Not found screen</p>
+  throw error
+})
 const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
 const type = (label: string, text: string) => fireEvent.change(screen.getByLabelText(label), { target: { value: text } })
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole("button", { name })) })
@@ -59,7 +64,12 @@ beforeEach(() => {
 afterEach(cleanup)
 
 for (const { record, page, read, update, stored, copy, edited, other, otherKey, elsewhere, key, unavailable } of editors) {
-  const open = async () => { read.mockResolvedValueOnce(stored); render(<Route initial={await page()} />) }
+  const open = async (first: object = stored) => {
+    read.mockResolvedValueOnce(first)
+    render(<Route initial={await page()} />)
+    mocks.router.refresh.mockImplementation(() => show(rendered(page)))
+  }
+  const newer = { ...stored, [otherKey]: elsewhere, updated_at: V2 }
   const conflicted = async () => {
     update.mockResolvedValueOnce({ success: false, error: copy.conflict, conflict: true })
     await open()
@@ -74,8 +84,7 @@ for (const { record, page, read, update, stored, copy, edited, other, otherKey, 
     expect(value(edited)).toBe("Renamed")
     expect(mocks.router.push).not.toHaveBeenCalled()
 
-    read.mockResolvedValueOnce({ ...stored, [otherKey]: elsewhere, updated_at: V2 })
-    nextRefresh(await page())
+    read.mockResolvedValue(newer)
     await press(copy.load)
     expect(value(edited)).toBe(stored[key as keyof typeof stored])
     expect(value(other)).toBe(elsewhere)
@@ -90,42 +99,76 @@ for (const { record, page, read, update, stored, copy, edited, other, otherKey, 
     expect(mocks.router.push).toHaveBeenCalledOnce()
   })
 
-  it(`${record}: a load that brings nothing new keeps the draft, says so and can be tried again`, async () => {
+  it(`${record}: a failed read during the load keeps the editor and its draft, says so, and can be tried again`, async () => {
     await conflicted()
+    const field = screen.getByLabelText(edited)
+    read.mockRejectedValue(new Error("private database detail"))
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await press(copy.load)
+      expect(screen.getByRole("alert").textContent).toBe(copy.loadFailed)
+      // The same mounted field, not a new editor.
+      expect(screen.getByLabelText(edited)).toBe(field)
+      expect(value(edited)).toBe("Renamed")
+      expect((field as HTMLInputElement).disabled).toBe(false)
+      expect(screen.queryByText(/private database detail/)).toBeNull()
+    }
+    // Still the old version: a save made now is refused again, never written over the newer record.
+    update.mockResolvedValueOnce({ success: false, error: copy.conflict, conflict: true })
+    await press("Save changes")
+    expect(update).toHaveBeenLastCalledWith(ID, expect.objectContaining({ [key]: "Renamed" }), V1)
+
+    read.mockReset()
+    read.mockResolvedValue(newer)
     await press(copy.load)
-    expect(screen.getByRole("alert").textContent).toBe(copy.loadFailed)
-    expect(value(edited)).toBe("Renamed")
-    read.mockResolvedValueOnce({ ...stored, [otherKey]: elsewhere, updated_at: V2 })
-    nextRefresh(await page())
-    await press(copy.load)
-    expect(mocks.router.refresh).toHaveBeenCalledTimes(2)
+    expect(value(edited)).toBe(stored[key as keyof typeof stored])
     expect(value(other)).toBe(elsewhere)
     expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.getByText(copy.loaded)).toBeTruthy()
   })
 
-  it(`${record}: a failed read during the load is not "not found"; Retry opens the current ${record}`, async () => {
+  it(`${record}: deleted meanwhile, the load says it is gone, not that the read failed, and keeps the draft`, async () => {
     await conflicted()
-    read.mockRejectedValueOnce(new Error("private database detail"))
-    nextRefresh(await page())
+    read.mockResolvedValue(null)
     await press(copy.load)
+    expect(screen.queryByText("Not found screen")).toBeNull()
+    expect(screen.getByRole("alert").textContent).toBe(copy.gone)
+    expect(copy.gone).not.toBe(copy.loadFailed)
+    expect(value(edited)).toBe("Renamed")
+    expect(mocks.router.refresh).not.toHaveBeenCalled()
+  })
+
+  it(`${record}: the draft is replaced only when the read has answered, and cannot be edited while waiting`, async () => {
+    await conflicted()
+    let answer: (current: unknown) => void = () => {}
+    read.mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+    read.mockResolvedValue(newer)
+    await press(copy.load)
+    expect(value(edited)).toBe("Renamed")
+    expect((screen.getByLabelText(edited) as HTMLInputElement).disabled).toBe(true)
+    await press("Loading...")
+    expect(read).toHaveBeenCalledTimes(2)
+    await act(async () => answer(newer))
+    expect(value(edited)).toBe(stored[key as keyof typeof stored])
+    expect((screen.getByLabelText(edited) as HTMLInputElement).disabled).toBe(false)
+  })
+
+  it(`${record}: a failed first read keeps the Retry screen, and Retry opens the ${record}`, async () => {
+    read.mockRejectedValueOnce(new Error("private database detail"))
+    render(<Route initial={await page()} />)
+    mocks.router.refresh.mockImplementation(() => show(rendered(page)))
     expect(screen.getByRole("alert").textContent).toBe(unavailable)
-    expect(screen.queryByText("private database detail")).toBeNull()
-    read.mockResolvedValueOnce({ ...stored, [otherKey]: elsewhere, updated_at: V2 })
-    nextRefresh(await page())
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull()
+    read.mockResolvedValue(stored)
     await press("Retry")
-    expect(value(other)).toBe(elsewhere)
-    type(edited, "Renamed")
-    update.mockResolvedValueOnce({ success: true, promoter: storedPromoter, version: V3 })
-    await press("Save changes")
-    expect(update).toHaveBeenLastCalledWith(ID, expect.objectContaining({ [key]: "Renamed" }), V2)
+    expect(value(edited)).toBe(stored[key as keyof typeof stored])
   })
 
   it(`${record}: an edited draft keeps its version when a refresh brings a newer copy; an untouched one follows it`, async () => {
     await open()
-    read.mockResolvedValue({ ...stored, [otherKey]: elsewhere, updated_at: V2 })
-    const newer = await page()
+    read.mockResolvedValue(newer)
+    const refreshed = await page()
     type(edited, "Mine")
-    await act(async () => show(newer))
+    await act(async () => show(refreshed))
     expect(value(edited)).toBe("Mine")
     update.mockResolvedValue({ success: false, error: copy.conflict, conflict: true })
     await press("Save changes")
@@ -133,7 +176,7 @@ for (const { record, page, read, update, stored, copy, edited, other, otherKey, 
     cleanup()
 
     await open()
-    await act(async () => show(newer))
+    await act(async () => show(refreshed))
     expect(value(other)).toBe(elsewhere)
     type(edited, "Mine")
     await press("Save changes")
@@ -141,17 +184,34 @@ for (const { record, page, read, update, stored, copy, edited, other, otherKey, 
   })
 
   it(`${record}: an editor without a token still asks the server, which refuses it; the load recovers`, async () => {
-    read.mockResolvedValueOnce({ ...stored, updated_at: undefined })
+    await open({ ...stored, updated_at: undefined })
     update.mockResolvedValueOnce({ success: false, error: copy.conflict, conflict: true })
-    render(<Route initial={await page()} />)
     await press("Save changes")
     expect(update).toHaveBeenLastCalledWith(ID, expect.anything(), "")
-    read.mockResolvedValueOnce(stored)
-    nextRefresh(await page())
+    read.mockResolvedValue(stored)
     await press(copy.load)
     expect(screen.getByText(copy.loaded)).toBeTruthy()
   })
 }
+
+it("event: after a load the rest of the page is refreshed too, and a failed option read cannot cost a draft", async () => {
+  mocks.getEvent.mockResolvedValueOnce(storedEvent)
+  render(<Route initial={await EventPage(params)} />)
+  mocks.router.refresh.mockImplementation(() => show(rendered(() => EventPage(params))))
+  mocks.updateEvent.mockResolvedValueOnce({ success: false, error: EVENT_VERSION_COPY.conflict, conflict: true })
+  type("Location", "Mine")
+  await press("Save changes")
+  mocks.listPromoters.mockRejectedValue(new Error("private database detail"))
+  mocks.getEvent.mockRejectedValueOnce(new Error("private database detail"))
+  await press(EVENT_VERSION_COPY.load)
+  expect(value("Location")).toBe("Mine")
+  mocks.listPromoters.mockResolvedValue([])
+  mocks.getEvent.mockResolvedValue({ ...storedEvent, title: "Renamed elsewhere", updated_at: V2 })
+  await press(EVENT_VERSION_COPY.load)
+  expect(screen.getByRole("heading", { level: 1, name: "Renamed elsewhere" })).toBeTruthy()
+  expect(value("Title *")).toBe("Renamed elsewhere")
+  expect(screen.getByText(EVENT_VERSION_COPY.loaded)).toBeTruthy()
+})
 
 it("promoter: a second save from the same form uses the version the first save returned", async () => {
   mocks.getPromoter.mockResolvedValueOnce(storedPromoter)

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { createPromoter, updatePromoter, type PromoterDetail, type PromoterWriteResult } from "@/lib/actions/promoters"
+import { createPromoter, getPromoter, updatePromoter, type PromoterDetail, type PromoterWriteResult } from "@/lib/actions/promoters"
 import { PROMOTER_LIMITS, promoterSchema } from "@/lib/promoter-validation"
 import { PROMOTER_VERSION_COPY } from "@/lib/event-promoter-version"
 import { SaveFeedback } from "./save-feedback"
@@ -42,6 +42,7 @@ export function PromoterForm({ promoter, onSaved, onCancel, onSavingChange }: Pr
   // PROMOTER-01: every save is checked against the version of the copy the draft started from.
   const saved = useSavedVersion({
     saved: promoter,
+    readCurrent: async () => promoter ? getPromoter(promoter.id) : null,
     isSaving,
     isEdited: () => (Object.keys(base) as (keyof typeof base)[]).some((field) => values[field] !== base[field]),
     replaceDraft: (current) => {

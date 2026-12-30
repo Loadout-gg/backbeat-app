@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { updateEvent, type EventDetail, type EventUpdateInput, type PromoterOption } from "@/lib/actions/events"
+import { getEvent, updateEvent, type EventDetail, type EventUpdateInput, type PromoterOption } from "@/lib/actions/events"
 import { BOOKING_FEE_CURRENCIES, formatBookingFeeInput, parseBookingFee } from "@/lib/booking-fee"
 import { BOOKING_EVENT_COPY, eventFromBookingDeleteCopy } from "@/lib/booking-event"
 import { EVENT_VERSION_COPY } from "@/lib/event-promoter-version"
@@ -93,6 +93,7 @@ export function EventEditClient({ event, bookingStatus = null, linkedPromoter, a
   // EVENT-01: every save is checked against the version of the copy the draft started from.
   const saved = useSavedVersion({
     saved: event,
+    readCurrent: () => getEvent(event.id),
     isSaving,
     isEdited: () => title !== base.title || date !== base.date || location !== (base.location ?? "") || status !== base.status
       || artistId !== (base.artist_id ?? "none") || promoterId !== (base.promoter_id ?? "none")

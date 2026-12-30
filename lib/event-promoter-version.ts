@@ -10,6 +10,7 @@ const versionCopy = (record: "event" | "promoter") => ({
   conflict: `This ${record} changed after you opened it (for example, in another tab). Nothing was saved and your changes are still on this page. Load the current ${record}, check it, then make your changes again and save.`,
   loaded: `The current ${record} is loaded. Your unsaved changes were replaced by the saved ${record}; make them again and save.`,
   loadFailed: `Unable to load the current ${record}. Your changes are still on this page. Please try again.`,
+  gone: `This ${record} was deleted, or you no longer have access to it. Nothing was saved. Your changes are still on this page: copy anything you need before you leave.`,
   load: `Load current ${record}`,
 })
 export type VersionCopy = ReturnType<typeof versionCopy>
