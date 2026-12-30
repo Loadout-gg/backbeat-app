@@ -7,9 +7,9 @@
   "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
   "task_reference": "Simone's task brief 2026-12-23 (PR98 Backbeat: r02 with Alberto's Telegram answers QA1-QA9 of 2026-12-23 16:32 and Simone's QS1-QS10 of 2026-12-21 and QS11-QS12 of 2026-12-23); docs/BACKLOG.md F51 (F45 in r01)",
   "source": {
-    "head": "b0a4a6c159b3339fcbea8a81b3e3271e68ab0cee",
+    "head": "975afc219c5b92e3b633f42ac79fc32099aa15dd",
     "branch": "staging",
-    "worktree_state": "docs/arch-booking-sale-fields with origin/staging merged in (merge commit 75e1d3a, no rebase); only documentation changed by this branch; r01 files unchanged."
+    "worktree_state": "docs/arch-booking-sale-fields with origin/staging merged in twice (b0a4a6c as 75e1d3a, then 975afc2; merge commits, no rebase); only documentation changed by this branch; r01 files unchanged."
   },
   "supersedes": [
     {
@@ -25,15 +25,15 @@
   "files": [
     {
       "path": "REQUEST.md",
-      "bytes": 37096,
-      "sha256": "232da7076b3e48f2b2de66fa3301849fe1b77a1414db7314f9e633efdca05233"
+      "bytes": 37418,
+      "sha256": "7fd36bd0e0719d1e0b2aef1c316394c4e14d0e032d68809adb932d1873098155"
     },
     {
       "path": "EVIDENCE.md",
-      "bytes": 19853,
-      "sha256": "712c799007a79dce0c41eb21d9ff6aa8d5a7fdcc0888012b26aa74b62e598deb"
+      "bytes": 21261,
+      "sha256": "8a8ee0fb9a5adc20a187b92c50458456c29ce01de75f7c1023cb1ffc414bd6d9"
     }
   ],
   "manifest_self_excluded": true,
-  "notes": "The status and the three flags describe this revision's text, which Alberto has not reviewed. His specification answers on r01 (Telegram, relayed by Simone) are recorded separately in docs/agents/decisions/ARCH-20261221-BOOKING-SALE-FIELDS-R01.md; they approve the specification only, not migration bytes, implementation, apply or release. Open, all for Alberto: QA10 (blocks slice 1), QA11 (blocks only the event title rule), QA12 (blocks only showing five fields in the future portal). None open for Simone. No code, migration or SQL written or run; no hosted system read. No migration number or SQLSTATE reserved."
+  "notes": "The status and the three flags describe this revision's text, which Alberto has not reviewed. His specification answers on r01 (Telegram, relayed by Simone) are recorded separately in docs/agents/decisions/ARCH-20261221-BOOKING-SALE-FIELDS-R01.md; they approve the specification only, not migration bytes, implementation, apply or release. Open, all for Alberto: QA10 (blocks slice 1), QA11 (blocks only the event title rule), QA12 (blocks only showing five fields in the future portal). None open for Simone. No code, migration or SQL written or run; no hosted system read. No migration number or SQLSTATE reserved; 016 (EVENT-01/PROMOTER-01) and 017 (F4) are not available. 2026-12-30: refreshed at staging 975afc2, facts only; design and answers unchanged."
 }

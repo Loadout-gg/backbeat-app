@@ -2,9 +2,9 @@
 
 ## Source authority
 
-- Observed at: 2026-12-23 (Europe/Rome).
-- Repository: `Loadout-gg/backbeat-app`. Source baseline: `origin/staging` at `b0a4a6c159b3339fcbea8a81b3e3271e68ab0cee` (Merge PR #104). r01 baseline: `039155ec0607e9ad140b85ad140d177ed94aa66c`.
-- Worktree state: branch `docs/arch-booking-sale-fields` at r01 (`01cfafd`), clean; `origin/staging` merged in with merge commit `75e1d3a` (conflicts only in `docs/BACKLOG.md` and `docs/HANDOVER.md`, both sides kept). Only documentation is changed by this branch. r01 files unchanged.
+- Observed at: 2026-12-23 (Europe/Rome); refreshed at the new baseline on 2026-12-30.
+- Repository: `Loadout-gg/backbeat-app`. Source baseline: `origin/staging` at `975afc219c5b92e3b633f42ac79fc32099aa15dd` (Merge PR #94). First r02 baseline: `b0a4a6c159b3339fcbea8a81b3e3271e68ab0cee` (Merge PR #104). r01 baseline: `039155ec0607e9ad140b85ad140d177ed94aa66c`.
+- Worktree state: branch `docs/arch-booking-sale-fields` at r01 (`01cfafd`), clean; `origin/staging` merged in with merge commit `75e1d3a` (conflicts only in `docs/BACKLOG.md` and `docs/HANDOVER.md`, both sides kept). On 2026-12-30 `origin/staging` `975afc2` was merged in the same way, same two conflicts. Only documentation is changed by this branch. r01 files unchanged.
 - Method: static read of repository files at the baseline; schema read only from `migrations/*.sql`; read-only `gh` reads. No SQL and no database, Supabase project, Auth, Vercel or browser access. No test was run for the proposed slices.
 - Owner answers QA1–QA9: Alberto, Telegram, 2026-12-23 16:32, relayed by Simone in the task brief of the same day. The agent did not see the message or a screenshot. Record: [ARCH-20261221-BOOKING-SALE-FIELDS-R01](../../../decisions/ARCH-20261221-BOOKING-SALE-FIELDS-R01.md).
 - Product answers QS1–QS10: Simone, 2026-12-21, [PR #98 comment](https://github.com/Loadout-gg/backbeat-app/pull/98#issuecomment-7918028378), read on 2026-12-23; they match the task brief.
@@ -14,7 +14,7 @@
 
 ### Pinned source hashes (SHA-256, at the source baseline)
 
-Last column: compared with the r01 baseline.
+Last column: compared with the r01 baseline. Between `b0a4a6c` and `975afc2` only four files of this table changed: `docs/BACKLOG.md`, `docs/HANDOVER.md`, `docs/referente.md` and `docs/agents/decision-register.md`. Every pinned code, migration and ops file is identical, so its line references still hold.
 
 | Repository-relative path | SHA-256 | Since r01 |
 |---|---|---|
@@ -26,8 +26,8 @@ Last column: compared with the r01 baseline.
 | `docs/agents/requests/ARCH-20261123-promoter-portal/r01/REQUEST.md` | `5f73639fb4fb82e325d8be5e13f538c3534facd8ef86ef0f5683d9330a827ef5` | same |
 | `docs/booking-contracts.md` | `f6e4d6aa9305190c21fa4816744243f3aefa692690af189494323fbc4d8e5316` | same |
 | `docs/travel-documents.md` | `5ae213d8a0248bf6f339f8057bebdede391a5cb27dd2c68883d2d6d892a20e77` | same |
-| `docs/BACKLOG.md` (before this branch’s edit) | `9628a74905d45a901cb5c31970682a595ba1f28edb7a92346510e9321c13020f` | changed |
-| `docs/HANDOVER.md` (before this branch’s edit) | `8fd61ba37fc3815ebaa9d60de66771d9fc4c65cf1e65969eb4708bf2de3560c2` | changed |
+| `docs/BACKLOG.md` (before this branch’s edit) | `93f00af6a559b082814045c556cf96c70fab42f21c898192f5a0f411ab008650` | changed |
+| `docs/HANDOVER.md` (before this branch’s edit) | `ac0cf8202b213a11db7ceb1792a4c89124a0e7ac32cc3d43b478a9728f5f971b` | changed |
 | `migrations/001_development_schema.sql` | `75da4bc3466b22a1574e0a093981c980302558bd0dfec866faf9dfb54fa927d4` | same |
 | `migrations/002_booking_venue_primary_contact.sql` | `4d48533c385a76a3ad3a5c71eafc2d9342538ec5080a5c9968891aeabaf24f60` | same |
 | `migrations/004_booking_fee.sql` | `8c50a88b4ecca8b2f2518f776c786a575d89267e19191be35bc4d3c4d296e46a` | same |
@@ -49,8 +49,8 @@ Last column: compared with the r01 baseline.
 | `components/dashboard/new-booking-modal.tsx` | `741a12b368115c2cae7a0473feb2d75865f06cfd4dc9c569c593a71e44faf4b9` | same |
 | `components/dashboard/promoter-form.tsx` | `10d6b80d1c06c8b8d0a6dc7826c2a42d4032d4ca0010fbbca45cf416810e9a3c` | same |
 | `lib/travel-sheet.ts` | `8a952ceb50b27aa99a42abd995471e385b7a13f47f3ecc155112d8854fe8760c` | same |
-| `docs/referente.md` | `05b2c4f79740c65cc8b814c24035a03767447e8892dc7065b851e0ee2d963cd7` | same |
-| `docs/agents/decision-register.md` (before this branch’s edit) | `86fa16095e637ecb43f3f50f895a421577c0d097d5a9e3eac1357d3d5809fd5f` | same |
+| `docs/referente.md` | `6206068fcdd4bc49ae1e1dc436dff7e62b5e66fdd990ad686c4d1a2ec406a775` | changed |
+| `docs/agents/decision-register.md` (before this branch’s edit) | `eec78994f9b4eee48589ed0164055b26f25e5701b8fe1bea650e979d577aa115` | changed |
 | `migrations/015_booking_payment_correction_version.sql` | `5368ed74c76ad64e0f820f95fffffa770d5cec9cce0ea354784563eeb8581f80` | new |
 | `ops/supabase/booking-finance/015-rollback.sql` | `f3bd7a86ad481e9585f0368f998ce95a748270e8c076df28252759bbc6705262` | new |
 | `lib/actions/booking-payments.ts` | `f6f5103cdafa0aad612f0bdcb8494a9db1ca2e7a7ccfeec550d72c2815c41dbd` | changed |
@@ -60,7 +60,7 @@ Last column: compared with the r01 baseline.
 
 ## Evidence ledger
 
-E1–E32 keep r01's numbers; E9–E12, E18, E26–E30 and E32 are updated to this baseline, E33–E36 are new. All entries are static source inspection at the baseline. They do not prove the effective state of any database or hosted service.
+E1–E32 keep r01's numbers; E9–E12, E18, E26–E30 and E32 are updated to this baseline, E33–E36 are new. On 2026-12-30 E26, E27, E29 and E32 were refreshed at `975afc2`. All entries are static source inspection at the baseline. They do not prove the effective state of any database or hosted service.
 
 | ID | Exact source/anchor | Observation | Limits |
 |---|---|---|---|
@@ -90,12 +90,12 @@ E1–E32 keep r01's numbers; E9–E12, E18, E26–E30 and E32 are updated to thi
 | E24 | `lib/promoter-validation.ts:22-45`; `components/dashboard/promoter-form.tsx:71-88` | Promoter schema and form: Name *, Company, Email, Phone, Notes. Nothing else. | — |
 | E25 | `lib/travel-sheet.ts:243-287` | Travel sheet shows venue, doors, capacity, set time, billing, line-up, the two 012 distances. | — |
 | E26 | `grep -rlnE 'from\("contracts"\)\|hotel_by\|contract_templates\|"contracts"' app lib components` at the baseline → no match; `gh pr view 73` head `52d056455c75001c5d9971efc59c1cffd15e0f6c` (open, same head as in r01) | No app code reads `contracts`, `hotel_by` or `ground_transport_by`. PR #73 changes only legal-profile and bank-account settings. | #73 head may move. |
-| E27 | `docs/HANDOVER.md` 2026-12-21 merge note of PR #92; the note of 2026-12-07 | Alberto applied 015 on staging on 2026-12-21 at 17:53, file sha256 `5368ed74…1f80`, equal to the pinned file. The older note says "whether 011, 013 and 014 are applied on staging is not known here": answered by QA9 (011, 012, 015, 017 applied; 013, 014, 016 not). | Only 015 has a repository record; the rest is relayed. |
+| E27 | `docs/HANDOVER.md` 2026-12-21 merge note of PR #92; the note of 2026-12-07 | Alberto applied 015 on staging on 2026-12-21 at 17:53, file sha256 `5368ed74…1f80`, equal to the pinned file. The older note says "whether 011, 013 and 014 are applied on staging is not known here": answered by QA9 (011, 012, 015, 017 applied; 013, 014, 016 not). 017: HANDOVER notes of 2026-12-23 and BACKLOG F4 record the apply on staging on 2026-12-22 (sha256 `3be170ec…a485`, postflight `ALL PASS 13/13`). | 015 and 017 have a repository record; the rest is relayed. |
 | E28 | `migrations/015_booking_payment_correction_version.sql:112-144, 146-191` (merged with #92, `8a0f852`) | Insert function: a correction is checked against the original's `updated_at` (`BB060`). Guard: explicit frozen column list (`:152-157`); a voided or corrected row is final (`:158-166`); the voiding statement cannot change the paid date (`:167-170`); a first paid date is the only ordinary change (`:185-188`). | Static read. |
-| E29 | `git grep` of BACKLOG rows on every `origin/*` branch; `migrations/` on `origin/staging`, on #94 (`553d139`) and #99 (`e980d49`) | Staging uses F43–F45 and F47–F50; #94 uses F46; **F51 is free** and replaces this request's F45 (staging's F45 is BF01). Migrations: 001–015 on staging, 016 proposed by #94 (not reserved), 017 in #99. | Open branches may move. |
+| E29 | BACKLOG rows and `migrations/` on `origin/staging` `975afc2`; [ARCH-20261217-EVENT-PROMOTER-VERSION-R04](../../../decisions/ARCH-20261217-EVENT-PROMOTER-VERSION-R04.md); HANDOVER notes of 2026-12-23 and 2026-12-30 | Staging uses F43–F50 and F52; **F51 is this request** and replaces its F45 (staging's F45 is BF01). Migrations: 001–015 and 017 on staging. 016 is reserved for EVENT-01/PROMOTER-01 (no file yet); 017 is taken and immutable. #91 takes the first free number when it restarts. | Open branches may move. |
 | E30 | r01 search of 2026-12-21 | No public-booking-request package or decision found. | Not repeated for r02. |
 | E31 | `docs/agents/decisions/GOV-20261205-ALBERTO-TELEGRAM-DECISIONS.md:15, 17, 19, 23, 25, 27, 40` | Point 2 contracts A + E1; point 3 C1 (document data only on a member-generated PDF); point 4 promoter portal A; point 6 F6; hotel and ground-transport conditions aligned to `promoter/artist/not_needed`; retention durations explicit per candidate. | — |
-| E32 | `components/dashboard/referente-control.tsx:107`; ARCH-20261219-workspace-invitations r01 (PR #97, branch `docs/arch-f4-workspace-invitations`) F12, D9 | Referente panel; F4 request: no staging workspace with more than one active member; names of inactive members (D9) undecided. | PRs #97 and #99 open; 011 and 017 applied on staging per QA9 (relayed). |
+| E32 | `components/dashboard/referente-control.tsx:111, 115`; [ARCH-20261219-workspace-invitations r01](../../ARCH-20261219-workspace-invitations/r01/REQUEST.md) F12, [r02](../../ARCH-20261219-workspace-invitations/r02/REQUEST.md) D9, K1 | Referente panel; F4 r01: no staging workspace with more than one active member. F4 r02 decided D9: inactive members show name only in the new F4 lists; an open booking that lost its referente to a deactivation shows "Previously: <name>". 011 is unchanged. | PRs #97 and #99 merged into staging 2026-12-30. |
 | E33 | `lib/booking-display.ts:8, 21, 34, 44`; `lib/travel-sheet.ts:134-146, 261-262`; `lib/actions/booking-events.ts:27, 107` | A null start time shows as empty (lists, dashboard, artist agenda) or "—" (travel sheet), sorts after timed bookings, and is copied as null to the event. | Confirms QA5. |
 | E34 | `app/dashboard/bookings/[id]/event-booking-client.tsx:82, 340, 471`; `lib/actions/bookings.ts:29, 281-282`; `lib/booking-validation.ts:21, 68`; `components/dashboard/new-booking-modal.tsx:77, 153, 239, 689` | The two QA5 gaps are at the lines Alberto cites. `createBooking` uses `.eq("start_time", …)` where line 282 uses `.is` for a null duration. Also required today: the non-null type, both schemas, and the modal's `10:30` default and required check (step 3). | — |
 | E35 | `lib/actions/booking-payments.ts:21, 149-153, 243`; `app/dashboard/bookings/[id]/booking-payments.tsx:55, 73-81` | Payment reads, the retry check and the stored draft use explicit field lists without method or payee. "Mark as paid today" writes only while `paid_on` is null: the pattern for filling an empty value once. | — |
@@ -103,7 +103,7 @@ E1–E32 keep r01's numbers; E9–E12, E18, E26–E30 and E32 are updated to thi
 
 ## Line check of the sources cited in Alberto's answers
 
-| Cited | At `b0a4a6c` |
+| Cited | At `b0a4a6c`; same files at `975afc2` |
 |---|---|
 | `event-booking-client.tsx` lines 82, 340, 471 | Match; file unchanged since r01. |
 | `createBooking` compares `start_time` with `.eq`, `duration_minutes` with `.is` | Match: `lib/actions/bookings.ts:281` and `:282`. |
@@ -115,3 +115,4 @@ E1–E32 keep r01's numbers; E9–E12, E18, E26–E30 and E32 are updated to thi
 - `git fetch origin`; `git status --short` (clean); `git rev-parse HEAD` = `01cfafdd442a1891dd4d46fb32ce60a8a29e405c`; `git merge --no-ff origin/staging`.
 - `git show` / `git grep` / `grep` / `sed` reads of the files above; `gh pr view` reads of #73, #86, #88, #91, #92, #94, #97–#105.
 - `shasum -a 256` for the pinned hashes and the r01 files.
+- 2026-12-30: `git fetch origin`; `git merge --no-ff --no-commit origin/staging` (`975afc2`); SHA-256 of every pinned file recomputed at `975afc2`; `git diff b0a4a6c 975afc2` of the cited files; `gh pr view` reads of #57, #73, #94, #95, #97, #99, #105–#107. The E26 search was repeated at `975afc2`: no match; #73 still open at the same head.

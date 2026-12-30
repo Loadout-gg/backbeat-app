@@ -4,8 +4,8 @@ Status: REQUESTED_NOT_APPROVED for this revision's text, which Alberto has not r
 Decision owner: Alberto
 Requester: Claude Code agent, on Simone's task (product owner of the requirement)
 Task reference: Simone's task brief of 2026-12-23 (r02 with Alberto's answers QA1–QA9 and Simone's answers QS1–QS10) and Simone's follow-up brief with QS11 and QS12, answered on 2026-12-23; r01 brief of 2026-12-21. Source of the requirement: the agency's sale form (field labels only; no real data copied) and its sale summary.
-Source baseline: `Loadout-gg/backbeat-app`, `origin/staging` `b0a4a6c159b3339fcbea8a81b3e3271e68ab0cee` (Merge PR #104). File hashes in [EVIDENCE.md](EVIDENCE.md#pinned-source-hashes-sha-256-at-the-source-baseline).
-Supersedes: [r01](../r01/REQUEST.md) (PR #98 at `01cfafd`, manifest SHA-256 `a9d68a7936159b2bac5b1fa0f8fe227453a8ca00b048b9c544386f0da85358bb`; kept byte-identical). What changed is in §0. Related, not superseded: [ARCH-20261123-contracts-email r01](../../ARCH-20261123-contracts-email/r01/REQUEST.md) (approved A + E1, migration 013), [ARCH-20261123-promoter-portal r01](../../ARCH-20261123-promoter-portal/r01/REQUEST.md) (D5 read projections), ARCH-20261219-workspace-invitations (F4, PRs #97 and #99, open), ARCH-20261217-event-promoter-version (PR #94, open).
+Source baseline: `Loadout-gg/backbeat-app`, `origin/staging` `975afc219c5b92e3b633f42ac79fc32099aa15dd` (Merge PR #94). File hashes in [EVIDENCE.md](EVIDENCE.md#pinned-source-hashes-sha-256-at-the-source-baseline).
+Supersedes: [r01](../r01/REQUEST.md) (PR #98 at `01cfafd`, manifest SHA-256 `a9d68a7936159b2bac5b1fa0f8fe227453a8ca00b048b9c544386f0da85358bb`; kept byte-identical). What changed is in §0. Related, not superseded: [ARCH-20261123-contracts-email r01](../../ARCH-20261123-contracts-email/r01/REQUEST.md) (approved A + E1, migration 013), [ARCH-20261123-promoter-portal r01](../../ARCH-20261123-promoter-portal/r01/REQUEST.md) (D5 read projections), ARCH-20261219-workspace-invitations (F4, PRs #97 and #99, merged into staging 2026-12-30), ARCH-20261217-event-promoter-version (r04 approved, PR #94, merged into staging 2026-12-30).
 Requested authorization: none new for the answered items. Remaining questions are in §8. Migration bytes, implementation, staging apply and any production step are separate, later gates.
 
 ## 0. Changes from r01
@@ -94,7 +94,7 @@ Simone's answers are functional needs under [r03 point 3](../../../decisions/GOV
 | F13 | VERIFIED | Referente (011): one active member per booking, mutable, cleared on open bookings when the membership leaves `active`. | E10, E32 |
 | F14 | VERIFIED | Booking editor and new-booking modal default the start time to `10:30`; the modal requires it. | E19, E20 |
 | F15 | VERIFIED | Event title at booking → event conversion is derived `"<artist> @ <venue>"`; `event_type` (012) is a type, not a name. | E11, E23 |
-| F16 | OWNER_RELAYED | Staging: 011, 012, 015 and 017 applied; 013, 014 and 016 not applied (QA9). The repository confirms only 015 (E27). In the repository tree 001–015 exist; 016 is proposed by #94, 017 is in #99. | E27, E28, E29 |
+| F16 | OWNER_RELAYED | Staging: 011, 012, 015 and 017 applied; 013, 014 and 016 not applied (QA9). The repository records the apply of 015 and 017 (E27); the rest is relayed. In the repository tree 001–015 and 017 exist; 016 is reserved for EVENT-01/PROMOTER-01 (request merged with #94, no file yet); 017 is taken (merged with #99) and immutable. | E27, E28, E29 |
 | F17 | VERIFIED | Null start time: booking lists and dashboard, travel sheet and event conversion handle it. Two places do not: the editor (`10:30` at lines 82, 340, 471) and the duplicate-submit check (`.eq("start_time", …)`). | E33, E34 |
 | F18 | VERIFIED | A paid date can be set once and never changed; a voided or corrected row is final. This is the pattern QA1 applies to an empty method or payee. | E28 |
 
@@ -293,7 +293,7 @@ Not chosen now: A `closed_by_user_id`; D free text. A separate fact would need a
 
 ### D15. Slices, migration and rollback (described, no SQL)
 
-**Decided (QA7):** order 1, 2, 3; **one migration and one PR per slice**; `start_time` on its own (D13). Migration number = first free when the PR opens; none is reserved here. Simone decides when slice 1 starts. Contract status UI and the `hotel_by` / `ground_transport_by` fields belong to the approved contracts plan (013) and are not in this request.
+**Decided (QA7):** order 1, 2, 3; **one migration and one PR per slice**; `start_time` on its own (D13). Migration number = first free when the PR opens; none is reserved here. 016 (EVENT-01/PROMOTER-01) and 017 (F4) are not available (E29). Simone decides when slice 1 starts. Contract status UI and the `hotel_by` / `ground_transport_by` fields belong to the approved contracts plan (013) and are not in this request.
 
 **Slice 1, cash collection: D1 + D2.**
 - Migration: additive nullable `method` and `payee` with CHECKs on `booking_payments`. Starts from the **015** functions, applied on staging and merged with #92: `backbeat_guard_booking_payment_record` is replaced by the 015 body plus the D1 write rule (written value frozen; empty value fillable once on a current payment; not in the statement that voids or corrects; nothing on a voided or corrected row). `backbeat_booking_payment_history_insert` stays at the 015 body. The guard block refuses to run unless both functions are exactly 015's. It must apply with 013, 014 and 016 absent and 011, 012, 017 present (F16). Explicit target marker as 009–015; production refused.
@@ -377,7 +377,7 @@ QA1–QA9 and QS1–QS12 are answered (§0). Nothing is open for Simone. Three q
 
 Paused: all implementation. No slice has started; Simone decides when slice 1 does.
 Independent authorized work: none in this branch.
-Actions already performed: read-only static inspection at `b0a4a6c`; read-only GitHub reads; merge of `origin/staging` into the branch; this package, the decision record and its register row; `docs/BACKLOG.md` F51 row (F45 in r01; renumbered because staging uses F45 for BF01) and `docs/HANDOVER.md` entries.
+Actions already performed: read-only static inspection at `b0a4a6c`, with the cited files compared again at `975afc2`; read-only GitHub reads; two merges of `origin/staging` into the branch (`b0a4a6c`, then `975afc2`); this package, the decision record and its register row; `docs/BACKLOG.md` F51 row (F45 in r01; renumbered because staging uses F45 for BF01) and `docs/HANDOVER.md` entries.
 Unrun checks: all SQL, unit, component and staging checks of the proposed slices (nothing implemented). No database, Supabase, Auth, Vercel or browser access was used.
 Attachments: [EVIDENCE.md](EVIDENCE.md), `package.json` (manifest).
-Delivery status: committed locally on `docs/arch-booking-sale-fields`; not pushed at the time of writing.
+Delivery status: delivered for review in PR #98 (`docs/arch-booking-sale-fields`).
