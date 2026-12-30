@@ -28,10 +28,10 @@ Simone decides when slice 1 starts. Alberto checks and applies the migration bef
 
 Any migration bytes or SQL; applying anything; starting a slice without Simone's decision; the promoter portal; a request for agency-to-artist forwarding or agency-borne travel costs; merging a slice before its migration is checked and applied; any `main` or production step.
 
-## Simone's product answers (QS1–QS10, 2026-12-21)
+## Simone's product answers (QS1–QS12)
 
-[PR #98 comment](https://github.com/Loadout-gg/backbeat-app/pull/98#issuecomment-7918028378), restated in r02 §0.2. Product decisions under r03 point 3, not Alberto's approval and not an access grant.
+QS1–QS10: 2026-12-21, [PR #98 comment](https://github.com/Loadout-gg/backbeat-app/pull/98#issuecomment-7918028378). QS11 (`client_type` = `company`, `association`, `other`; a sole trader is `company` with the VAT number) and QS12 (withholding yes/no, venue city and country, nearest airport with distance, event name: all confirmed): 2026-12-23, in the task brief. All restated in r02 §0.2. Product decisions under r03 point 3, not Alberto's approval and not an access grant.
 
 ## Open after this decision
 
-r02 §8: QA10–QA12 (Alberto), QS11–QS12 (Simone).
+r02 §8, all for Alberto: QA10 blocks slice 1; QA11 blocks only the event title rule; QA12 blocks only showing five fields in the future portal. None blocks merging the docs PR. Nothing is open for Simone.

@@ -8,6 +8,7 @@
 - Method: static read of repository files at the baseline; schema read only from `migrations/*.sql`; read-only `gh` reads. No SQL and no database, Supabase project, Auth, Vercel or browser access. No test was run for the proposed slices.
 - Owner answers QA1–QA9: Alberto, Telegram, 2026-12-23 16:32, relayed by Simone in the task brief of the same day. The agent did not see the message or a screenshot. Record: [ARCH-20261221-BOOKING-SALE-FIELDS-R01](../../../decisions/ARCH-20261221-BOOKING-SALE-FIELDS-R01.md).
 - Product answers QS1–QS10: Simone, 2026-12-21, [PR #98 comment](https://github.com/Loadout-gg/backbeat-app/pull/98#issuecomment-7918028378), read on 2026-12-23; they match the task brief.
+- Product answers QS11–QS12: Simone, 2026-12-23, given in the task brief that followed local commit `877ad33`; no PR comment. Same source baseline; no source file was read again for them.
 - Other applicable Alberto decisions: [GOV-20261123-POINT3-R03](../../../decisions/GOV-20261123-POINT3-R03.md); [GOV-20261205-ALBERTO-TELEGRAM-DECISIONS](../../../decisions/GOV-20261205-ALBERTO-TELEGRAM-DECISIONS.md) points 2, 3, 4, 6 and the vocabulary line.
 - No real personal data appears in this package. Examples are synthetic.
 

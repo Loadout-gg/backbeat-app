@@ -3,7 +3,7 @@
 Status: REQUESTED_NOT_APPROVED for this revision's text, which Alberto has not reviewed. The specification answers it carries (QA1–QA9) are Alberto's, given on Telegram on 2026-12-23 at 16:32 and relayed by Simone; they are recorded separately in the [decision record](../../../decisions/ARCH-20261221-BOOKING-SALE-FIELDS-R01.md) (`SPECIFICATION_APPROVED_BY_ALBERTO_TELEGRAM; MIGRATION_BYTES_APPLY_AND_ACTIVATION_RESERVED_ALBERTO`). They approve the specification only: no migration bytes, implementation, apply or release.
 Decision owner: Alberto
 Requester: Claude Code agent, on Simone's task (product owner of the requirement)
-Task reference: Simone's task brief of 2026-12-23 (r02 with Alberto's answers QA1–QA9 and Simone's answers QS1–QS10); r01 brief of 2026-12-21. Source of the requirement: the agency's sale form (field labels only; no real data copied) and its sale summary.
+Task reference: Simone's task brief of 2026-12-23 (r02 with Alberto's answers QA1–QA9 and Simone's answers QS1–QS10) and Simone's follow-up brief with QS11 and QS12, answered on 2026-12-23; r01 brief of 2026-12-21. Source of the requirement: the agency's sale form (field labels only; no real data copied) and its sale summary.
 Source baseline: `Loadout-gg/backbeat-app`, `origin/staging` `b0a4a6c159b3339fcbea8a81b3e3271e68ab0cee` (Merge PR #104). File hashes in [EVIDENCE.md](EVIDENCE.md#pinned-source-hashes-sha-256-at-the-source-baseline).
 Supersedes: [r01](../r01/REQUEST.md) (PR #98 at `01cfafd`, manifest SHA-256 `a9d68a7936159b2bac5b1fa0f8fe227453a8ca00b048b9c544386f0da85358bb`; kept byte-identical). What changed is in §0. Related, not superseded: [ARCH-20261123-contracts-email r01](../../ARCH-20261123-contracts-email/r01/REQUEST.md) (approved A + E1, migration 013), [ARCH-20261123-promoter-portal r01](../../ARCH-20261123-promoter-portal/r01/REQUEST.md) (D5 read projections), ARCH-20261219-workspace-invitations (F4, PRs #97 and #99, open), ARCH-20261217-event-promoter-version (PR #94, open).
 Requested authorization: none new for the answered items. Remaining questions are in §8. Migration bytes, implementation, staging apply and any production step are separate, later gates.
@@ -26,9 +26,9 @@ Requested authorization: none new for the answered items. Remaining questions ar
 
 Simone decides when slice 1 starts. Alberto checks and applies the migration before the app merge.
 
-### 0.2 Simone's answers (2026-12-21, product; no access effect)
+### 0.2 Simone's answers (product; no access effect)
 
-[PR #98 comment](https://github.com/Loadout-gg/backbeat-app/pull/98#issuecomment-7918028378).
+QS1–QS10: 2026-12-21, [PR #98 comment](https://github.com/Loadout-gg/backbeat-app/pull/98#issuecomment-7918028378). QS11 and QS12: 2026-12-23, given in the task brief.
 
 | Question | Answer |
 |---|---|
@@ -42,6 +42,8 @@ Simone decides when slice 1 starts. Alberto checks and applies the migration bef
 | QS8 (D12) | Agency-borne travel is out of scope for now. |
 | QS9 (D14) | "Closed by" = the referente for now. |
 | QS10 (F5) | Rename the editor label "Booking fee" to "Artist fee", copy only. |
+| QS11 (D3) | Keep `client_type` with `company`, `association`, `other`. A sole trader is recorded as `company`, with the VAT number. |
+| QS12 (D6, D9, D10, D11) | All four confirmed: withholding yes/no, venue city and country, nearest airport with its distance, event name. |
 
 ### 0.3 Corrections made while rewriting (agent findings, for Alberto's check)
 
@@ -205,11 +207,11 @@ Consequences: **RLS** none. **Contract** each instalment can name the artist acc
 
 ### D3. Promoter legal identity (P1)
 
-**Decided (QA2, QA3, QS3): A + (i).** Nullable columns on `promoters`:
+**Decided (QA2, QA3, QS3, QS11): A + (i).** Nullable columns on `promoters`:
 
 | Column | Meaning |
 |---|---|
-| `client_type` | Constrained list. `individual` is removed. Remaining r01 values: `company`, `association`, `other` (QS11). |
+| `client_type` | CHECK `company`, `association`, `other` (QS11). `individual` is removed (QA3). A sole trader is recorded as `company`, with the VAT number in `tax_id`. |
 | `legal_name` | **New** column. `company_name` keeps its value and meaning (it may hold the trade name). No copy from one to the other. |
 | `legal_address` | Full registered address. |
 | `tax_id` | Company tax data only (D4). |
@@ -223,7 +225,7 @@ Consequences: **RLS** unchanged. **Existing rows** NULL, no backfill. **Portal**
 
 **Decided (QA3):**
 
-- Company tax data only. **No personal fiscal code**, for anyone. For a sole trader the VAT number is enough.
+- Company tax data only. **No personal fiscal code**, for anyone. For a sole trader, recorded as `company` (QS11), the VAT number is enough.
 - Every active member reads and edits it, like the rest of the promoter. No role rule.
 - Kept while the promoter exists. A sent contract keeps its copy (013).
 - Never in the portal, a CSV or a shareable link.
@@ -238,7 +240,7 @@ Rejected: A number/type/expiry; B scan; C "checked on" marker. Conflict K1 of r0
 
 ### D6. Withholding / local taxes (P2)
 
-Specification: **A**, `bookings.withholding_applies boolean`, nullable (yes / no / not stated); `tax_note` stays for detail; no tax computation and no effect on totals. It is part of slice 2 (QA7) and hidden from the portal (QA8). It had no question of its own in r01: QS12.
+**Decided (QS12): A.** `bookings.withholding_applies boolean`, nullable (yes / no / not stated); `tax_note` stays for detail; no tax computation and no effect on totals. It is part of slice 2 (QA7) and hidden from the portal (QA8).
 Not chosen: B list of categories; C `tax_note` only; E contract term only.
 
 ### D7. Ticket price (P2)
@@ -253,18 +255,18 @@ Rejected: B array; C reuse `visuals`; D notes.
 
 ### D9. Venue city and country (P2)
 
-Specification: **A**, `bookings.venue_city text` ≤ 200; `bookings.venue_country char(2)`, ISO 3166-1 alpha-2, CHECK `^[A-Z]{2}$`. No parsing of existing addresses. Pre-fills S11; S14 can compare the country. **Portal** may show both (QA8).
-No product question of its own in r01: QS12.
+**Decided (QS12): A.** `bookings.venue_city text` ≤ 200; `bookings.venue_country char(2)`, ISO 3166-1 alpha-2, CHECK `^[A-Z]{2}$`. No parsing of existing addresses. Pre-fills S11; S14 can compare the country. **Portal** may show both (QA8).
 Not chosen: B venue directory; C keep inside `venue_address`.
 
 ### D10. Nearest airport and airport → venue distance (P2)
 
-Specification: **A**, `bookings.nearest_airport text` ≤ 200; `bookings.distance_airport_venue text` ≤ 200. The two 012 distances stay. No question of its own in r01: QS12.
+**Decided (QS12): A.** `bookings.nearest_airport text` ≤ 200; `bookings.distance_airport_venue text` ≤ 200. The two 012 distances stay. **Portal** hidden until QA12.
 Not chosen: B IATA code + km; C reuse the 012 distances.
 
 ### D11. Event name (P2)
 
-Specification: **A**, `bookings.event_name text` ≤ 200, shown in lists. Conversion would use it as `events.title` when set, else today's derived title. That title rule is a small field-meaning change that no answer mentions: QA11; product: QS12.
+**Decided (QS12): A.** `bookings.event_name text` ≤ 200, shown in lists. **Portal** hidden until QA12.
+**Open (QA11), title rule only:** conversion would use the event name as `events.title` when set, else today's derived title. That is a small field-meaning change for Alberto. Until he answers, conversion keeps today's derived title; the column, the editor field and the lists do not depend on it.
 Not chosen: C reuse `event_type`; E keep the derived title only.
 
 ### D12. Travel cost borne by the agency (P3)
@@ -298,9 +300,9 @@ Not chosen now: A `closed_by_user_id`; D free text. A separate fact would need a
 - App: Method and Payee in the payment form and list; "add method/payee" on a current payment where empty; per-payee sums (D2); a correction starts from the original's values; retry check and stored drafts include both fields (E35).
 - Rollback: revert the app PR. **The slice 1 guard and the columns stay**: the previous app never sends the two fields and works unchanged. A correction made with the previous app has empty method and payee; the original keeps its values. Putting back the 015 body would reopen written values to edits, so it goes only together with dropping the columns, a destructive operation reserved to Alberto. `015-rollback.sql` must not run while slice 1 is installed (§0.3).
 
-**Slice 2, deal terms: D6–D11.** Nullable `bookings` columns with length/vocabulary CHECKs; editor fields; travel sheet lines. Waits for QS12 and QA11. Rollback: app first; columns kept.
+**Slice 2, deal terms: D6–D11.** Nullable `bookings` columns with length/vocabulary CHECKs; editor fields; travel sheet lines. No product question is open (QS12). Only the event title rule of D11 waits for QA11; without an answer the slice ships without that rule. Rollback: app first; columns kept.
 
-**Slice 3, promoter legal identity: D3 + D4.** Nullable `promoters` columns; promoter form. Waits for QS11. The copy into contract `terms` needs 013 applied and a contract draft in the app; neither exists on staging (F8, F16), so it follows the contracts slices. Rollback: app first; columns kept; the retention rule of D4 stated in the migration header.
+**Slice 3, promoter legal identity: D3 + D4.** Nullable `promoters` columns; promoter form. No question is open (QS11). The copy into contract `terms` needs 013 applied and a contract draft in the app; neither exists on staging (F8, F16), so it follows the contracts slices. Rollback: app first; columns kept; the retention rule of D4 stated in the migration header.
 
 Common to all: no existing row rewritten, no backfill, no RLS policy or grant change; postflight proves policies and grants unchanged.
 
@@ -348,8 +350,8 @@ A field rule for the portal request, not an approval of the portal.
 | AC3 | Each per-payee total equals the sum of the current payments recorded with that payee, for the four deals of D2; no per-payee due, outstanding or overpaid; payments without payee are shown as such | Unit + component | Local |
 | AC4 | Existing payments unchanged (NULL); Promoter total, Paid and Outstanding identical to today with and without payees | Unit + SQL | Local |
 | AC5 | Policies and grants of `booking_payments` unchanged | Postflight | Local / Alberto |
-| AC6 | Slice 2 length/vocabulary CHECKs; editor saves and clears the fields | SQL + component | Local |
-| AC7 | Slice 3: `client_type` refuses `individual`; `company_name` unchanged on every row; tax and legal data never in a portal projection, CSV export or travel-sheet link | SQL + unit / static | Local |
+| AC6 | Slice 2 length/vocabulary CHECKs; editor saves and clears the fields; event conversion keeps today's derived title unless QA11 approves the title rule | SQL + component | Local |
+| AC7 | Slice 3: `client_type` accepts only `company`, `association`, `other` (`individual` refused); NULL allowed; `company_name` unchanged on every row; tax and legal data never in a portal projection, CSV export or travel-sheet link | SQL + unit / static | Local |
 | AC8 | Synthetic staging bookings: agency collects all; each party collects its share, artist share in cash | Manual, synthetic data | Alberto |
 | AC9 | D13 step 1: a booking with no start time opens with an empty field, and saving another field does not write a time | Component | Local |
 | AC10 | D13: the duplicate-submit check matches an empty start time (query built with `.is`, step 1); a repeated create with no start time adopts the first booking (through the action, step 3) | Unit | Local |
@@ -359,18 +361,17 @@ Smallest next step: Simone decides when slice 1 starts. Then the slice 1 migrati
 
 ## 8. Questions
 
-QA1–QA9 and QS1–QS10 are answered (§0). Open:
+QA1–QA9 and QS1–QS12 are answered (§0). Nothing is open for Simone. Three questions are open for **Alberto**; none blocks merging this docs PR.
 
-For **Alberto**:
+| Question | Blocks | Does not block |
+|---|---|---|
+| QA10 | Slice 1, before it starts | The content of slices 2 and 3 (they still follow slice 1, QA7); D13 |
+| QA11 | Only the event title rule of D11 | The rest of slice 2, `event_name` column included |
+| QA12 | Only showing those five fields in the future portal | All slices, D13 |
 
 1. **QA10 (D2, A3), before slice 1**: the per-payee sum counts every current payment with that payee, paid or not. Correct, or only the paid ones? And is the rollback of slice 1 as corrected in §0.3 fine?
-2. **QA11 (D11), before slice 2**: may the event created from a booking take the booking's event name as its title when set?
+2. **QA11 (D11), before the title rule is built**: may the event created from a booking take the booking's event name as its title when set?
 3. **QA12 (portal), before the portal reads them**: may the promoter see event name, nearest airport, distance airport → venue, videomaker and photographer? Hidden until answered.
-
-For **Simone** (product, no access effect):
-
-1. **QS11 (D3), before slice 3**: you said the promoter is always a company. Is `client_type` still needed, and with which values? `company`, `association`, `other` remain; a sole trader has no value of its own.
-2. **QS12 (D6, D9, D10, D11), before slice 2**: confirm the withholding yes/no, venue city and country, the nearest airport with its distance, and the event name. r01 asked you no question on them.
 
 ## 9. Work state and package
 
