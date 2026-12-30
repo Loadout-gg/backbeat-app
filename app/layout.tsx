@@ -1,7 +1,7 @@
 import type React from "react"
 import type { Metadata } from "next"
 
-import { Analytics } from "@vercel/analytics/next"
+import { BackbeatAnalytics } from "@/components/backbeat-analytics"
 import { ThemeProvider } from "@/components/theme-provider"
 import "./globals.css"
 
@@ -39,7 +39,7 @@ export default function RootLayout({
           {children}
         </ThemeProvider>
         {process.env.BACKBEAT_ENV !== "development" &&
-          process.env.NEXT_PUBLIC_BACKBEAT_ENV !== "development" && <Analytics />}
+          process.env.NEXT_PUBLIC_BACKBEAT_ENV !== "development" && <BackbeatAnalytics />}
       </body>
     </html>
   )

@@ -32,6 +32,8 @@ export const RECEIPT_SNIFF_BYTES = 4096
 
 export const RECEIPT_TYPE_MESSAGE = "Use a PDF, JPEG, PNG, HEIC or WebP file."
 export const RECEIPT_SIZE_MESSAGE = "The file must be 10 MB or smaller."
+/** A reservation or a file may already be stored: never claim that nothing was saved. */
+export const RECEIPT_UPLOAD_UNCONFIRMED_MESSAGE = "Unable to confirm the upload. Reload the page before retrying."
 export const RECEIPT_REQUIRED_MESSAGE = "Attach the receipt before marking this payment as paid."
 export const RECEIPT_MISSING_LABEL = "Paid date recorded, receipt missing"
 
