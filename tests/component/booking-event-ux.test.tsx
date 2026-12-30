@@ -262,7 +262,7 @@ it.each([
 
 const event = {
   id: EVENT, title: "DJ Moon @ Club Synthetic", date: "2026-12-12", location: "Club Synthetic", status: "cancelled",
-  artist_id: "artist-a", promoter_id: null, booking_id: BOOKING, start_time: "21:30:00", fee_amount_minor: 100000, fee_currency: "EUR",
+  artist_id: "artist-a", promoter_id: null, booking_id: BOOKING, start_time: "21:30:00", fee_amount_minor: 100000, fee_currency: "EUR", updated_at: "2026-12-01T10:00:00.123456+00:00",
 }
 const openEvent = () => EventPage({ params: Promise.resolve({ id: EVENT }) })
 
