@@ -12,6 +12,8 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { BackbeatLogoFull } from "@/components/backbeat-logo"
 import { pendingSignupKey, readPendingSignup } from "@/lib/auth/pending-signup"
+import { takeInviteReturn } from "@/lib/auth/invite-return"
+import { useInviteReturnLink, useRememberInviteReturn } from "@/lib/auth/use-invite-return"
 
 const unconfirmedEmailMessage = "Confirm your email before logging in."
 
@@ -32,6 +34,10 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const router = useRouter()
+  // F4: a visitor sent here from /invite/<token> returns to that invite after signing in. F52: any
+  // other visit forgets an earlier invite, and the links below carry the current one.
+  useRememberInviteReturn()
+  const inviteReturnLink = useInviteReturnLink()
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,8 +53,9 @@ export default function LoginPage() {
       if (error) throw error
       router.refresh()
       // Small delay to ensure session cookies are set before navigation
+      const inviteReturn = takeInviteReturn()
       setTimeout(() => {
-        router.push("/dashboard")
+        router.push(inviteReturn ?? "/dashboard")
       }, 100)
     } catch (error: unknown) {
       // Fixed copy only: provider messages are never rendered.
@@ -106,7 +113,7 @@ export default function LoginPage() {
                   </div>
                   {error && <p role="alert" className="text-sm text-destructive">
                     {error}
-                    {error === unconfirmedEmailMessage && <> <Link href="/auth/signup-success" className="underline underline-offset-4">Continue confirmation</Link></>}
+                    {error === unconfirmedEmailMessage && <> <Link {...inviteReturnLink("/auth/signup-success")} className="underline underline-offset-4">Continue confirmation</Link></>}
                   </p>}
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? "Logging in..." : "Login"}
@@ -114,7 +121,7 @@ export default function LoginPage() {
                 </div>
                 <div className="mt-4 text-center text-sm">
                   Don&apos;t have an account?{" "}
-                  <Link href="/auth/signup" className="underline underline-offset-4">
+                  <Link {...inviteReturnLink("/auth/signup")} className="underline underline-offset-4">
                     Sign up
                   </Link>
                 </div>

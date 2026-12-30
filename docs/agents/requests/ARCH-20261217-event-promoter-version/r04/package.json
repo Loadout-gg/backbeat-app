@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261217-event-promoter-version",
+  "revision": "r04",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (fix handoff of 7 December 2026)",
+  "task_reference": "Alberto's review of r03 (relayed by Simone, 2026-12-22): r03 forward accepted; locks on promoters then events before the checks, held until commit, in rollback and forward; dependency check excludes only the column's own default; triggers without arguments; verify proves UPDATE replaces an old token; checks look up triggers by table, name and definition; migration 016 proposed, not reserved. Fix handoff EVENT-01 and PROMOTER-01; rule A; docs/BACKLOG.md F46",
+  "source": {
+    "head": "8a0f852702a96730fe2dd0957d8911618b23b16e",
+    "branch": "staging",
+    "worktree_state": "docs/arch-event-promoter-version-r01, previous head f6b16fddbfe68434c03011ccafafab8906fe9b9a (r03), with origin/staging 8a0f852 merged in; only documentation changed by this branch; r01, r02 and r03 files unchanged."
+  },
+  "supersedes": [
+    {
+      "request_id": "ARCH-20261217-event-promoter-version",
+      "revision": "r03",
+      "manifest_sha256": "3b5e7a1a9a42945df5f6902161ff7214befc879d138dbf4a097bcee7356c6bdd",
+      "reason": "Applies Alberto's review of r03: locks before the checks, own-default-only dependency check, no trigger arguments, verify script that detects an UPDATE keeping the old token, 016 no longer stated as confirmed; r03 kept frozen."
+    }
+  ],
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 21155,
+      "sha256": "a121d0eade91eff9eed0c6bf556dc56ebd6206432fd9a136b27cd4a36bdb238f"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 9664,
+      "sha256": "75e91f81b604df8496459f5e20117d5fc26a32a8ad6ca60ec2d66d7adcd41fc3"
+    },
+    {
+      "path": "candidate-migration.sql",
+      "bytes": 7683,
+      "sha256": "ef215ee8bbf7c8bd1bae6dbc9554115e00f0e7d627fad9b8a6823c33de404d9f"
+    },
+    {
+      "path": "candidate-rollback.sql",
+      "bytes": 6900,
+      "sha256": "9d18b92ed5cea462ce62e89acf1ac399cb4e8191427b9dc19a15766c7d7a5b4d"
+    },
+    {
+      "path": "candidate-verify.sql",
+      "bytes": 12450,
+      "sha256": "8b93306a3bbd71e8ac97756b90b59446d6a3565791b573a0df982c4e5762b38b"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "Proposal only. The three .sql files are CANDIDATE - NOT APPLIED - FOR OWNER REVIEW, outside migrations/ and ops/; they have run only on a throwaway local PostgreSQL 17 cluster (EVIDENCE E12), never on a hosted database. No application code, test, migration or ops file is changed by this package. Record Alberto's decision separately; never set these fields true without authentic scoped approval."
+}

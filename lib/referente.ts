@@ -72,6 +72,49 @@ export function referenteLabel(referenteUserId: string | null, context: Referent
 }
 
 /**
+ * "Previously: <name>" (r02 K1, Simone): an OPEN booking that went back to "to assign" because
+ * its referente was deactivated shows who held it, until someone is assigned. Completed and
+ * cancelled bookings keep the member itself, so they never show it.
+ */
+export function showsPreviousReferente(booking: { referente_user_id: string | null; status: string }): boolean {
+  return booking.referente_user_id === null && !isBookingReferenteLocked(booking.status)
+}
+
+/** One referente_audit row (migration 011) that emptied a booking slot. */
+export type ReferenteClearing = { bookingId: string; seq: number; fromUserId: string | null; reason: string }
+
+/**
+ * booking id -> the member whose deactivation emptied the slot. Only the NEWEST clearing of a
+ * booking counts: a slot emptied by hand later ("clear") has no former referente to show.
+ */
+export function formerReferenteByBooking(rows: readonly ReferenteClearing[]): Map<string, string> {
+  const newest = new Map<string, ReferenteClearing>()
+  for (const row of rows) {
+    const known = newest.get(row.bookingId)
+    if (!known || row.seq > known.seq) newest.set(row.bookingId, row)
+  }
+  const former = new Map<string, string>()
+  for (const [bookingId, row] of newest) {
+    if (row.reason === "membership_end" && row.fromUserId !== null) former.set(bookingId, row.fromUserId)
+  }
+  return former
+}
+
+/** Name only (QS8/D9): no role, status or email of the former referente is used. */
+export function formerReferenteName(
+  userId: string,
+  members: readonly { userId: string; displayName: string | null }[],
+): string {
+  const member = members.find((candidate) => candidate.userId === userId)
+  if (!member) return "Former member"
+  return member.displayName?.trim() || "Unnamed member"
+}
+
+export function previousReferenteLabel(name: string): string {
+  return `Previously: ${name}`
+}
+
+/**
  * The changes this actor may make from the current value (UX mirror of the database rule):
  * admin/master: any active member or none; member: self into an empty slot, or remove self.
  */

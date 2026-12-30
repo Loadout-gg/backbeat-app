@@ -1,4 +1,5 @@
 import { getSupabaseEnvironment } from "./environment"
+import { safeInviteReturnPath } from "@/lib/team"
 
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
@@ -57,9 +58,33 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
+  // F4 slice 1 (r02 D6-A): /invite/<token> is reachable signed out, signed in and before
+  // onboarding; the page and the accept function decide everything. Routing only: the response
+  // is never cached, indexed or sent as a referrer.
+  if (pathname === "/invite" || pathname.startsWith("/invite/")) {
+    supabaseResponse.headers.set("Cache-Control", "no-store")
+    supabaseResponse.headers.set("X-Robots-Tag", "noindex")
+    supabaseResponse.headers.set("Referrer-Policy", "no-referrer")
+    return supabaseResponse
+  }
+
   // Public routes that don't require authentication
   const publicRoutes = ["/auth/login", "/auth/signup", "/auth/signup-success", "/auth/error"]
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route))
+
+  // A signed-in visitor sent to sign-in or sign-up from an invite goes back to that invite, never
+  // to the dashboard or onboarding. Only an exact invite path is honoured.
+  const inviteReturn = user && isPublicRoute && request.method === "GET"
+    ? safeInviteReturnPath(request.nextUrl.searchParams.get("next"))
+    : null
+  if (inviteReturn) {
+    const url = request.nextUrl.clone()
+    url.pathname = inviteReturn
+    url.search = ""
+    const response = NextResponse.redirect(url)
+    supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie))
+    return response
+  }
 
   // Not authenticated
   if (!user) {
