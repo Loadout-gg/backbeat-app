@@ -9,9 +9,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { BackbeatLogoFull } from "@/components/backbeat-logo"
 import { pendingSignupKey, readPendingSignup } from "@/lib/auth/pending-signup"
+import { rememberInviteReturn, takeInviteReturn } from "@/lib/auth/invite-return"
 
 const unconfirmedEmailMessage = "Confirm your email before logging in."
 
@@ -32,6 +33,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const router = useRouter()
+  // F4: a visitor sent here from /invite/<token> returns to that invite after signing in.
+  useEffect(() => { rememberInviteReturn(new URLSearchParams(window.location.search).get("next")) }, [])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,8 +50,9 @@ export default function LoginPage() {
       if (error) throw error
       router.refresh()
       // Small delay to ensure session cookies are set before navigation
+      const inviteReturn = takeInviteReturn()
       setTimeout(() => {
-        router.push("/dashboard")
+        router.push(inviteReturn ?? "/dashboard")
       }, 100)
     } catch (error: unknown) {
       // Fixed copy only: provider messages are never rendered.

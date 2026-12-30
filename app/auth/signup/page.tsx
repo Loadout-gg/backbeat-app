@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { useAuthClientReady } from "@/lib/auth/use-client-ready"
 import { pendingSignupKey, readPendingSignup } from "@/lib/auth/pending-signup"
+import { rememberInviteReturn } from "@/lib/auth/invite-return"
 import { nativeEmailFeedback } from "@/lib/auth/native-email-feedback"
 import { BackbeatLogoFull } from "@/components/backbeat-logo"
 import { confirmationOpenerId, restoreConfirmationOpenerFocus } from "@/components/auth/confirmation-focus"
@@ -34,6 +35,9 @@ function SignupForm() {
   const [pendingEmail, setPendingEmail] = useState(() => readPendingSignup()?.email || "")
   // Back from the confirmation dialog: return focus to the control that opened it.
   useEffect(() => { restoreConfirmationOpenerFocus() }, [])
+  // F4: kept in this tab only; the confirmation step returns to the invite. The invite path is
+  // never placed in emailRedirectTo, so the token is not sent through the confirmation email.
+  useEffect(() => { rememberInviteReturn(new URLSearchParams(window.location.search).get("next")) }, [])
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()

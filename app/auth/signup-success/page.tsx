@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { createClient } from "@/lib/supabase/client"
 import { readPendingSignup, pendingSignupKey } from "@/lib/auth/pending-signup"
+import { takeInviteReturn } from "@/lib/auth/invite-return"
 import { nativeEmailFeedback } from "@/lib/auth/native-email-feedback"
 import SignupPage from "@/app/auth/signup/page"
 import { markConfirmationReturn } from "@/components/auth/confirmation-focus"
@@ -43,7 +44,8 @@ function ConfirmationFlow() {
       if (!data.session) { setError("Could not establish your session. Try confirming again."); return }
       try { sessionStorage.removeItem(pendingSignupKey) } catch { /* A verified session must not depend on draft storage. */ }
       setToken("")
-      router.push("/onboarding")
+      // F4: a sign-up that started from an invite link returns to it; otherwise onboarding.
+      router.push(takeInviteReturn() ?? "/onboarding")
     } catch {
       setError("Could not confirm your email. Check your connection and try again.")
     } finally { lock.current = false; setBusy(false) }

@@ -8,6 +8,7 @@ import {
   REFERENTE_COPY,
   allowedReferenteChoices,
   isBookingReferenteLocked,
+  previousReferenteLabel,
   referenteLabel,
   type ReferenteContext,
 } from "@/lib/referente"
@@ -18,6 +19,8 @@ type ReferenteControlProps = {
   current: string | null
   /** null when the team could not be loaded: the current value is shown, no change is offered. */
   context: ReferenteContext | null
+  /** Open booking only: name of the referente it lost to a deactivation. Shown while it is unassigned. */
+  previousName?: string | null
 }
 
 const NONE = ""
@@ -27,7 +30,7 @@ const NONE = ""
  * or edit the record. Admins and the master pick any active member or none; a member can take an
  * empty slot or remove themselves. The database enforces the same rule (migration 011).
  */
-export function ReferenteControl({ subject, current, context }: ReferenteControlProps) {
+export function ReferenteControl({ subject, current, context, previousName = null }: ReferenteControlProps) {
   const router = useRouter()
   const selectId = useId()
   const [pending, setPending] = useState(false)
@@ -36,6 +39,7 @@ export function ReferenteControl({ subject, current, context }: ReferenteControl
   const [selected, setSelected] = useState<string>(NONE)
   const locked = subject.kind === "booking" && isBookingReferenteLocked(subject.status)
   const label = referenteLabel(current, context)
+  const showPrevious = previousName !== null && previousName !== "" && subject.kind === "booking" && current === null && !locked
   const helper = subject.kind === "artist" ? "New bookings of this artist start with this referente." : null
 
   async function save(next: string | null) {
@@ -108,6 +112,7 @@ export function ReferenteControl({ subject, current, context }: ReferenteControl
       <div className="min-w-0">
         <p className="text-sm text-muted-foreground">Referente</p>
         <p className="font-medium" data-testid="referente-current">{label}</p>
+        {showPrevious && <p className="text-sm text-muted-foreground" data-testid="referente-previous">{previousReferenteLabel(previousName)}</p>}
         {helper && <p className="text-xs text-muted-foreground">{helper}</p>}
       </div>
       <div className="min-w-0 space-y-1">
