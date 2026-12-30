@@ -1,6 +1,6 @@
 FROM node:26.13.1-bookworm-slim
 WORKDIR /app
-RUN npm install --global pnpm@12.3.4
+RUN npm install --global pnpm@12.10.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
