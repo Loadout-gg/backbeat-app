@@ -85,6 +85,20 @@ it("STATIC: the recorded token is history; nothing else changes in the update gu
     .toBe(body(m010, GUARD).replace(comment, ""))
 })
 
+it("STATIC: the rollback refuses, under the lock and before any change, unless both functions are exactly 015's", () => {
+  const sql = code(rollback)
+  const lock = sql.indexOf("LOCK TABLE public.booking_payments")
+  const refusal = sql.indexOf("RAISE EXCEPTION 'PAYMENT_CORRECTION_015_FUNCTIONS_NOT_015'")
+  // Target and marker, then the lock, then the installed bodies, then the first change.
+  expect(sql.indexOf("$guard$;")).toBeGreaterThan(0)
+  expect(lock).toBeGreaterThan(sql.indexOf("$guard$;"))
+  expect(refusal).toBeGreaterThan(lock)
+  expect(sql.indexOf("CREATE OR REPLACE FUNCTION")).toBeGreaterThan(refusal)
+  for (const name of [INSERT, GUARD]) {
+    expect(sql).toContain(`to_regprocedure('public.${name}()'))\n        IS DISTINCT FROM '${md5(body(migration, name))}'`)
+  }
+})
+
 it("STATIC: the rollback restores both 010 functions byte for byte BEFORE it drops the column", () => {
   expect(body(rollback, INSERT)).toBe(body(m010, INSERT))
   expect(body(rollback, GUARD)).toBe(body(m010, GUARD))

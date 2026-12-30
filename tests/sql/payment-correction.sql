@@ -339,6 +339,34 @@ SELECT bb_test.eq('rollback: refused without a target',
   (SELECT count(*)::text FROM information_schema.columns WHERE table_schema = 'public'
    AND table_name = 'booking_payments' AND column_name = 'replaces_version'), '1');
 SET backbeat.booking_payment_correction_target = 'development';
+-- Refused when a migration after 015 replaced one of its two functions (slice 1 of
+-- ARCH-20261221-booking-sale-fields will replace the guard): the later body stays installed.
+CREATE TABLE bb_test.fn015 AS SELECT oid, proname::text AS name, prosrc, pg_get_functiondef(oid) AS def FROM pg_proc
+  WHERE oid IN ('public.backbeat_booking_payment_history_insert()'::regprocedure, 'public.backbeat_guard_booking_payment_record()'::regprocedure);
+DO $later$ BEGIN EXECUTE (SELECT replace(def, E'BEGIN\n', E'BEGIN\n  -- A later migration.\n') FROM bb_test.fn015 WHERE name = 'backbeat_guard_booking_payment_record'); END $later$;
+\set ON_ERROR_STOP off
+\o /dev/null
+\ir ../../ops/supabase/booking-finance/015-rollback.sql
+\o
+\set ON_ERROR_STOP on
+SELECT bb_test.eq('rollback: refused over a later guard, nothing changed',
+  (SELECT count(*)::text FROM information_schema.columns WHERE table_schema = 'public'
+   AND table_name = 'booking_payments' AND column_name = 'replaces_version') || ':' ||
+  (SELECT string_agg((f.prosrc = o.prosrc)::text, ',' ORDER BY o.name) FROM pg_proc AS f JOIN bb_test.fn015 AS o ON o.oid = f.oid), '1:true,false');
+DO $restore$ BEGIN EXECUTE (SELECT def FROM bb_test.fn015 WHERE name = 'backbeat_guard_booking_payment_record'); END $restore$;
+DO $later$ BEGIN EXECUTE (SELECT replace(def, E'BEGIN\n', E'BEGIN\n  -- A later migration.\n') FROM bb_test.fn015 WHERE name = 'backbeat_booking_payment_history_insert'); END $later$;
+\set ON_ERROR_STOP off
+\o /dev/null
+\ir ../../ops/supabase/booking-finance/015-rollback.sql
+\o
+\set ON_ERROR_STOP on
+SELECT bb_test.eq('rollback: refused over a later insert check, nothing changed',
+  (SELECT count(*)::text FROM information_schema.columns WHERE table_schema = 'public'
+   AND table_name = 'booking_payments' AND column_name = 'replaces_version') || ':' ||
+  (SELECT string_agg((f.prosrc = o.prosrc)::text, ',' ORDER BY o.name) FROM pg_proc AS f JOIN bb_test.fn015 AS o ON o.oid = f.oid), '1:false,true');
+DO $restore$ BEGIN EXECUTE (SELECT def FROM bb_test.fn015 WHERE name = 'backbeat_booking_payment_history_insert'); END $restore$;
+SELECT bb_test.eq('rollback: both 015 bodies are back before the real run',
+  (SELECT count(*)::text FROM pg_proc AS f JOIN bb_test.fn015 AS o ON o.oid = f.oid WHERE f.prosrc = o.prosrc), '2');
 \ir ../../ops/supabase/booking-finance/015-rollback.sql
 SELECT bb_test.eq('rollback: column and CHECK removed',
   (SELECT count(*)::text FROM information_schema.columns WHERE table_schema = 'public'
