@@ -29,9 +29,9 @@ it("INVITE TOKEN: the pageview URL of /invite/<token> is sent without the token"
   expect(redactInviteToken(`/invite/${TOKEN}`)).toBe(`/invite/${REDACTED_INVITE_SEGMENT}`)
 })
 
-it("INVITE TOKEN: sign-in and sign-up reached from an invite carry it in next: stripped there too", () => {
+it("INVITE TOKEN: sign-in, sign-up and confirmation reached from an invite carry it in next: stripped there too", () => {
   const next = encodeURIComponent(invitePath(TOKEN))
-  for (const page of ["/auth/login", "/auth/signup"]) {
+  for (const page of ["/auth/login", "/auth/signup", "/auth/signup-success"]) {
     const sent = redactInviteToken(`${ORIGIN}${page}?next=${next}`)
     expect(sent).toBe(`${ORIGIN}${page}?next=%2Finvite%2F${REDACTED_INVITE_SEGMENT}`)
     expect(sent).not.toContain(TOKEN)

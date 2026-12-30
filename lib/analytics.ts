@@ -1,7 +1,7 @@
 /**
  * Vercel Analytics sends the page URL of every pageview and event. An invitation link carries
- * its token in the path (/invite/<token>), and the sign-in and sign-up pages reached from it
- * carry the same path in "next" (/auth/login?next=%2Finvite%2F<token>). The token is a
+ * its token in the path (/invite/<token>), and the sign-in, sign-up and confirmation pages reached
+ * from it carry the same path in "next" (/auth/login?next=%2Finvite%2F<token>). The token is a
  * credential: it is replaced before anything is sent, in both forms and wherever it appears.
  */
 export const REDACTED_INVITE_SEGMENT = "redacted"

@@ -2,7 +2,7 @@
 
 Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-20261219-workspace-invitations/r02/REQUEST.md` on `docs/arch-f4-workspace-invitations`, PR #97; not in this tree) with Simone's QS8–QS14 and Alberto's additions relayed on 2026-12-21. Classification: `WITHIN_APPROVED_PLAN` (Alberto approved r02 for slice 1; relayed by Simone, 2026-12-21).
 
-**State: in review (PR #99). Migration `017` is applied on staging by Alberto (2026-12-22 15:23, recorded as `20261222142358 workspace_invitations_017_e980d49`, sha256 `3be170ec7d2a2877dd1c977e46d3af349a72cd826d5ab5d7ac68bccb049ea485`; postflight `ALL PASS 13/13` after the apply and again on 2026-12-23; `pg_cron` active, first automatic purge succeeded; his message of 2026-12-23 17:31, relayed by Simone). It is immutable: any change needs a new migration. It is NOT applied in production. Invitations are switched off by default (`TEAM_INVITES_ENABLED` unset); Alberto turns them on in staging after #99 and the separate remembered-invite fix (BACKLOG F52); production stays off. No email is sent (Resend is a later slice). Migration `011` is unchanged.**
+**State: merged into staging (PR #99, `d59c95b`, 2026-12-30). Migration `017` is applied on staging by Alberto (2026-12-22 15:23, recorded as `20261222142358 workspace_invitations_017_e980d49`, sha256 `3be170ec7d2a2877dd1c977e46d3af349a72cd826d5ab5d7ac68bccb049ea485`; postflight `ALL PASS 13/13` after the apply and again on 2026-12-23; `pg_cron` active, first automatic purge succeeded; his message of 2026-12-23 17:31, relayed by Simone). It is immutable: any change needs a new migration. It is NOT applied in production. Invitations are switched off by default (`TEAM_INVITES_ENABLED` unset); Alberto turns them on in staging after #99 and the separate remembered-invite fix (BACKLOG F52, in review on `fix/invite-return-stale`); production stays off. No email is sent (Resend is a later slice). Migration `011` is unchanged.**
 
 ## What exists
 
@@ -12,6 +12,7 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 | `/invite/<token>` | Public. Signed out: a generic page with sign-in/sign-up, no workspace name, no email, no token lookup. Signed in: an explicit "Accept invitation" button. Headers `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`. |
 | Acceptance | The person joins as `member`. The confirmed account email must equal the invited email. Refused when the person is active in another workspace. An inactive membership in the inviting workspace is reactivated as `member` (OA6 = B). Already active in the inviting workspace: the invite is consumed, nothing else changes (5e). |
 | Refusal | One message for invalid, expired, used, revoked, wrong email, unknown token: "This invitation is not valid. Ask for a new one." Active elsewhere: "This account already belongs to another workspace." Both carry the support link. |
+| Return to the invite | Sign-in, sign-up and the confirmation step return to the invite they were opened from. The exact invite path travels as `next` on every link and navigation between those pages and is kept in the tab's `sessionStorage`. The page's own `next` decides: an auth page opened without a valid one (sign-out, a redirect to sign-in, a typed address) forgets the earlier invite, so an abandoned invite never catches a later sign-in (F52). |
 | Onboarding | "Join <workspace>" is shown before "Create workspace" for a signed-in user whose confirmed email matches a valid invite; joining needs no link (QS13, confirmed by Alberto). |
 | Team list (Settings › Team) | Every active member sees names, roles and statuses. Emails and pending invites: Master only. Inactive members: name and status only, for everyone (new F4 list only; the existing `workspace_members` read is unchanged). |
 | Team list read | Read in pages of 500 with an exact count and a total order (`kind`, `user_id`, `invitation_id`); shown only when every counted row arrived exactly once, otherwise "Team management is not available." Display order is applied in the app: active members by name, then the others; invitations by expiry. |
@@ -19,7 +20,7 @@ Request: ARCH-20261219-workspace-invitations r02 (`docs/agents/requests/ARCH-202
 | Role change | Master only, `admin` ⇄ `member`, never on self, never to or from `master`. |
 | Ended access | A deactivated member who opens the app sees "Your access to this workspace has ended. Contact the workspace owner." with the support link and a sign-out button. Such a person still cannot create a workspace (OA1); that failure shows the support link too. |
 | Deletion after 30 days | Expired or revoked invites are deleted by a daily database job, 30 days after the **earlier** of expiry and revocation (revoking an already expired invite does not restart the 30 days). Accepted invites are kept (audit trail). |
-| Analytics | Vercel Analytics never receives an invite token: `beforeSend` (`lib/analytics.ts`, mounted by `components/backbeat-analytics.tsx`) replaces the token in `/invite/<token>` and in `?next=%2Finvite%2F<token>` on sign-in/sign-up with `redacted` before a pageview or event is sent. |
+| Analytics | Vercel Analytics never receives an invite token: `beforeSend` (`lib/analytics.ts`, mounted by `components/backbeat-analytics.tsx`) replaces the token in `/invite/<token>` and in `?next=%2Finvite%2F<token>` on sign-in, sign-up and confirmation with `redacted` before a pageview or event is sent. |
 
 ## Database (migration `017_workspace_invitations.sql`)
 
@@ -56,7 +57,7 @@ Items 1 to 3 are answered above and kept for the record.
 4. **One active membership per person** is a new database constraint on an existing table (index only; no policy change). It also binds `backbeat_bootstrap_workspace`: a concurrent accept and create are serialized by the existing per-person advisory lock and the loser is refused.
 5. **Stricter than r01 on reads.** No table grant on invitations or audit, even for the Master: the list and the pending-invite read are functions. No audit read exists in the app yet.
 6. **Fail-closed cases.** An invitee whose row in the inviting workspace is `pending`, or is an inactive Master, is refused with the uniform message. The purge is not audited.
-7. **Sign-up from an invite.** The invite path is never put in `emailRedirectTo`; the return is kept in the tab's `sessionStorage`. Confirming on another device lands on onboarding, where "Join <workspace>" appears.
+7. **Sign-up from an invite.** The invite path is never put in `emailRedirectTo`; the return is carried as `next` between the auth pages and kept in the tab's `sessionStorage` (F52). Confirming on another device lands on onboarding, where "Join <workspace>" appears.
 8. **Flag scope (Simone, Q6 = a).** With `TEAM_INVITES_ENABLED` off, only invite create/revoke/accept, `/invite` and onboarding Join are off. The team list, deactivate, reactivate and role change work as soon as 017 is applied. Before 017 is applied, Settings › Team shows "Team management is not available."
 9. Role `master` is shown as "Owner".
 10. No decision-register row was added (governance files are Alberto's).
@@ -92,7 +93,8 @@ SQL: `tests/sql/workspace-invitations.sql` (executed on a throwaway local Postgr
 | One active membership on every path, concurrent included | SQL [ONE-ACTIVE], [RACE accept/accept/create], [RACE reactivate/reactivate], [RACE accept/reactivate] (two sessions via dblink) |
 | Deleted automatically 30 days after the earlier of expiry and revocation | SQL [PURGE] (p4: expired 34 days ago, revoked 29 days ago, deleted; p6: revoked 29 days ago before its expiry, kept), [OA2]; static test |
 | Postflight: NULL is FAIL | SQL [POSTFLIGHT-NULL] (a function without `search_path` fails check 7 and the summary); static test |
-| Invite token never sent to Vercel Analytics | `analytics-invite-token.test.ts` |
+| Invite token never sent to Vercel Analytics | `analytics-invite-token.test.ts`; `invite-return-flow.test.tsx` "PRIVACY" |
+| An abandoned invite is forgotten; one in progress survives login, sign-up, confirmation, close/reopen and reload (F52) | `invite-return-flow.test.tsx` |
 | Isolation between two workspaces | SQL [ISOLATION] |
 | OA1 block kept + support link | SQL [OA1]; `onboarding-join.test.tsx`; `ended-access.test.tsx` |
 | Audit append-only | SQL [AUDIT] |
@@ -111,3 +113,4 @@ Red → green: five mutations of 017 each turn the suite red (email binding remo
 6. Referente on deactivation and reactivation: deactivating a referente returns their artists and open bookings to "to assign" (011 unchanged); reactivation does not restore them. The open booking shows "Previously: <name>" in the booking list and on the booking page, for every active member, until someone is assigned; completed and cancelled bookings do not show it.
 7. Onboarding Join, wrong-email refusal, revoked link, used link, expired link (shortened by the operator on a synthetic row), flag off.
 8. Analytics (browser network tab on staging, with invites on): open `/invite/<token>` signed out, then Sign in; no request to `/_vercel/insights/*` contains the token (the URL shows `/invite/redacted`). NOT_RUN locally: the Vercel script is not loaded in development.
+9. Remembered invite (F52, with invites on): open an invite signed out, choose Sign in, then open `/auth/login` in the same tab and sign in → dashboard, not the invite. Again from the invite: Sign in → Sign up → register → close the confirmation → Continue confirmation → confirm → back on the invite.
