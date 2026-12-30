@@ -33,7 +33,7 @@ it.each(["DJ Alice", "TheMidnightEchoCollective".repeat(5)])(
     const actions = screen.getByRole("button", { name: "New booking" }).parentElement!
     expect(actions.classList.contains("flex-wrap")).toBe(true)
     expect(within(actions).getByRole("link", { name: "Edit" }).getAttribute("href")).toBe("/dashboard/artists/artist-a/edit")
-    expect(within(actions).getByRole("button", { name: "Message" }).hasAttribute("disabled")).toBe(true)
+    expect(within(actions).getByRole("button", { name: "Message (unavailable)" }).hasAttribute("disabled")).toBe(true)
     const tabs = screen.getByRole("tablist")
     expect(tabs.classList.contains("flex-wrap")).toBe(true)
     expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Overview", "Calendar", "Documents", "Special requirements"])

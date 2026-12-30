@@ -19,3 +19,15 @@ test('Next emits minimal containment headers without disabling image safeguards'
   assert.equal(headers['content-security-policy'], "base-uri 'self'; object-src 'none'; frame-ancestors 'none'")
   assert.equal(headers['content-security-policy'].includes('unsafe-inline'), false)
 })
+
+test('the invite route is never cached, indexed or sent as a referrer (F4 slice 1, r02 D6-A)', async () => {
+  const file = pathToFileURL(path.resolve(__dirname, '../../next.config.mjs')).href
+  const { default: config } = await import(file)
+  const rules = await config.headers()
+  const invite = rules.find(rule => rule.source === '/invite/:path*')
+  assert.ok(invite)
+  const headers = Object.fromEntries(invite.headers.map(({ key, value }) => [key.toLowerCase(), value]))
+  assert.deepEqual(headers, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' })
+  // The global containment headers still apply to it.
+  assert.ok(rules.find(rule => rule.source === '/:path*'))
+})

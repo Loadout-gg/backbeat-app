@@ -48,9 +48,9 @@ const paid: BookingPayment = { ...unpaid, paid_on: TODAY, updated_at: MARKED_PAI
 const CONFLICT = { success: false, error: PAYMENT_CHANGED_ELSEWHERE_MESSAGE, conflict: true }
 const STORAGE_KEY = "backbeat:payment-draft:booking-a"
 
-const page = (payments: readonly BookingPayment[]) =>
+const page = (payments: readonly BookingPayment[] | null) =>
   <EventBookingClient booking={booking} draftOwnerId="member-a" sameDayBookingCounts={{}} today={TODAY} payments={payments} />
-async function open(payments: readonly BookingPayment[]) {
+async function open(payments: readonly BookingPayment[] | null) {
   const view = render(page(payments))
   act(() => screen.getByRole("tab", { name: "Financial" }).focus())
   await waitFor(() => expect(screen.getByRole("tab", { name: "Financial", selected: true })).toBeTruthy())
@@ -331,4 +331,61 @@ it("a conflict on one draft does not follow a new draft", async () => {
   await click("Correct Deposit EUR 150.00")
   expect(screen.queryByRole("button", { name: "Load current payment" })).toBeNull()
   expect(payments().queryByRole("alert")).toBeNull()
+})
+
+const WORKSPACE_FAILED = { success: false, error: "Unable to load your workspace. Please try again." }
+const NOTHING_SAVED = "Unable to load your workspace. Nothing was saved in this attempt. Please try again."
+
+it("F47: add and correct say nothing was saved in this attempt when the workspace read failed, and keep the draft and its key", async () => {
+  mocks.createBookingPayment.mockResolvedValueOnce(WORKSPACE_FAILED)
+  await open([unpaid])
+  await click("Correct Deposit EUR 150.00")
+  fireEvent.change(field(NOTE), { target: { value: "bank ref 42" } })
+  await click("Save correction")
+  expect(payments().getByRole("alert").textContent).toBe(NOTHING_SAVED)
+  expect(field(NOTE).value).toBe("bank ref 42")
+  expect(mocks.refresh).not.toHaveBeenCalled()
+  await click("Save correction")
+  expect(sent(1)).toEqual(sent(0))
+  expect(payments().getByRole("status").textContent).toMatch(/^(Payment corrected\.|Updating payments and totals\.\.\.)$/)
+
+  mocks.createBookingPayment.mockResolvedValueOnce(WORKSPACE_FAILED)
+  await click("Add payment")
+  const added = within(screen.getByRole("group", { name: "New payment" }))
+  fireEvent.change(added.getByLabelText("Payment amount (EUR)"), { target: { value: "20.00" } })
+  await click("Save new payment")
+  expect(payments().getByRole("alert").textContent).toBe(NOTHING_SAVED)
+  expect((added.getByLabelText("Payment amount (EUR)") as HTMLInputElement).value).toBe("20.00")
+})
+
+it("F47: mark as paid and void say nothing was saved in this attempt when the workspace read failed", async () => {
+  mocks.markBookingPaymentPaidToday.mockResolvedValueOnce(WORKSPACE_FAILED)
+  mocks.voidBookingPayment.mockResolvedValueOnce(WORKSPACE_FAILED)
+  await open([unpaid])
+  await click("Mark Deposit EUR 150.00 as paid today")
+  expect(payments().getByRole("alert").textContent).toBe(NOTHING_SAVED)
+  await click("Void Deposit EUR 150.00")
+  const reason = screen.getByLabelText(/^Why is it voided/) as HTMLInputElement
+  fireEvent.change(reason, { target: { value: "Event cancelled" } })
+  await click("Void payment")
+  expect(payments().getByRole("alert").textContent).toBe(NOTHING_SAVED)
+  expect(reason.value).toBe("Event cancelled")
+})
+
+it("F47: an unversioned draft with the payments list unavailable speaks of this attempt only; an earlier lost save is then found", async () => {
+  const operationId = "0b000000-0000-4000-8000-000000000009"
+  window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ kind: "deposit", amount: "150.00", currency: "EUR", dueOn: "2026-12-15", paidOn: "", note: "bank ref 42",
+    operationId, replaces: DEPOSIT, scope: JSON.stringify(["member-a", "workspace-a", "booking-a"]) }))
+  const view = await open(null)
+  await click("Save correction")
+  expect(mocks.createBookingPayment).not.toHaveBeenCalled()
+  const alert = document.getElementById("payment-form-error")!.textContent
+  expect(alert).toContain("Nothing was saved in this attempt and your draft is kept; an earlier attempt may already have been saved.")
+  expect(alert).not.toContain("Nothing was saved and")
+  expect(field(NOTE).value).toBe("bank ref 42")
+  // The earlier attempt had been saved: the list, once loaded, closes the draft without a second write.
+  await click("Load current payment")
+  await view.refreshed([{ ...unpaid, voided_at: MARKED_PAID, void_kind: "corrected" }, { ...unpaid, id: operationId, note: "bank ref 42", replaces_payment_id: DEPOSIT, updated_at: MARKED_PAID }])
+  expect(screen.queryByRole("group", { name: "Correct payment" })).toBeNull()
+  expect(mocks.createBookingPayment).not.toHaveBeenCalled()
 })

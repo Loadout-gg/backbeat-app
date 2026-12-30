@@ -16,7 +16,7 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: (...args: unknown[]) => 
 vi.mock("@/lib/supabase/environment", () => ({ getSupabaseEnvironment: () => ({ url: "https://project.example.test", key: "public" }) }))
 
 import { finalizeReceiptUpload, issueReceiptDownload, reserveReceiptUpload } from "@/lib/payment-receipts/receipt-service"
-import { getBookingPaymentReceipts, reservePaymentReceipt, voidPaymentReceipt } from "@/lib/actions/booking-payment-receipts"
+import { finalizePaymentReceipt, getBookingPaymentReceipts, reservePaymentReceipt, voidPaymentReceipt } from "@/lib/actions/booking-payment-receipts"
 
 const booking = "11111111-1111-4111-8111-111111111111"
 const payment = "22222222-2222-4222-8222-222222222222"
@@ -150,4 +150,39 @@ it("voids through the member function with fixed copy per SQLSTATE", async () =>
     m.sessionRpc.mockResolvedValueOnce({ error: { code, message: "PRIVATE" } })
     expect(await voidPaymentReceipt(booking, receipt, "reason")).toEqual({ success: false, error })
   }
+})
+
+// --- F50: a failed workspace read happens before any write of the call ---
+const WORKSPACE_ERROR = "Unable to load your workspace. Please try again."
+const nothingRan = () => {
+  expect(m.privileged).not.toHaveBeenCalled()
+  expect(m.rpc).not.toHaveBeenCalled()
+  expect(m.sessionRpc).not.toHaveBeenCalled()
+  expect(m.revalidatePath).not.toHaveBeenCalled()
+}
+it("F50 attach: a failed workspace read before the reservation returns the workspace error, nothing privileged runs", async () => {
+  m.workspace.mockRejectedValue(new Error(WORKSPACE_ERROR))
+  expect(await reservePaymentReceipt(booking, payment, "r.pdf")).toEqual({ success: false, error: WORKSPACE_ERROR })
+  nothingRan()
+})
+it("F50 void: a failed workspace read returns the workspace error without calling the void function", async () => {
+  m.workspace.mockRejectedValue(new Error(WORKSPACE_ERROR))
+  await expect(voidPaymentReceipt(booking, receipt, "wrong file")).resolves.toEqual({ success: false, error: WORKSPACE_ERROR })
+  nothingRan()
+})
+it("F50 finalize: the upload has already started, so the same failure is unconfirmed", async () => {
+  m.workspace.mockRejectedValue(new Error(WORKSPACE_ERROR))
+  expect(await finalizePaymentReceipt(booking, receipt)).toEqual({ success: false, error: "Unable to confirm the upload. Reload the page before retrying." })
+  nothingRan()
+})
+it("F50: no active membership is still a refusal on attach and still rejects on void", async () => {
+  m.workspace.mockRejectedValue(new Error("No active workspace membership"))
+  expect(await reservePaymentReceipt(booking, payment, "r.pdf")).toEqual({ success: false, error: "This receipt is not available. Reload the page and try again." })
+  await expect(voidPaymentReceipt(booking, receipt, "wrong file")).rejects.toThrow("No active workspace membership")
+  nothingRan()
+})
+it("F50 void: a failure after the void function was called still rejects (unconfirmed)", async () => {
+  m.sessionRpc.mockRejectedValueOnce(new Error("connection lost"))
+  await expect(voidPaymentReceipt(booking, receipt, "wrong file")).rejects.toThrow("connection lost")
+  expect(m.sessionRpc).toHaveBeenCalledOnce()
 })

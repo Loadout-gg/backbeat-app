@@ -14,7 +14,7 @@ database operation or new application environment is included.
   official Node 26 LTS security release (Lithium, 2026-11-10).
 - The exact-runtime test intentionally requires this patch in local/CI/container
   qualification. An ambient 26.13.0 does not satisfy that test.
-- Node declarations are exactly **26.6.6**; pnpm remains **12.3.4**.
+- Node declarations are exactly **26.6.6**; pnpm is **12.10.0** (12.3.4 before C8, GHSA-jg5c-8mvg-5wph).
 - Next and eslint-config-next are exactly **16.4.5**, the first patched release
   for [GHSA-mfr8-8qww-v76h](https://github.com/advisories/GHSA-mfr8-8qww-v76h).
   This is a package-floor correction, not proof of an application exploit.
@@ -27,7 +27,7 @@ Preserve frozen installs, denied lifecycle scripts, both fail-closed audits and
 `Quality`. The original staging correction retained the minimatch compatibility
 patch. The main-to-staging realignment adopts main's qualified lock instead:
 legacy ESLint consumers resolve callable minimatch 3.1.5 and the TypeScript parser
-resolves the named API on 11.0.9 (11.0.10 since C5, GHSA-3924-r96c-gp9w); the staging patch is no longer required. No broader
+resolves the named API on 11.0.9 (11.0.10 since C5, GHSA-3924-r96c-gp9w; 11.0.25 since C9, GHSA-p9q2-3w37-w9wr); the staging patch is no longer required. No broader
 upgrade, framework redesign, React/Zod/Tailwind change or audit waiver is approved.
 The existing Tailwind loader and typography regressions remain required.
 
