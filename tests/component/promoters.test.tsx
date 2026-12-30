@@ -25,7 +25,7 @@ import EditPromoterPage from "@/app/dashboard/promoters/[id]/edit/page"
 import NewEventPage from "@/app/dashboard/events/new/page"
 
 const ID = "11111111-1111-4111-8111-111111111111"
-const marta = { id: ID, name: "Marta Rossi", company_name: "Nightwave Srl", email: "marta@example.com", phone: "+39 079 123", notes: "Pays in 30 days" }
+const marta = { id: ID, name: "Marta Rossi", company_name: "Nightwave Srl", email: "marta@example.com", phone: "+39 079 123", notes: "Pays in 30 days", updated_at: "2026-12-01T10:00:00.123456+00:00" }
 beforeEach(() => {
   for (const mock of Object.values(mocks)) if ("mockReset" in mock) mock.mockReset()
   mocks.router.push.mockReset(); mocks.router.refresh.mockReset()
@@ -126,7 +126,7 @@ it("edits an existing promoter with its stored values", async () => {
   await waitFor(() => expect(mocks.router.push).toHaveBeenCalledWith("/dashboard/promoters"))
   expect(mocks.updatePromoter).toHaveBeenCalledWith(ID, {
     name: "Marta R.", company_name: "Nightwave Srl", email: "marta@example.com", phone: "+39 079 123", notes: "Pays in 30 days",
-  })
+  }, marta.updated_at)
   expect(mocks.createPromoter).not.toHaveBeenCalled()
 })
 

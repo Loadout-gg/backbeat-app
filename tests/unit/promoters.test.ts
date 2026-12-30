@@ -11,6 +11,8 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }))
 import { createPromoter, deletePromoter, getPromoter, listPromoterDirectory, updatePromoter } from "@/lib/actions/promoters"
 
 const ID = "11111111-1111-4111-8111-111111111111"
+const V1 = "2026-12-01T10:00:00.123456+00:00"
+const V2 = "2026-12-01T10:05:00.654321+00:00"
 const row = { id: ID, name: "Marta Rossi", company_name: "Nightwave Srl" }
 beforeEach(() => {
   vi.clearAllMocks()
@@ -39,8 +41,8 @@ it("fails the directory read instead of returning an empty list", async () => {
 })
 
 it("reads one promoter scoped to the selected workspace", async () => {
-  mocks.state.result = { data: { ...row, email: null, phone: null, notes: "Pays late", workspace_id: "x" }, error: null, count: null }
-  expect(await getPromoter(ID)).toEqual({ ...row, email: null, phone: null, notes: "Pays late" })
+  mocks.state.result = { data: { ...row, email: null, phone: null, notes: "Pays late", workspace_id: "x", updated_at: V1 }, error: null, count: null }
+  expect(await getPromoter(ID)).toEqual({ ...row, email: null, phone: null, notes: "Pays late", updated_at: V1 })
   expect(mocks.query.eq.mock.calls).toEqual([["workspace_id", "selected-workspace"], ["id", ID]])
 })
 
@@ -67,7 +69,7 @@ it("creates a validated promoter in the authoritative workspace, ignoring caller
 
 it("rejects invalid input before any backend access", async () => {
   expect(await createPromoter({ name: " " })).toEqual({ success: false, error: "Promoter name is required" })
-  expect(await updatePromoter(ID, { name: "Marta", email: "nope" })).toEqual({ success: false, error: "Enter a valid email address" })
+  expect(await updatePromoter(ID, { name: "Marta", email: "nope" }, V1)).toEqual({ success: false, error: "Enter a valid email address" })
   expect(mocks.createClient).not.toHaveBeenCalled()
   expect(mocks.workspace).not.toHaveBeenCalled()
 })
@@ -83,10 +85,10 @@ it.each([
 })
 
 it("updates only the targeted row of the selected workspace and requires it back", async () => {
-  mocks.state.result = { data: [row], error: null, count: null }
-  expect(await updatePromoter(ID, { name: "Marta Rossi", company_name: "Nightwave Srl", notes: "" })).toEqual({ success: true, promoter: row })
+  mocks.state.result = { data: [{ ...row, updated_at: V2 }], error: null, count: null }
+  expect(await updatePromoter(ID, { name: "Marta Rossi", company_name: "Nightwave Srl", notes: "" }, V1)).toEqual({ success: true, promoter: row, version: V2 })
   expect(mocks.query.update).toHaveBeenCalledWith({ name: "Marta Rossi", company_name: "Nightwave Srl", email: null, phone: null, notes: null })
-  expect(mocks.query.eq.mock.calls).toEqual([["workspace_id", "selected-workspace"], ["id", ID]])
+  expect(mocks.query.eq.mock.calls).toEqual([["workspace_id", "selected-workspace"], ["id", ID], ["updated_at", V1]])
   expect(mocks.revalidatePath).toHaveBeenCalledTimes(3)
 })
 
@@ -97,15 +99,15 @@ it.each([
   [[row, row], "Promoter not found."],
 ])("does not report success when the update returns %j", async (data, error) => {
   mocks.state.result = { data, error: null, count: null }
-  expect(await updatePromoter(ID, { name: "Marta" })).toEqual({ success: false, error })
+  expect(await updatePromoter(ID, { name: "Marta" }, V1)).toEqual({ success: false, error })
   expect(mocks.revalidatePath).not.toHaveBeenCalled()
 })
 
 it("hides the provider message on a failed update and rejects a malformed id early", async () => {
   mocks.state.result = { data: null, error: { message: "private database detail" }, count: null }
-  expect(await updatePromoter(ID, { name: "Marta" })).toEqual({ success: false, error: "Unable to save the promoter. Please try again." })
+  expect(await updatePromoter(ID, { name: "Marta" }, V1)).toEqual({ success: false, error: "Unable to save the promoter. Please try again." })
   mocks.createClient.mockClear()
-  expect(await updatePromoter("not-a-uuid", { name: "Marta" })).toEqual({ success: false, error: "Promoter not found." })
+  expect(await updatePromoter("not-a-uuid", { name: "Marta" }, V1)).toEqual({ success: false, error: "Promoter not found." })
   expect(mocks.createClient).not.toHaveBeenCalled()
 })
 

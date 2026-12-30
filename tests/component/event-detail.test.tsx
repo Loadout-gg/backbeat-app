@@ -20,7 +20,7 @@ import EventPage from "@/app/dashboard/events/[id]/page"
 import EventsPage from "@/app/dashboard/events/page"
 
 const ID = "11111111-1111-4111-8111-111111111111"
-const stored = { id: ID, title: "Synthetic Night", date: "2030-03-01", location: "Rome", status: "confirmed", artist_id: "artist-a", promoter_id: "promoter-a" }
+const stored = { id: ID, title: "Synthetic Night", date: "2030-03-01", location: "Rome", status: "confirmed", artist_id: "artist-a", promoter_id: "promoter-a", updated_at: "2026-12-01T10:00:00.123456+00:00" }
 const open = (id = ID) => EventPage({ params: Promise.resolve({ id }) })
 beforeEach(() => {
   for (const mock of Object.values(mocks)) if ("mockReset" in mock) mock.mockReset()
@@ -52,7 +52,7 @@ it("saves edited fields, keeps the untouched links and returns to the list", asy
   await waitFor(() => expect(mocks.router.push).toHaveBeenCalledWith("/dashboard/events"))
   expect(mocks.updateEvent).toHaveBeenCalledWith(ID, {
     title: "Synthetic Night II", date: "2030-03-01", location: null, status: "confirmed", artist_id: "artist-a", promoter_id: "promoter-a",
-  })
+  }, stored.updated_at)
 })
 
 it("sends null for an event without artist or promoter", async () => {
