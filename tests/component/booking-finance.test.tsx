@@ -36,7 +36,7 @@ const base: BookingWithArtist = {
   duration_minutes: 60, notes: null, status: "confirmed", created_at: "2026-01-02", updated_at: "",
   artist: { id: "artist-a", stage_name: "DJ Moon", name: "Luna", surname: null, location: null, fee: null, currency: "EUR", profile_image_url: null },
 }
-const H = { voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00" } as const
+const H = { method: null, payee: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null, updated_at: "2026-11-01T09:00:00.123456+00:00" } as const
 const deposit: BookingPayment = { ...H, id: "pay-1", booking_id: "booking-a", kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: "2026-11-01", paid_on: "2026-11-02", note: "bank transfer" }
 const balance: BookingPayment = { ...H, id: "pay-2", booking_id: "booking-a", kind: "balance", amount_minor: 70000, currency: "EUR", due_on: "2026-11-20", paid_on: null, note: null }
 const later: BookingPayment = { ...H, id: "pay-3", booking_id: "booking-a", kind: "other", amount_minor: 500, currency: "EUR", due_on: "2026-12-30", paid_on: null, note: null }
@@ -155,7 +155,7 @@ it("adds a payment in the fee currency, in minor units", async () => {
   fireEvent.change(form.getByLabelText("Payment note (optional)"), { target: { value: "after the show" } })
   await click("Save new payment")
   expect(mocks.createBookingPayment).toHaveBeenCalledExactlyOnceWith("booking-a", {
-    kind: "balance", amount_minor: 70050, currency: "EUR", due_on: "2026-12-01", paid_on: null, note: "after the show",
+    kind: "balance", amount_minor: 70050, currency: "EUR", due_on: "2026-12-01", paid_on: null, note: "after the show", method: null, payee: null,
   }, expect.stringMatching(/^[0-9a-f-]{36}$/))
   expect(mocks.refresh).toHaveBeenCalledOnce()
   expect(panel.queryByRole("group", { name: "New payment" })).toBeNull()
@@ -329,7 +329,7 @@ it("corrects a paid payment as a new payment prefilled from the original, in the
   fireEvent.change(form.getByLabelText("Payment amount (EUR)"), { target: { value: "350" } })
   await click("Save correction")
   expect(mocks.createBookingPayment).toHaveBeenCalledExactlyOnceWith("booking-a", {
-    kind: "deposit", amount_minor: 35000, due_on: "2026-11-01", paid_on: "2026-11-02", note: "bank transfer", currency: "EUR",
+    kind: "deposit", amount_minor: 35000, due_on: "2026-11-01", paid_on: "2026-11-02", note: "bank transfer", currency: "EUR", method: null, payee: null,
   }, expect.stringMatching(/^[0-9a-f-]{36}$/), "pay-1", deposit.updated_at)
   expect(mocks.updateBookingPayment).not.toHaveBeenCalled()
   expect(within(screen.getByRole("region", { name: "Payments" })).getByRole("status").textContent).toBe("Payment corrected.")
