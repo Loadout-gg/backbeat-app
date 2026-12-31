@@ -2,7 +2,7 @@
 # Runs SQL contract suites, each on its own THROWAWAY local PostgreSQL 17 cluster. Default:
 # booking-lifecycle, booking-finance, booking-payment-history, payment-correction, payment-method-payee (016 absent),
 # payment-method-payee-016 (016 present) and referente; name suites to run only those
-# (booking-travel, travel-documents, booking-show-details, workspace-invitations and event-promoter-version are opt-in).
+# (booking-travel, travel-documents, booking-show-details, workspace-invitations, event-promoter-version, workspace-documents and workspace-documents-trash are opt-in).
 # recoverable-deletion tests 001-010; recoverable-deletion-contracts also loads 013 before trash.
 # No Docker, no Supabase stack, no network: each cluster listens on a private unix socket
 # only and is deleted on exit. The auth schema is a stub (see local-stub.sql), so a PASS
@@ -13,7 +13,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 suites=${*:-booking-lifecycle booking-finance booking-payment-history payment-correction payment-method-payee payment-method-payee-016 referente}
 for suite in $suites; do
   case $suite in
-    booking-lifecycle|booking-finance|booking-payment-history|payment-correction|payment-method-payee|payment-method-payee-016|booking-travel|travel-documents|referente|booking-show-details|booking-contracts|payment-receipts|recoverable-deletion|recoverable-deletion-contracts|workspace-invitations|event-promoter-version) ;;
+    booking-lifecycle|booking-finance|booking-payment-history|payment-correction|payment-method-payee|payment-method-payee-016|booking-travel|travel-documents|referente|booking-show-details|booking-contracts|payment-receipts|recoverable-deletion|recoverable-deletion-contracts|workspace-invitations|event-promoter-version|workspace-documents|workspace-documents-trash) ;;
     *) echo "unknown suite: $suite" >&2; exit 2 ;;
   esac
 done

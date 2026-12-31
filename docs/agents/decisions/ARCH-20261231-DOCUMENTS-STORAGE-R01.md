@@ -62,7 +62,31 @@ Notes by the agent, not Alberto's words:
 - When automatic deletion is built and turned on. Proposed: together with slice 2, so no file is stored before it exists. Until then the app does not promise permanent deletion (r01 §5.8).
 - How the links are switched on, since the flag of QA2 belongs to the file path.
 
-A mechanism that needs a new service, extension, dependency or scheduled job is an architectural choice: the candidate describes it and Alberto decides.
+A mechanism that needs a new service, extension, dependency or scheduled job is an architectural choice: the candidate describes it and Alberto decides. **He decided it at 15:18: see the addendum below.**
+
+## Addendum, 2026-12-31 15:18: automatic deletion
+
+Alberto's decision on Telegram, relayed by Simone in the agent's task brief of 2026-12-31. As above, the agent did not see the message; this is a record, not a quotation, and his message wins if it differs. It answers the deletion mechanism left open in "To settle in the slice 1 candidate" and in the §5.2 row above. Design: [automatic deletion](../../workspace-documents-purge.md).
+
+| Point | Decision |
+|---|---|
+| Trigger | One Vercel cron, once a day (more often is not allowed on the current plan and the deploy would fail). It calls a route protected by `CRON_SECRET` that accepts no parameters |
+| `pg_net` | No: it writes the server key in a queue that other database roles can read |
+| Credential | The documents server credential may also do the cleanup, as for scans: dedicated SQL functions executable only by the server, no direct table access |
+| Steps | As in `ops/supabase/booking-travel/purge-travel-documents.mjs`: the database claims expired rows, files are removed one at a time through the Storage API, then the database confirms |
+| When | Turned on together with slice 2 |
+| Production | The same `vercel.json` reaches production: with the flag off the cron does nothing |
+| `LIFE-02` | The test in `tests/unit/travel-documents-static.test.ts` forbids crons in `vercel.json`. Slice 2 narrows it, but it must keep forbidding automatic cleanup of scans |
+| 25 MB | Alberto also uploads a 25 MB file to a temporary space on staging. The server check is measured at the start of slice 2 with the real bucket |
+| Approval | He approves the exact scope and files on the slice 1 candidate |
+
+Not decided: clearing expired links. The candidate proposes that the same daily run does it from slice 2.
+
+### Simone's product decisions, 2026-12-31
+
+- A booking that cannot be deleted because of its documents gets a clear message with the reason and the suggestion to cancel the booking instead. Built in the links slice.
+- Link hosts stay `drive.google.com`, `docs.google.com`, `dropbox.com` and `www.dropbox.com`.
+- An uploader who deleted a document first may still restore it, even if a Master deletes it again.
 
 ## Not authorized by this decision
 
