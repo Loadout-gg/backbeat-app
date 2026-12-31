@@ -164,7 +164,7 @@ it("5c: an invitee active in another workspace gets its own copy; an outage is r
   expect(mocks.rpc).toHaveBeenLastCalledWith("backbeat_invite_accept_pending", { p_invitation_id: INVITE })
 })
 
-it("F53: accepting by link never revalidates, on success or failure (the caller leaves with a full navigation)", async () => {
+it("F53: accepting by link never revalidates, on success or failure (the caller requests the dashboard itself)", async () => {
   mocks.rpc.mockResolvedValueOnce({ data: WORKSPACE, error: null })
   expect(await acceptInvite(TOKEN)).toStrictEqual({ success: true })
   expect(mocks.revalidatePath).not.toHaveBeenCalled()

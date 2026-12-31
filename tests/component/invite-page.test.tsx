@@ -5,7 +5,8 @@ import React from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
-const server = vi.hoisted(() => ({ user: null as { id: string; email?: string } | null, createClient: vi.fn(), acceptInvite: vi.fn(), rpc: vi.fn(), from: vi.fn() }))
+const server = vi.hoisted(() => ({ user: null as { id: string; email?: string } | null, createClient: vi.fn(), acceptInvite: vi.fn(), rpc: vi.fn(), from: vi.fn(), push: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: server.push }) }))
 vi.mock("@/lib/supabase/server", () => ({ createClient: server.createClient }))
 vi.mock("@/lib/actions/team", () => ({ acceptInvite: server.acceptInvite }))
 import InvitePage, { metadata } from "@/app/invite/[token]/page"
@@ -65,7 +66,9 @@ it("signed in: accepting is an explicit action, never a side effect of opening t
   expect(server.acceptInvite).not.toHaveBeenCalled()
   expect(document.body.textContent).not.toMatch(/@|Workspace A/)
   fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }))
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("https://app.example.test/dashboard"))
+  await waitFor(() => expect(server.push).toHaveBeenCalledExactlyOnceWith("/dashboard"))
+  // F53: a full navigation would abort a page still arriving with the action response (Firefox).
+  expect(assign).not.toHaveBeenCalled()
   expect(server.acceptInvite).toHaveBeenCalledExactlyOnceWith(TOKEN)
 })
 
@@ -80,6 +83,7 @@ it.each([
   expect((await screen.findByRole("alert")).textContent).toBe(copy)
   expect(screen.getByRole("link", { name: "Contact support" }).getAttribute("href")).toBe(SUPPORT_LINK_HREF)
   expect(screen.queryByRole("button", { name: "Accept invitation" })).toBeNull()
+  expect(server.push).not.toHaveBeenCalled()
   expect(assign).not.toHaveBeenCalled()
 })
 
@@ -89,11 +93,13 @@ it("an outage is not a refusal: the error is shown and the invitation can be acc
   render(await page())
   fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }))
   expect((await screen.findByRole("alert")).textContent).toBe("Unable to accept the invitation. Please try again.")
+  expect(server.push).not.toHaveBeenCalled()
   let release: (value: unknown) => void = () => {}
   server.acceptInvite.mockReturnValueOnce(new Promise((resolve) => { release = resolve }))
   const button = screen.getByRole("button", { name: "Accept invitation" })
   fireEvent.click(button); fireEvent.click(button)
   expect(server.acceptInvite).toHaveBeenCalledTimes(2)
   release({ success: true })
-  await waitFor(() => expect(assign).toHaveBeenCalledOnce())
+  await waitFor(() => expect(server.push).toHaveBeenCalledExactlyOnceWith("/dashboard"))
+  expect(assign).not.toHaveBeenCalled()
 })
