@@ -4,7 +4,7 @@ import React from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 const { signOut } = vi.hoisted(() => ({ signOut: vi.fn() }))
-vi.mock("@/lib/actions/workspace", () => ({ signOut }))
+vi.mock("@/lib/sign-out", () => ({ signOut }))
 import { Header } from "@/components/dashboard/header"
 
 const DRAFT = "backbeat:payment-draft:booking-a"
