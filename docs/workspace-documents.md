@@ -96,7 +96,7 @@ The preflight must end with `READY_FOR_019`, the postflight with `ALL PASS`, and
 
 ## Verification
 
-- `tests/sql/workspace-documents.sql`: 155 checks on a throwaway PostgreSQL 17 with the staging shape (001–012, 015–018), including nine two-session races.
+- `tests/sql/workspace-documents.sql`: 157 checks on a throwaway PostgreSQL 17 with the staging shape (001–012, 015–018), including eleven two-session races.
 - `tests/sql/workspace-documents-trash.sql`: 6 checks with 013, 014 and the F30 candidate.
 - Eight deliberate faults put into copies of 019 (for example no deadline, no lease, or membership read before the row lock) were each caught by the suite.
 - `tests/unit/workspace-documents-migration.test.ts`: static source contracts.

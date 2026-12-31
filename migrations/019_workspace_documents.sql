@@ -190,7 +190,10 @@ CREATE FUNCTION public.backbeat_document_check_parent(
   p_actor uuid, p_workspace_id uuid, p_artist_id uuid, p_booking_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
+DECLARE
+  parent_found boolean;
 BEGIN
+  -- First check: a non-member learns nothing about the parent and takes no lock.
   IF public.backbeat_document_actor_role(p_actor, p_workspace_id) IS NULL THEN
     RAISE EXCEPTION 'DOCUMENT_NOT_ALLOWED' USING ERRCODE = 'BB080';
   END IF;
@@ -202,7 +205,12 @@ BEGIN
   ELSE
     PERFORM 1 FROM public.bookings WHERE workspace_id = p_workspace_id AND id = p_booking_id FOR KEY SHARE;
   END IF;
-  IF NOT FOUND THEN
+  parent_found := FOUND;
+  -- Read again after the lock, so a deactivation committed while this call waited counts.
+  IF public.backbeat_document_actor_role(p_actor, p_workspace_id) IS NULL THEN
+    RAISE EXCEPTION 'DOCUMENT_NOT_ALLOWED' USING ERRCODE = 'BB080';
+  END IF;
+  IF NOT parent_found THEN
     RAISE EXCEPTION 'DOCUMENT_NOT_FOUND' USING ERRCODE = 'BB081';
   END IF;
 END

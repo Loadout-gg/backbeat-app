@@ -38,7 +38,7 @@ WITH fn AS (
   SELECT 7, 'functions: SECURITY DEFINER, empty search_path', count(*) = 15 AND bool_and(prosecdef AND proconfig::text = '{"search_path=\"\""}'), count(*)::text || '/15'
   FROM fn
   UNION ALL
-  SELECT 8, 'functions are exactly those of 019', md5(string_agg(proname || ':' || body, ',' ORDER BY proname COLLATE "C")) = '66651770936b997c9d5d2b891dfb860c',
+  SELECT 8, 'functions are exactly those of 019', md5(string_agg(proname || ':' || body, ',' ORDER BY proname COLLATE "C")) = 'c8fe08ae8877aa6ba71a195d447ffbfe',
          coalesce(md5(string_agg(proname || ':' || body, ',' ORDER BY proname COLLATE "C")), 'none') FROM fn
   UNION ALL
   SELECT 9, 'members call exactly add_link, can_restore, delete, restore',

@@ -393,6 +393,16 @@ SELECT bb_test.eq('R9 an upload finished in time is not purged', bb_test.race(fo
 SELECT bb_test.eq('R10 deactivated while waiting: the delete is refused', bb_test.race(format('WITH off AS (UPDATE public.workspace_members SET status = ''inactive'' WHERE user_id = %L RETURNING status) SELECT d.state FROM off, public.workspace_documents AS d WHERE d.id = %L FOR UPDATE OF d', :member, bb_test.doc('late')),
   bb_test.as_member('3', bb_test.act_sql('delete', 'late'))) || '/' || bb_test.state('late'), 'stored/BB080/waited/stored');
 UPDATE public.workspace_members SET status = 'active' WHERE user_id = :member;
+-- The same while add_link and reserve wait for the row of their booking or artist.
+CREATE FUNCTION bb_test.lock_and_deactivate(parent text, parent_id text) RETURNS text LANGUAGE sql AS $$
+  SELECT format('WITH off AS (UPDATE public.workspace_members SET status = ''inactive'' WHERE user_id = ''a0000000-0000-4000-8000-000000000003'' RETURNING status) SELECT off.status FROM off, public.%I AS p WHERE p.id = %s FOR UPDATE OF p', parent, parent_id) $$;
+SELECT count(*) AS documents FROM public.workspace_documents \gset
+SELECT bb_test.eq('R11 deactivated while waiting for the booking: no link is added', bb_test.race(bb_test.lock_and_deactivate('bookings', bb_test.bkg('0004')),
+  bb_test.as_member('3', bb_test.link_sql(NULL, '0004', 'press_kit', 'https://drive.google.com/x'))) || '/' || bb_test.val('SELECT count(*) FROM public.workspace_documents'), 'inactive/BB080/waited/' || :'documents');
+UPDATE public.workspace_members SET status = 'active' WHERE user_id = :member;
+SELECT bb_test.eq('R12 deactivated while waiting for the artist: no upload is reserved', bb_test.race(bb_test.lock_and_deactivate('artists', bb_test.art('a471')),
+  format('SELECT bb_test.svc(%L)', format('SELECT count(*) FROM public.backbeat_document_reserve(%L, %L, %s, NULL, ''photo'', NULL, ''a.jpg'')', :member, :wa, bb_test.art('a471')))) || '/' || bb_test.val('SELECT count(*) FROM public.workspace_documents'), 'inactive/BB080/waited/' || :'documents');
+UPDATE public.workspace_members SET status = 'active' WHERE user_id = :member;
 SELECT bb_test.dblink_disconnect(c) FROM unnest(ARRAY['a', 'b']) AS t(c);
 
 -- S: bucket provisioning against the stand-in catalog.
