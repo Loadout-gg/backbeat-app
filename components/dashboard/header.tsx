@@ -11,8 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import { unstable_rethrow } from "next/navigation"
-import { signOut } from "@/lib/actions/workspace"
+import { signOut } from "@/lib/sign-out"
 import { invalidatePaymentDraftsOnLogout } from "@/lib/payment-draft-storage"
 
 interface HeaderProps {
@@ -46,8 +45,7 @@ export function Header({ title, userName = "User", avatarUrl, navigation }: Head
         return
       }
       setSignOutState("failed")
-    } catch (error) {
-      unstable_rethrow(error)
+    } catch {
       setSignOutState("failed")
     }
     pendingSignOut.current = false
