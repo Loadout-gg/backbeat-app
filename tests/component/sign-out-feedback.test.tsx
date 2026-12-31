@@ -4,7 +4,7 @@ import React from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 const { signOut, invalidate } = vi.hoisted(() => ({ signOut: vi.fn(), invalidate: vi.fn() }))
-vi.mock("@/lib/actions/workspace", () => ({ signOut }))
+vi.mock("@/lib/sign-out", () => ({ signOut }))
 vi.mock("@/lib/payment-draft-storage", () => ({ invalidatePaymentDraftsOnLogout: invalidate }))
 import { Header } from "@/components/dashboard/header"
 beforeEach(() => { signOut.mockReset(); invalidate.mockReset() })

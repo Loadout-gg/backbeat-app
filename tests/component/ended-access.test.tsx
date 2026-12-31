@@ -4,10 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
 const server = vi.hoisted(() => ({ getCurrentUser: vi.fn(), signOut: vi.fn(), getWorkspaceAccess: vi.fn(), invalidate: vi.fn() }))
-vi.mock("@/lib/actions/workspace", () => ({ getCurrentUser: server.getCurrentUser, signOut: server.signOut }))
+vi.mock("@/lib/actions/workspace", () => ({ getCurrentUser: server.getCurrentUser }))
+vi.mock("@/lib/sign-out", () => ({ signOut: server.signOut }))
 vi.mock("@/lib/actions/workspace-access", () => ({ getWorkspaceAccess: server.getWorkspaceAccess }))
 vi.mock("@/lib/payment-draft-storage", async (original) => ({ ...(await original<typeof import("@/lib/payment-draft-storage")>()), invalidatePaymentDraftsOnLogout: server.invalidate }))
-vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard", redirect: (url: string) => { throw new Error(`redirect:${url}`) }, unstable_rethrow: () => {} }))
+vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard", redirect: (url: string) => { throw new Error(`redirect:${url}`) } }))
 import DashboardLayout from "@/app/dashboard/layout"
 import { SUPPORT_LINK_HREF } from "@/lib/support"
 

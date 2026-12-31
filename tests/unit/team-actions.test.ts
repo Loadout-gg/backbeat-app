@@ -164,6 +164,31 @@ it("5c: an invitee active in another workspace gets its own copy; an outage is r
   expect(mocks.rpc).toHaveBeenLastCalledWith("backbeat_invite_accept_pending", { p_invitation_id: INVITE })
 })
 
+it("F53: accepting by link never revalidates, on success or failure (the caller leaves with a full navigation)", async () => {
+  mocks.rpc.mockResolvedValueOnce({ data: WORKSPACE, error: null })
+  expect(await acceptInvite(TOKEN)).toStrictEqual({ success: true })
+  expect(mocks.revalidatePath).not.toHaveBeenCalled()
+  for (const code of ["BB070", "BB071", "57014"]) {
+    mocks.rpc.mockResolvedValueOnce(fail(code))
+    expect((await acceptInvite(TOKEN)).success, code).toBe(false)
+  }
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: null })
+  expect((await acceptInvite(TOKEN)).success).toBe(false)
+  expect((await acceptInvite("short")).success).toBe(false)
+  mocks.user = null
+  expect((await acceptInvite(TOKEN)).success).toBe(false)
+  expect(mocks.revalidatePath).not.toHaveBeenCalled()
+})
+
+it("F53: joining from onboarding still revalidates on success only (the caller uses a client navigation)", async () => {
+  mocks.rpc.mockResolvedValueOnce(fail("BB070"))
+  expect((await joinPendingInvite(INVITE)).success).toBe(false)
+  expect(mocks.revalidatePath).not.toHaveBeenCalled()
+  mocks.rpc.mockResolvedValueOnce({ data: WORKSPACE, error: null })
+  expect(await joinPendingInvite(INVITE)).toStrictEqual({ success: true })
+  expect(mocks.revalidatePath).toHaveBeenCalledExactlyOnceWith("/", "layout")
+})
+
 it("NEUTRAL: every refused reactivation is one result, whatever the cause (never that the person is active in another workspace)", async () => {
   const refused = { success: false, error: "This person can't be reactivated." }
   // 017 raises BB073 for every refused reactivation; BB072 and BB074 are mapped as well, so an

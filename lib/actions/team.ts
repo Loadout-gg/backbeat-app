@@ -241,7 +241,9 @@ export async function acceptInvite(token: string): Promise<AcceptResult> {
     console.error("Error accepting an invitation", { code: error?.code ?? "unknown" })
     return acceptFailure(error?.code)
   }
-  revalidatePath("/", "layout")
+  // No revalidatePath here (F53): it would add a re-render of this page to the action response, and
+  // the caller leaves with a full navigation while that is still arriving. Firefox aborts it and
+  // Next.js shows "This page couldn't load". The dashboard is loaded from scratch anyway.
   return { success: true }
 }
 

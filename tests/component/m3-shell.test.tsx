@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 const state = vi.hoisted(() => ({ pathname: "/dashboard/artists/artist-a", signOut: vi.fn() }))
 vi.mock("next/navigation", () => ({ usePathname: () => state.pathname }))
-vi.mock("@/lib/actions/workspace", () => ({ signOut: state.signOut }))
+vi.mock("@/lib/sign-out", () => ({ signOut: state.signOut }))
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header } from "@/components/dashboard/header"
 it("shows initials in the account control without inert actions or an extra page heading", () => {

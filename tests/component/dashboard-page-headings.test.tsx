@@ -5,11 +5,10 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 
 const server = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
-  signOut: vi.fn(),
   listArtistDirectory: vi.fn(),
   pathname: "/dashboard/artists",
 }))
-vi.mock("@/lib/actions/workspace", () => ({ getCurrentUser: server.getCurrentUser, signOut: server.signOut }))
+vi.mock("@/lib/actions/workspace", () => ({ getCurrentUser: server.getCurrentUser }))
 vi.mock("@/lib/actions/artist-directory", () => ({ listArtistDirectory: server.listArtistDirectory }))
 vi.mock("@/lib/actions/team", () => ({ getTeam: vi.fn(async () => null) }))
 vi.mock("@/lib/actions/referente", () => ({ getReferenteContext: vi.fn(async () => ({ currentUserId: "u", canAssignAnyone: false, members: [] })) }))
