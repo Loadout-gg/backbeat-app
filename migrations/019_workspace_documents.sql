@@ -14,7 +14,8 @@
 --    authorize_download, each for a person the server verified and the database checks again.
 --  * Permanent deletion after 30 days: purge_links (database only) and purge_claim / purge_finish /
 --    purge_fail for files, which the caller removes through the Storage API. NOTHING STARTS THEM:
---    no job, extension or service is created here. Proposal: docs/workspace-documents-purge.md
+--    no job, extension or service is created here. Decided design (one daily run, from slice 2):
+--    docs/workspace-documents-purge.md
 -- Restore and purge never both win: a restore needs the clock before purge_after, a claim needs it
 -- at or after, both under the same row lock, and a claimed row is never restorable again.
 -- Access (RESERVED): active members read stored documents; a deleted one is listed only for who may
@@ -483,7 +484,8 @@ END
 $function$;
 
 -- Records a failed removal as a short code (never a key or a file name) and delays the retry:
--- 15 minutes, doubling up to 24 hours. It never gives up; purge_status shows what keeps failing.
+-- 15 minutes, doubling up to 12 hours, so the next daily run always finds the file free. It never
+-- gives up; purge_status shows what keeps failing.
 CREATE FUNCTION public.backbeat_document_purge_fail(p_document_id uuid, p_claim uuid, p_error text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
@@ -493,7 +495,7 @@ BEGIN
   END IF;
   UPDATE public.workspace_documents
     SET purge_error = p_error, purge_lease_until = pg_catalog.clock_timestamp()
-      + least(INTERVAL '15 minutes' * pg_catalog.power(2, least(purge_attempts, 8) - 1), INTERVAL '24 hours')
+      + least(INTERVAL '15 minutes' * pg_catalog.power(2, least(purge_attempts, 8) - 1), INTERVAL '12 hours')
     WHERE id = p_document_id AND purge_claim = p_claim;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'DOCUMENT_STATE_NOT_ALLOWED' USING ERRCODE = 'BB082';

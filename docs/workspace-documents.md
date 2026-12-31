@@ -1,8 +1,8 @@
 # Artist and booking documents (migration 019)
 
-Status: **local candidate, slice 1. Applied nowhere; the app does not use it.** Alberto approves the exact bytes, the staging target and the order, and applies them.
+Status: **candidate, slice 1. Applied nowhere; the app does not use it.** Alberto approves the exact bytes, the staging target and the order, and applies them.
 
-Authority: [decision record](agents/decisions/ARCH-20261231-DOCUMENTS-STORAGE-R01.md) of ARCH-20261231-documents-storage r01 (it wins over the [request](agents/requests/ARCH-20261231-documents-storage/r01/REQUEST.md)). Automatic permanent deletion: [proposal](workspace-documents-purge.md), for Alberto to decide.
+Authority: [decision record](agents/decisions/ARCH-20261231-DOCUMENTS-STORAGE-R01.md) of ARCH-20261231-documents-storage r01 (it wins over the [request](agents/requests/ARCH-20261231-documents-storage/r01/REQUEST.md)). Automatic permanent deletion: [decided design](workspace-documents-purge.md), built in slice 2.
 
 ## What 019 adds
 
@@ -58,12 +58,12 @@ A deleted document is listed only for the people who may restore it, until its d
 
 | Path | Today | With 019 |
 |---|---|---|
-| Delete a booking (`deleteBooking`) | Refused when completed, with an event or with payments | Also refused (`23503`, `workspace_documents_booking_fkey`) while it has a document that is not purged. **The app would show "Unable to delete booking. Please try again."** The links slice must add copy that says why |
+| Delete a booking (`deleteBooking`) | Refused when completed, with an event or with payments | Also refused (`23503`, `workspace_documents_booking_fkey`) while it has a document that is not purged. **The app would show "Unable to delete booking. Please try again."** Simone's decision: the links slice adds a clear message with the reason and the suggestion to cancel the booking instead |
 | Delete an artist | No screen does it. Members hold the database permission, and it also deletes the artist's bookings | Refused while the artist, or any of their bookings, has a document that is not purged |
 | Remove a workspace | Cascades | Still cascades and takes the rows. **The files stay in the bucket with no list of them** (r01 §5.1: an operator clears the files first) |
 | Trash candidate (F30, not applied) | – | **Must change before it is applied.** See below |
 
-A deleted document keeps blocking for its 30 days and until it is actually cleared. An unfinished upload blocks for up to 48 hours in the same way, and members cannot see it.
+A deleted document keeps blocking for its 30 days and until it is actually cleared. **Until slice 2 starts the daily run nothing is cleared, so a deleted link blocks its booking or artist for that whole time** ([details](workspace-documents-purge.md#between-the-links-slice-and-slice-2)). An unfinished upload blocks for up to 48 hours in the same way, and members cannot see it.
 
 The F30 candidate, unchanged, does this with a booking that has documents (`tests/sql/workspace-documents-trash.sql`):
 
@@ -75,11 +75,12 @@ It needs three small changes: skip a booking whose documents are not purged (r01
 ## Choices in these bytes, for Alberto's review
 
 1. **Unfinished uploads expire after 48 hours.** An upload address lasts 2 hours, a resumable one 24. The decision gives no term.
-2. **`purge_*` functions are granted to `service_role`**, as the scans purge is. This is wider than r01 §5.2. The alternative is to leave them ungranted and add a second migration later.
-3. **A second deletion changes nothing.** If the uploader deleted first and a Master deletes again, the uploader can still restore.
-4. **An ex-admin who is not the uploader cannot restore**, even what they deleted.
-5. **Purged rows stay** for the life of the workspace, without content.
-6. **`purge_finish` fails closed.** It refuses if it cannot read the Storage catalog without row filtering. The preflight reports whether the hosted database allows it.
+2. **The `purge_*` functions are granted to `service_role` already**, as his decision of 15:18 allows, although nothing calls them before slice 2.
+3. **An ex-admin who is not the uploader cannot restore**, even what they deleted.
+4. **Purged rows stay** for the life of the workspace, without content.
+5. **`purge_finish` fails closed.** It refuses if it cannot read the Storage catalog without row filtering. The preflight reports whether the hosted database allows it.
+
+Decided by Simone on 2026-12-31: the four link hosts above, and that a second deletion changes nothing, so an uploader who deleted first can still restore after a Master deletes again.
 
 ## Apply, verify, roll back (Alberto only)
 
@@ -95,7 +96,7 @@ The preflight must end with `READY_FOR_019`, the postflight with `ALL PASS`, and
 
 ## Verification
 
-- `tests/sql/workspace-documents.sql`: 154 checks on a throwaway PostgreSQL 17 with the staging shape (001–012, 015–018), including nine two-session races.
+- `tests/sql/workspace-documents.sql`: 155 checks on a throwaway PostgreSQL 17 with the staging shape (001–012, 015–018), including nine two-session races.
 - `tests/sql/workspace-documents-trash.sql`: 6 checks with 013, 014 and the F30 candidate.
 - Eight deliberate faults put into copies of 019 (for example no deadline, no lease, or membership read before the row lock) were each caught by the suite.
 - `tests/unit/workspace-documents-migration.test.ts`: static source contracts.

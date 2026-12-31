@@ -302,6 +302,13 @@ INSERT INTO storage.objects SELECT 'workspace-documents', object_path FROM publi
 SELECT bb_test.eq('P4 still listed in Storage: not confirmed', bb_test.finish('k_other', bb_test.token('k_other')) || '/' || bb_test.state('k_other'), 'BB085/pending');
 SELECT bb_test.eq('P5 a reported failure keeps the key and waits before the retry', bb_test.fail('k_other', bb_test.token('k_other')) || '/' || bb_test.claim() || '/' ||
   bb_test.val($$SELECT purge_attempts || '|' || purge_error || '|' || (object_path IS NOT NULL) || '|' || (purge_lease_until > now() + interval '14 minutes') FROM public.workspace_documents WHERE id = bb_test.doc('k_other')$$), '//1|storage_unavailable|true|true');
+-- One run a day, started at any minute of its hour: two runs can be 23 hours apart. However often a
+-- file has failed, the next day's run must find it free. Rolled back: the steps below go on from P5.
+BEGIN;
+UPDATE public.workspace_documents SET purge_attempts = 40 WHERE id = bb_test.doc('k_other');
+SELECT bb_test.eq('P5b after many failures it is still retried at the next daily run', bb_test.fail('k_other', bb_test.token('k_other')) || '/' ||
+  bb_test.val($$SELECT (purge_lease_until > now() + interval '11 hours') || '|' || (purge_lease_until < now() + interval '23 hours') FROM public.workspace_documents WHERE id = bb_test.doc('k_other')$$), '/true|true');
+ROLLBACK;
 UPDATE public.workspace_documents SET purge_lease_until = now() - interval '1 second' WHERE id = bb_test.doc('k_other');
 SELECT bb_test.eq('P6 after the wait it is claimed again', bb_test.claim(), 'k_other ');
 SELECT bb_test.eq('P7 the first worker''s token is no longer valid', bb_test.finish('k_other', bb_test.token('k_other', 1)) || '/' || bb_test.fail('k_other', bb_test.token('k_other', 1)) || '/' || bb_test.finish('k_other', NULL), 'BB082/BB082/BB082');
