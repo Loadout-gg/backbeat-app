@@ -1,6 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { SupportLink } from "@/components/support-link"
 import { acceptInvite } from "@/lib/actions/team"
@@ -12,6 +13,7 @@ import { TEAM_COPY } from "@/lib/team"
  * failure keeps the button for a retry.
  */
 export function AcceptInvite({ token }: { token: string }) {
+  const router = useRouter()
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -25,8 +27,11 @@ export function AcceptInvite({ token }: { token: string }) {
     try {
       const result = await acceptInvite(token)
       if (result.success) {
-        // A full navigation: the proxy reads the new workspace selection.
-        window.location.assign(new URL("/dashboard", window.location.origin).href)
+        // A client navigation, as onboarding does (F53). When the session is refreshed on this very
+        // request, Next.js adds a redrawn page to the action response; a full navigation would abort
+        // it and Firefox would show "This page couldn't load". The dashboard request still goes
+        // through the proxy, which reads the new workspace selection.
+        router.push("/dashboard")
         return
       }
       setError(result.error)
