@@ -40,7 +40,7 @@ const DEPOSIT = "0a000000-0000-4000-8000-000000000001"
 // As the API returns them: offset and microseconds. A Date round trip would change both strings.
 const OPENED = "2026-12-10T09:15:00.123456+00:00"
 const MARKED_PAID = "2026-12-11T12:39:41.000001+00:00"
-const H = { voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null } as const
+const H = { method: null, payee: null, voided_at: null, void_kind: null, void_reason: null, replaces_payment_id: null } as const
 /** Unpaid deposit of EUR 150, as tab 1 loaded it. */
 const unpaid: BookingPayment = { ...H, id: DEPOSIT, booking_id: "booking-a", kind: "deposit", amount_minor: 15000, currency: "EUR", due_on: "2026-12-15", paid_on: null, note: null, updated_at: OPENED }
 /** The same deposit after tab 2 used "Mark as paid today". */

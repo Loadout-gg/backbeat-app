@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs SQL contract suites, each on its own THROWAWAY local PostgreSQL 17 cluster. Default:
-# booking-lifecycle, booking-finance, booking-payment-history, payment-correction and referente; name suites to run only those
+# booking-lifecycle, booking-finance, booking-payment-history, payment-correction, payment-method-payee (016 absent),
+# payment-method-payee-016 (016 present) and referente; name suites to run only those
 # (booking-travel, travel-documents, booking-show-details, workspace-invitations and event-promoter-version are opt-in).
 # recoverable-deletion tests 001-010; recoverable-deletion-contracts also loads 013 before trash.
 # No Docker, no Supabase stack, no network: each cluster listens on a private unix socket
@@ -9,10 +10,10 @@
 # Usage: PG_BIN=/path/to/postgresql-17/bin sh tests/sql/run-local.sh [suite ...]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-suites=${*:-booking-lifecycle booking-finance booking-payment-history payment-correction referente}
+suites=${*:-booking-lifecycle booking-finance booking-payment-history payment-correction payment-method-payee payment-method-payee-016 referente}
 for suite in $suites; do
   case $suite in
-    booking-lifecycle|booking-finance|booking-payment-history|payment-correction|booking-travel|travel-documents|referente|booking-show-details|booking-contracts|payment-receipts|recoverable-deletion|recoverable-deletion-contracts|workspace-invitations|event-promoter-version) ;;
+    booking-lifecycle|booking-finance|booking-payment-history|payment-correction|payment-method-payee|payment-method-payee-016|booking-travel|travel-documents|referente|booking-show-details|booking-contracts|payment-receipts|recoverable-deletion|recoverable-deletion-contracts|workspace-invitations|event-promoter-version) ;;
     *) echo "unknown suite: $suite" >&2; exit 2 ;;
   esac
 done
@@ -34,6 +35,10 @@ for suite in $suites; do
   if [ "$suite" = recoverable-deletion-contracts ]; then
     fixture=recoverable-deletion
     set -- -v with_contracts=on
+  fi
+  if [ "$suite" = payment-method-payee-016 ]; then
+    fixture=payment-method-payee
+    set -- -v with_016=on
   fi
   mkdir "$dir"
   "$bin/initdb" -D "$dir/data" -U postgres -A trust -E UTF8 --no-locale >/dev/null

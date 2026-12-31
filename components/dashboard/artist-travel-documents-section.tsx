@@ -19,7 +19,7 @@ import {
 import { SCAN_MEDIA_TYPE_LABELS } from "@/lib/travel-document-scan"
 import {
   DeleteControl, FormActions, FormFields, TextField, UnavailableNotice, selectClass, useEditorSwitchGuard, useGuardedAction,
-  useReportEditorState, type EditorState,
+  useReportEditorOpen,
 } from "@/components/dashboard/booking-travel/form-kit"
 import { ScanDownloadButton, ScanUploadButton } from "@/components/dashboard/travel-document-scan-controls"
 
@@ -94,11 +94,11 @@ export function ArtistTravelDocumentsSection({ artistId, profile, today }: Artis
                 {profile.documents.map(document => (
                   <li key={document.id}>
                     {editingId === document.id ? (
-                      <DocumentForm artistId={artistId} document={document} onState={guard.report}
+                      <DocumentForm artistId={artistId} document={document} onOpenChange={guard.report}
                         onDone={() => setEditingId(current => current === document.id ? null : current)} />
                     ) : (
                       <DocumentCard artistId={artistId} document={document} today={today}
-                        scansEnabled={profile.scansEnabled} onEdit={() => guard.requestEdit(() => setEditingId(document.id), editingId, document.id)} />
+                        scansEnabled={profile.scansEnabled} onEdit={() => guard.requestEdit(() => setEditingId(document.id))} />
                     )}
                   </li>
                 ))}
@@ -405,7 +405,7 @@ type DocumentDraft = {
   holder_name: string
 }
 
-function DocumentForm({ artistId, document, onDone, onState }: { artistId: string; document?: ArtistTravelDocument; onDone: () => void; onState?: (state: EditorState) => void }) {
+function DocumentForm({ artistId, document, onDone, onOpenChange }: { artistId: string; document?: ArtistTravelDocument; onDone: () => void; onOpenChange?: (open: boolean) => void }) {
   const router = useRouter()
   const id = useId()
   const [draft, setDraft] = useState<DocumentDraft>(() => ({
@@ -418,7 +418,7 @@ function DocumentForm({ artistId, document, onDone, onState }: { artistId: strin
     holder_name: document?.holder_name ?? "",
   }))
   const save = useGuardedAction()
-  useReportEditorState(onState, draft, save.pending)
+  useReportEditorOpen(onOpenChange)
   const set = (field: keyof DocumentDraft) => (value: string) => setDraft(current => ({ ...current, [field]: value }))
 
   const submit = async (event: FormEvent) => {

@@ -73,21 +73,22 @@ export default function LoginPage() {
     }
   }
 
+  // F42: on short viewports (phone landscape) tighter spacing keeps the links below the form in view.
   return (
-    <main className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+    <main className="flex min-h-svh w-full items-center justify-center p-6 md:p-10 [@media(max-height:540px)]:py-2">
       <div className="w-full max-w-sm">
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6 [@media(max-height:540px)]:gap-2">
           <div className="flex justify-center">
             <BackbeatLogoFull />
           </div>
-          <Card>
+          <Card className="[@media(max-height:540px)]:gap-2 [@media(max-height:540px)]:py-2">
             <CardHeader>
               <CardTitle><h1 className="text-2xl">Welcome back</h1></CardTitle>
               <CardDescription>Enter your email below to login to your account</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleLogin}>
-                <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-6 [@media(max-height:540px)]:gap-2">
                   <div className="grid gap-2">
                     <Label htmlFor="email">Email</Label>
                     <Input
@@ -119,7 +120,7 @@ export default function LoginPage() {
                     {isLoading ? "Logging in..." : "Login"}
                   </Button>
                 </div>
-                <div className="mt-4 text-center text-sm">
+                <div className="mt-4 text-center text-sm [@media(max-height:540px)]:mt-2">
                   Don&apos;t have an account?{" "}
                   <Link {...inviteReturnLink("/auth/signup")} className="underline underline-offset-4">
                     Sign up

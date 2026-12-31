@@ -46,7 +46,7 @@ Alberto proposed to do the links right after slice 1, because they need no bucke
 | r01 | Replaced by |
 |---|---|
 | §5.8, §7 slice 8: Alberto runs or schedules the purge; an operator tool, dry run by default | Automatic, no manual step (QA6) |
-| §5.2: the server credential does only the reserve, check, finish and authorize steps | Automatic deletion of stored files needs its own steps and something that starts them. The slice 1 candidate proposes both; neither is approved yet |
+| §5.2: the server credential does only the reserve, check, finish and authorize steps | Automatic deletion of stored files needs a wider server credential, with its own steps, and something that starts them. The slice 1 candidate proposes both for Alberto's approval; neither is approved yet |
 | §1 P7, §5.9, slice 6, AC14: ZIP accepted with limits | ZIP refused. P7 stays Simone's product need, not met for now; links cover riders and press kit only |
 | §7: slice 5 waits for slice 2 | Slice 5 waits only for slice 1, applied by Alberto. It must therefore bring the document list, delete and restore for links, which r01 placed in slice 2 |
 | §7 slice 2: starts with the hosted check of U4 | Alberto's test with scans comes first. Scans stop at 10 MB, so that test does not cover files up to 25 MB |

@@ -159,9 +159,10 @@ it("shows only the server-projected priority for the saved hold while the notice
   mocks.getBooking.mockResolvedValueOnce(mine)
   mocks.getBookings.mockResolvedValueOnce([mine, other])
   const page = await EventBookingPage(params)
-  const { draftOwnerId, travelPanel, accommodationPanel, referentePanel, ...previousProps } = page.props
+  const { draftOwnerId, travelPanel, accommodationPanel, artistContactsPanel, referentePanel, ...previousProps } = page.props
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
+  expect(artistContactsPanel).toBeTruthy()
   expect(draftOwnerId).toBe("server-member")
   expect(previousProps).toStrictEqual({
     booking: mine, sameDayBookingCounts: { [mine.date]: 1 }, holdPosition: { rank: 2, total: 2 }, today: TODAY, payments: [], receipts: { enabled: false },

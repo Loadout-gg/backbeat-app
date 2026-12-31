@@ -59,6 +59,7 @@ vi.mock("@/lib/actions/booking-payment-receipts", () => ({ getBookingPaymentRece
 vi.mock("@/lib/actions/booking-travel", () => ({ getBookingTravel: vi.fn(async () => ({ legs: [], stays: [], transportToCity: null })) }))
 vi.mock("@/lib/actions/artist-travel-documents", () => ({ getArtistTravelProfile: vi.fn(async () => null) }))
 vi.mock("@/lib/actions/referente", () => ({ getReferenteContext: vi.fn(async () => null) }))
+vi.mock("@/lib/actions/booking-artist-contacts", () => ({ getBookingArtistContacts: vi.fn(async () => null) }))
 vi.mock("@/app/dashboard/bookings/[id]/event-booking-client", () => ({
   EventBookingClient: ({ booking }: { booking: { id: string } }) => <p>Booking editor {booking.id}</p>,
 }))

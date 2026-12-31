@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RetryButton } from "@/components/retry-button";
 import { OPERATIONAL_DATE_RANGE, dateRangeIssue, incompleteDateTimeField, incompleteDateTimeMessage } from "@/lib/calendar-date";
-import { createBookingPayment, markBookingPaymentPaidToday, voidBookingPayment } from "@/lib/actions/booking-payments";
+import { createBookingPayment, fillBookingPaymentDetail, markBookingPaymentPaidToday, voidBookingPayment } from "@/lib/actions/booking-payments";
 import type { BookingPaymentReceipts } from "@/lib/actions/booking-payment-receipts";
 import { ReceiptDownloadButton, ReceiptUploadButton, ReceiptVoidControl } from "@/components/dashboard/payment-receipt-controls";
 import {
@@ -19,9 +19,9 @@ import { createClient } from "@/lib/supabase/client";
 import { WORKSPACE_UNAVAILABLE_MESSAGE, WORKSPACE_UNAVAILABLE_NOTHING_SAVED_MESSAGE } from "@/lib/workspace-unavailable";
 import { clearPaymentDrafts, readPaymentDraft, subscribePaymentDraftLogout, subscribePaymentDrafts, writePaymentDraft } from "@/lib/payment-draft-storage";
 import {
-  COMMISSION_MODE_LABELS, MAX_PAYMENT_NOTE_LENGTH, MAX_PAYMENT_VOID_REASON_LENGTH, PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CURRENCY_PENDING_MESSAGE, PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_NEEDS_FEE_MESSAGE,
-  bookingFinanceTotals, formatCommissionValue, formatMinorAmount, parseMoneyAmount, paymentCountsAsPaid,
-  type BookingCommission, type BookingPayment, type PaymentKind,
+  COMMISSION_MODE_LABELS, MAX_PAYMENT_NOTE_LENGTH, MAX_PAYMENT_VOID_REASON_LENGTH, PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CURRENCY_PENDING_MESSAGE, PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS, PAYMENT_NEEDS_FEE_MESSAGE, PAYMENT_PAYEES, PAYMENT_PAYEE_LABELS,
+  bookingFinanceTotals, bookingPayeeTotals, formatCommissionValue, formatMinorAmount, parseMoneyAmount, paymentCountsAsPaid,
+  type BookingCommission, type BookingPayment, type PaymentDetail, type PaymentKind, type PaymentMethod, type PaymentPayee,
 } from "@/lib/booking-finance";
 
 interface BookingPaymentsProps {
@@ -52,7 +52,11 @@ interface BookingPaymentsProps {
  * A new payment, or a correction that replaces `replaces`. `operationId` is the id the payment
  * will have and the server's idempotency key; it is created once per draft and never changes.
  */
-type DraftFields = { kind: PaymentKind; amount: string; dueOn: string; paidOn: string; note: string };
+type DraftFields = {
+  kind: PaymentKind; amount: string; dueOn: string; paidOn: string; note: string;
+  /** Migration 018. Empty = not recorded. */
+  method: PaymentMethod | ""; payee: PaymentPayee | "";
+};
 type Draft = DraftFields & {
   currency: BookingFeeCurrency; operationId: string; replaces: string | null;
   /**
@@ -70,38 +74,43 @@ type Draft = DraftFields & {
    */
   sent: DraftFields[] | null;
 };
-const EMPTY_DRAFT = { kind: "deposit", amount: "", dueOn: "", paidOn: "", note: "", replaces: null, replacesVersion: null, base: null, sent: null } as const;
-const DRAFT_FIELDS = ["kind", "amount", "dueOn", "paidOn", "note"] as const;
+const EMPTY_DRAFT = { kind: "deposit", amount: "", dueOn: "", paidOn: "", note: "", method: "", payee: "", replaces: null, replacesVersion: null, base: null, sent: null } as const;
+const DRAFT_FIELDS = ["kind", "amount", "dueOn", "paidOn", "note", "method", "payee"] as const;
+/** Fields that may be empty when recorded and filled later by someone else, without a correction. */
+const FILLABLE_FIELDS = ["paidOn", "method", "payee"] as const;
 /** A recorded payment as the editor fields show it. */
 function paymentFields(payment: BookingPayment): DraftFields {
   return {
     kind: payment.kind, amount: formatBookingFeeInput(payment.amount_minor, payment.currency),
     dueOn: payment.due_on ?? "", paidOn: payment.paid_on ?? "", note: payment.note ?? "",
+    method: payment.method ?? "", payee: payment.payee ?? "",
   };
 }
 /**
  * Puts a correction draft on the payment as it is now. A field the user changed keeps the
  * user's value; a field left as it was opened takes the current value, so a paid date recorded
  * elsewhere is not dropped by a note-only correction. A draft stored before versions existed has
- * no baseline: its paid date follows the payment and the other fields keep what was typed.
+ * no baseline: its paid date, method and payee follow the payment and the other fields keep what
+ * was typed.
  */
 function rebaseDraft(draft: Draft, current: BookingPayment): Draft {
   const now = paymentFields(current);
   const next = { ...draft, replacesVersion: current.updated_at, base: now };
   for (const field of DRAFT_FIELDS) {
-    const changed = draft.base ? draft[field] !== draft.base[field] : field !== "paidOn";
+    const changed = draft.base ? draft[field] !== draft.base[field] : !FILLABLE_FIELDS.some((fillable) => fillable === field);
     if (!changed) Object.assign(next, { [field]: now[field] });
   }
   return next;
 }
 /** The editor fields of a draft. */
 function draftFields(draft: Draft): DraftFields {
-  return { kind: draft.kind, amount: draft.amount, dueOn: draft.dueOn, paidOn: draft.paidOn, note: draft.note };
+  return { kind: draft.kind, amount: draft.amount, dueOn: draft.dueOn, paidOn: draft.paidOn, note: draft.note, method: draft.method, payee: draft.payee };
 }
 /**
  * Fields other than the paid date in which editor values differ from a recorded payment,
  * normalized as the server does. The paid date is left out: a difference there cannot be told
- * apart from a payment made elsewhere.
+ * apart from a payment made elsewhere. A method or payee left empty is compatible with a recorded
+ * one, which may have been filled since; a value that was entered never changes on the payment.
  */
 function differsFromRecorded(fields: DraftFields, currency: BookingFeeCurrency, recorded: BookingPayment): (keyof DraftFields)[] {
   const amount = parseMoneyAmount(fields.amount, currency, "payment amount", true);
@@ -110,24 +119,31 @@ function differsFromRecorded(fields: DraftFields, currency: BookingFeeCurrency, 
     amount: !amount.success || amount.data !== recorded.amount_minor,
     dueOn: (fields.dueOn || null) !== recorded.due_on,
     note: (fields.note.trim() || null) !== recorded.note,
+    method: fields.method !== "" && fields.method !== recorded.method,
+    payee: fields.payee !== "" && fields.payee !== recorded.payee,
   };
   return DRAFT_FIELDS.filter((field) => field !== "paidOn" && differs[field]);
 }
 /**
  * The fields edited in this page after the request the recorded payment holds, for a draft
  * whose payment is already recorded (lost response). That request is the sent attempt matching
- * the payment (paid date aside; one also matching the paid date first); a field is edited when
+ * the payment (the fields that can be filled later aside; the one matching most of them first);
+ * a field is edited when
  * the draft differs from it, whatever the payment holds now. A retry refused because its fields
  * differ from the recorded ones therefore never counts as saved. Without a matching attempt
  * (a draft stored before `sent` existed) the draft itself is compared with the payment.
  */
 function editsAfterSend(draft: Draft, recorded: BookingPayment): (keyof DraftFields)[] {
   const matching = (draft.sent ?? []).filter((attempt) => differsFromRecorded(attempt, draft.currency, recorded).length === 0);
-  const held = matching.find((attempt) => (attempt.paidOn || null) === recorded.paid_on) ?? matching[0];
+  const now = paymentFields(recorded);
+  const exact = (attempt: DraftFields) => FILLABLE_FIELDS.filter((field) => attempt[field] === now[field]).length;
+  const held = matching.reduce<DraftFields | undefined>((best, attempt) => best && exact(best) >= exact(attempt) ? best : attempt, undefined);
   if (held) return DRAFT_FIELDS.filter((field) => draft[field] !== held[field]);
   return differsFromRecorded(draftFields(draft), draft.currency, recorded);
 }
 type VoidDraft = { paymentId: string; reason: string };
+/** An empty method or payee being filled on a recorded payment. */
+type FillDraft = { paymentId: string; field: PaymentDetail["field"]; value: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // Legacy records omit this exact owner/workspace/booking tuple and cannot be adopted.
@@ -144,19 +160,30 @@ function parseStoredDraft(raw: string | null, scope: string | null): Draft | nul
     const fields = [value.amount, value.dueOn, value.paidOn, value.note].map(text);
     if (fields.some((field) => field === null)) return null;
     const [amount, dueOn, paidOn, note] = fields as string[];
+    // Absent in a draft stored before 018: nothing was entered. Any other value is not ours.
+    const details = (raw: { method?: unknown; payee?: unknown }): Pick<DraftFields, "method" | "payee"> | null => {
+      const method = raw.method === undefined || raw.method === "" ? "" : PAYMENT_METHODS.find((option) => option === raw.method);
+      const payee = raw.payee === undefined || raw.payee === "" ? "" : PAYMENT_PAYEES.find((option) => option === raw.payee);
+      return method === undefined || payee === undefined ? null : { method, payee };
+    };
+    const own = details(value);
+    if (!own) return null;
     // A correction stored before 015 has neither: it is kept, and Save asks to load the payment first.
-    const replacesVersion = replaces === null ? null : text(value.replacesVersion);
+    // Nor does one stored before 018 count as checked: it never showed the payment's method and
+    // payee, so saving it as is could drop them.
+    const replacesVersion = replaces === null || value.method === undefined || value.payee === undefined ? null : text(value.replacesVersion);
     const fieldsOf = (raw: unknown): DraftFields | null => {
       const object = raw as Partial<DraftFields> | null | undefined;
-      return object && typeof object === "object" && PAYMENT_KINDS.includes(object.kind as PaymentKind)
+      const filled = object && typeof object === "object" ? details(object) : null;
+      return object && filled && PAYMENT_KINDS.includes(object.kind as PaymentKind)
         && [object.amount, object.dueOn, object.paidOn, object.note].every((field) => typeof field === "string")
-        ? { kind: object.kind!, amount: object.amount!, dueOn: object.dueOn!, paidOn: object.paidOn!, note: object.note! } : null;
+        ? { kind: object.kind!, amount: object.amount!, dueOn: object.dueOn!, paidOn: object.paidOn!, note: object.note!, ...filled } : null;
     };
     const base = replaces === null ? null : fieldsOf(value.base);
     // A draft stored before `sent` existed has none: it is reconciled with the recorded payment.
     const attempts = Array.isArray(value.sent) ? value.sent.map(fieldsOf) : [fieldsOf(value.sent)];
     const sent = attempts.length > 0 && attempts.every((attempt) => attempt !== null) ? attempts as DraftFields[] : null;
-    return { kind: value.kind as PaymentKind, amount, currency, dueOn, paidOn, note, operationId: value.operationId!, replaces, replacesVersion, base, sent };
+    return { kind: value.kind as PaymentKind, amount, currency, dueOn, paidOn, note, ...own, operationId: value.operationId!, replaces, replacesVersion, base, sent };
   } catch {
     return null;
   }
@@ -249,6 +276,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
   const storedRaw = useSyncExternalStore(subscribePaymentDrafts, () => currentLease ? readPaymentDraft(bookingId) : null, () => null);
   const stored = useMemo(() => parseStoredDraft(storedRaw, scope), [storedRaw, scope]);
   const [voidDraft, setLocalVoidDraft] = useState<VoidDraft | null>(null);
+  const [fillDraft, setLocalFillDraft] = useState<FillDraft | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const [noticeState, setNotice] = useState("");
@@ -267,6 +295,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
     setEditorLease(currentLease);
     setLocalDraft(undefined);
     setLocalVoidDraft(null);
+    setLocalFillDraft(null);
     setFormError(null);
     setRowError(null);
     setNotice("");
@@ -343,6 +372,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
     writePaymentDraft(bookingId, next ? JSON.stringify({ ...next, scope: currentLease.scope }) : null);
   };
   const setVoidDraft = (next: VoidDraft | null) => { if (scopeIsCurrent()) setLocalVoidDraft(next); };
+  const setFillDraft = (next: FillDraft | null) => { if (scopeIsCurrent()) setLocalFillDraft(next); };
 
   // One mutation at a time; a thrown action is reported as unconfirmed, never as success.
   // Even a successful late response may not affect a different or invalidated editor.
@@ -385,8 +415,11 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
     startRefresh(() => router.refresh());
   });
 
+  /** Someone else changed a payment first: read the booking's payments again. */
+  const reloadPayments = () => { if (scopeIsCurrent()) startRefresh(() => router.refresh()); };
+
   return {
-    draft, setDraft, voidDraft, setVoidDraft, formError, setFormError,
+    draft, setDraft, voidDraft, setVoidDraft, fillDraft, setFillDraft, reloadPayments, formError, setFormError,
     rowError, setRowError, notice, busy, refreshing, run, unlessBusy, restored, ready: currentLease !== null,
     conflict, markConflict, loadCurrentPayment,
   };
@@ -394,7 +427,7 @@ export function useBookingPaymentsState(ownerId: string | null | undefined, work
 export type BookingPaymentsState = ReturnType<typeof useBookingPaymentsState>;
 
 export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, payments, receipts = { enabled: false }, today, state, currencyChangePending = false }: BookingPaymentsProps) {
-  const { draft, setDraft, voidDraft, setVoidDraft, formError, setFormError, rowError, setRowError, notice, busy, refreshing, run, unlessBusy, ready, conflict, markConflict, loadCurrentPayment } = state;
+  const { draft, setDraft, voidDraft, setVoidDraft, fillDraft, setFillDraft, reloadPayments, formError, setFormError, rowError, setRowError, notice, busy, refreshing, run, unlessBusy, ready, conflict, markConflict, loadCurrentPayment } = state;
   // While the refreshed server copy loads, nothing is edited against stale totals.
   const locked = busy !== null || !ready || refreshing;
   const currencyMismatch = draft !== null && draft.currency !== feeCurrency;
@@ -405,6 +438,8 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
   const receipted = receipts?.enabled ? receiptedPaymentIds(receiptRows) : undefined;
   const totals = payments && receipts !== null
     ? bookingFinanceTotals({ feeMinor, currency: feeCurrency, commission, payments, receiptedPaymentIds: receipted }) : null;
+  const payeeTotals = totals && payments?.some((payment) => payment.void_kind == null)
+    ? bookingPayeeTotals({ currency: totals.currency, payments, receiptedPaymentIds: receipted }) : null;
 
   const submitDraft = async () => {
     if (!draft || draft.currency !== feeCurrency) return;
@@ -427,6 +462,7 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
       kind: draft.kind, amount_minor: amount.data, due_on: draft.dueOn || null,
       // With receipts in force a new payment is never created already paid (014 gate).
       paid_on: receiptsOn && !draft.replaces ? null : draft.paidOn || null, note: draft.note, currency: draft.currency,
+      method: draft.method || null, payee: draft.payee || null,
     };
     // A correction is sent with the version it was opened at; without one it is not sent (015).
     if (draft.replaces && !draft.replacesVersion) {
@@ -452,6 +488,7 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
   const startCorrection = (payment: BookingPayment) => unlessBusy(() => {
     setFormError(null);
     setVoidDraft(null);
+    setFillDraft(null);
     const fields = paymentFields(payment);
     // The version travels with the draft (also across a reload) and is sent back untouched.
     setDraft({ ...fields, operationId: crypto.randomUUID(), replaces: payment.id, replacesVersion: payment.updated_at, base: fields, sent: null, currency: payment.currency });
@@ -463,6 +500,19 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
     if (!reason) { setRowError("Enter why this payment is voided"); return; }
     const done = await run(voidDraft.paymentId, () => voidBookingPayment(voidDraft.paymentId, reason), "Payment voided.", setRowError);
     if (done) setVoidDraft(null);
+  };
+
+  const submitFill = async () => {
+    if (!fillDraft) return;
+    const { paymentId, field, value } = fillDraft;
+    const method = PAYMENT_METHODS.find((option) => option === value);
+    const payee = PAYMENT_PAYEES.find((option) => option === value);
+    const detail: PaymentDetail | null = field === "method" ? method ? { field, value: method } : null : payee ? { field, value: payee } : null;
+    if (!detail) { setRowError(field === "method" ? "Choose the payment method" : "Choose who receives the payment"); return; }
+    // Success only when the saved value is the chosen one; another value already saved is shown.
+    const done = await run(paymentId, () => fillBookingPaymentDetail(paymentId, detail), field === "method" ? "Method saved." : "Payee saved.",
+      (message, taken) => { setRowError(message); if (taken) { setFillDraft(null); reloadPayments(); } });
+    if (done) setFillDraft(null);
   };
 
   const commissionSummary = commission
@@ -517,6 +567,24 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
         )}
       </section>
 
+      {totals && payeeTotals && (
+        <section aria-labelledby="booking-payees-heading" className="space-y-3">
+          <h2 id="booking-payees-heading" className="text-base font-medium text-foreground">Recorded payments by payee</h2>
+          <dl className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 rounded-lg border border-border p-4 sm:grid-cols-3">
+            {([["artist", "Payments recorded for the artist"], ["agency", "Payments recorded for the agency"], ["unassigned", "Payments recorded without a payee"]] as const).map(([key, label]) => (
+              <div key={key}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-sm font-medium text-foreground">{formatMinorAmount(payeeTotals[key].recordedMinor, totals.currency)}</dd>
+                <dd className="text-xs text-muted-foreground">Already paid: {formatMinorAmount(payeeTotals[key].paidMinor, totals.currency)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            Each amount adds up the payments recorded here, paid or not; it is not money already received. Voided and corrected payments are not counted. What the agency forwards to the artist is not recorded here.
+          </p>
+        </section>
+      )}
+
       <section aria-labelledby="booking-payments-heading" className="space-y-3">
         <h2 id="booking-payments-heading" className="text-base font-medium text-foreground">Payments</h2>
         <p className="text-sm text-muted-foreground">
@@ -552,6 +620,9 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                     <p className="text-xs text-muted-foreground">
                       {payment.due_on ? `Due ${payment.due_on}` : "No due date"}
                       {payment.paid_on ? ` · Paid on ${payment.paid_on}` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Method: {payment.method ? PAYMENT_METHOD_LABELS[payment.method] : "not recorded"} · Payee: {payment.payee ? PAYMENT_PAYEE_LABELS[payment.payee] : "not recorded"}
                     </p>
                     {payment.note && <p className={`text-sm ${closed ? "" : "text-foreground"}`}>{payment.note}</p>}
                     {payment.void_kind === "void" && <p className="text-xs">Voided: {payment.void_reason}{payment.voided_at ? ` (${payment.voided_at.slice(0, 10)})` : ""}. Kept as history; not counted.</p>}
@@ -592,16 +663,40 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                           Mark as paid today
                         </Button>
                       )}
+                      {/* A written value is final, so filling asks for an explicit Save. */}
+                      {draft?.replaces !== payment.id && (["method", "payee"] as const).map((field) => !payment[field] && !(fillDraft?.paymentId === payment.id && fillDraft.field === field) && (
+                        <Button key={field} type="button" size="sm" variant="outline" aria-disabled={locked} aria-label={`Add ${field} to ${name}`}
+                          onClick={() => unlessBusy(() => { setRowError(null); setVoidDraft(null); setFillDraft({ paymentId: payment.id, field, value: "" }); })}>
+                          Add {field}
+                        </Button>
+                      ))}
                       {draft === null && (
                         <>
                           <Button type="button" size="sm" variant="outline" aria-disabled={locked} aria-label={`Correct ${name}`} onClick={() => startCorrection(payment)}>Correct</Button>
                           {voidDraft?.paymentId !== payment.id && (
                             <Button type="button" size="sm" variant="outline" aria-disabled={locked} aria-label={`Void ${name}`}
-                              onClick={() => unlessBusy(() => { setRowError(null); setVoidDraft({ paymentId: payment.id, reason: "" }); })}>
+                              onClick={() => unlessBusy(() => { setRowError(null); setFillDraft(null); setVoidDraft({ paymentId: payment.id, reason: "" }); })}>
                               Void
                             </Button>
                           )}
                         </>
+                      )}
+                      {fillDraft?.paymentId === payment.id && !payment[fillDraft.field] && draft?.replaces !== payment.id && (
+                        <div role="group" aria-label={`Add ${fillDraft.field} to ${name}`} className="flex w-full min-w-0 flex-col gap-2 sm:w-72">
+                          <label htmlFor={`fill-${payment.id}`} className={labelClass}>{fillDraft.field === "method" ? "Payment method" : "Who receives it"}</label>
+                          <select id={`fill-${payment.id}`} value={fillDraft.value} disabled={locked} className={selectClass}
+                            onChange={(event) => setFillDraft({ ...fillDraft, value: event.target.value })}>
+                            <option value="">Choose...</option>
+                            {fillDraft.field === "method"
+                              ? PAYMENT_METHODS.map((option) => <option key={option} value={option}>{PAYMENT_METHOD_LABELS[option]}</option>)
+                              : PAYMENT_PAYEES.map((option) => <option key={option} value={option}>{PAYMENT_PAYEE_LABELS[option]}</option>)}
+                          </select>
+                          <p className="text-xs text-muted-foreground">Once saved, it can be changed only with Correct.</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button type="button" size="sm" aria-disabled={locked} onClick={submitFill}>{busy === payment.id ? "Saving..." : `Save ${fillDraft.field}`}</Button>
+                            <Button type="button" size="sm" variant="outline" aria-disabled={locked} aria-label={`Cancel adding ${fillDraft.field}`} onClick={() => unlessBusy(() => { setFillDraft(null); setRowError(null); })}>Cancel</Button>
+                          </div>
+                        </div>
                       )}
                       {voidDraft?.paymentId === payment.id && (
                         <div role="group" aria-label={`Void ${name}`} className="flex w-full min-w-0 flex-col gap-2 sm:w-72">
@@ -634,7 +729,7 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
         )}
         {payments !== null && feeCurrency && !currencyChangePending && draft === null && (
           <Button type="button" variant="outline" aria-disabled={locked}
-            onClick={() => unlessBusy(() => { setFormError(null); setVoidDraft(null); setDraft({ ...EMPTY_DRAFT, currency: feeCurrency, operationId: crypto.randomUUID() }); })}>
+            onClick={() => unlessBusy(() => { setFormError(null); setVoidDraft(null); setFillDraft(null); setDraft({ ...EMPTY_DRAFT, currency: feeCurrency, operationId: crypto.randomUUID() }); })}>
             Add payment
           </Button>
         )}
@@ -669,6 +764,22 @@ export function BookingPayments({ bookingId, feeMinor, feeCurrency, commission, 
                   onChange={(event) => setDraft({ ...draft, paidOn: event.target.value })} />
               </div>
               )}
+              <div className="min-w-0">
+                <label htmlFor="payment-method" className={labelClass}>Payment method (optional)</label>
+                <select id="payment-method" value={draft.method} disabled={draftLocked} className={selectClass}
+                  onChange={(event) => setDraft({ ...draft, method: event.target.value as DraftFields["method"] })}>
+                  <option value="">Not recorded</option>
+                  {PAYMENT_METHODS.map((option) => <option key={option} value={option}>{PAYMENT_METHOD_LABELS[option]}</option>)}
+                </select>
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="payment-payee" className={labelClass}>Payee: who receives it (optional)</label>
+                <select id="payment-payee" value={draft.payee} disabled={draftLocked} className={selectClass}
+                  onChange={(event) => setDraft({ ...draft, payee: event.target.value as DraftFields["payee"] })}>
+                  <option value="">Not recorded</option>
+                  {PAYMENT_PAYEES.map((option) => <option key={option} value={option}>{PAYMENT_PAYEE_LABELS[option]}</option>)}
+                </select>
+              </div>
               <div className="min-w-0 sm:col-span-2">
                 <label htmlFor="payment-note" className={labelClass}>Payment note (optional)</label>
                 <Input id="payment-note" disabled={draftLocked} type="text" value={draft.note} maxLength={MAX_PAYMENT_NOTE_LENGTH} className={fieldClass}

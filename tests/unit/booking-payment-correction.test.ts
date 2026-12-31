@@ -54,8 +54,8 @@ function backend(originalVersion: string) {
         return Response.json(row && `eq.${row.replaces_version}` === version ? [{ id: row.id }] : [])
       }
       if (!row) return Response.json([])
-      const { kind, amount_minor, currency, due_on, paid_on, note, replaces_payment_id } = row
-      return Response.json([{ kind, amount_minor, currency, due_on, paid_on, note, replaces_payment_id }])
+      const { kind, amount_minor, currency, due_on, paid_on, note, method, payee, replaces_payment_id } = row
+      return Response.json([{ kind, amount_minor, currency, due_on, paid_on, note, method, payee, replaces_payment_id }])
     }
     throw new Error(`Unexpected synthetic request: ${method} ${url}`)
   }
@@ -76,7 +76,7 @@ it("sends the original's updated_at with the correction, as the untouched string
   const db = backend(VERSION)
   expect(await createBookingPayment(BOOKING, input, KEY, ORIGINAL, VERSION)).toEqual({ success: true })
   expect(db.posts).toEqual([{
-    ...input, due_on: null, paid_on: null, replaces_payment_id: ORIGINAL, replaces_version: VERSION,
+    ...input, due_on: null, paid_on: null, method: null, payee: null, replaces_payment_id: ORIGINAL, replaces_version: VERSION,
     id: KEY, workspace_id: WORKSPACE, booking_id: BOOKING,
   }])
   // Not what a Date round trip would produce.
