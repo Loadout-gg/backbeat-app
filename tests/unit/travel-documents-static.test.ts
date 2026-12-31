@@ -198,8 +198,10 @@ it("BOOK-01 no booking, event, promoter, email or export path reads, attaches or
   // 016 is the event and promoter version (ARCH-20261217-event-promoter-version r04): events and promoters only.
   // 017 is workspace invitations (ARCH-20261219-workspace-invitations r02): no travel object.
   // 018 is payment method and payee (ARCH-20261221-booking-sale-fields r02, slice 1): booking_payments only.
-  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["011_referente.sql", "012_booking_show_details.sql", "013_booking_contracts.sql", "014_payment_receipts.sql", "015_booking_payment_correction_version.sql", "016_event_promoter_version.sql", "017_workspace_invitations.sql", "018_booking_payment_method_payee.sql"])
+  // 019 is artist and booking documents (ARCH-20261231-documents-storage r01, slice 1): its own table and bucket.
+  expect(readdirSync("migrations").filter(name => /^01[1-9]/.test(name))).toEqual(["011_referente.sql", "012_booking_show_details.sql", "013_booking_contracts.sql", "014_payment_receipts.sql", "015_booking_payment_correction_version.sql", "016_event_promoter_version.sql", "017_workspace_invitations.sql", "018_booking_payment_method_payee.sql", "019_workspace_documents.sql"])
   expect(read("migrations/018_booking_payment_method_payee.sql")).not.toMatch(/travel|date_of_birth|scan/i)
+  expect(read("migrations/019_workspace_documents.sql")).not.toMatch(/travel|date_of_birth|scan/i)
   expect(read("migrations/015_booking_payment_correction_version.sql")).not.toMatch(/travel|date_of_birth|scan/i)
   expect(read("migrations/016_event_promoter_version.sql")).not.toMatch(/travel|date_of_birth|scan/i)
   expect(read("migrations/017_workspace_invitations.sql")).not.toMatch(/travel|date_of_birth|scan/i)
