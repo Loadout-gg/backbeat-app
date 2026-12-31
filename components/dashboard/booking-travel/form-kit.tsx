@@ -45,36 +45,34 @@ export function useGuardedAction() {
 
 export const EDITOR_SWITCH_BLOCKED = "Save or cancel the open form before editing another row."
 
-export type EditorState = { pending: boolean; dirty: boolean }
-
 /**
- * Review R08: a panel opens one row editor at a time. Replacing it would silently drop its unsaved
- * draft, or the outcome of a save still pending. The open editor reports its state; switching to
- * another row is refused, with a visible reason, while its draft differs from what it opened with:
- * that covers an edited draft being saved too, which stays until the save succeeds. An unedited
- * form has nothing to lose, so it may be replaced even while its (unchanged) save is pending.
+ * Review R08 / F39: a panel opens one row editor at a time, and an open one is never replaced by
+ * another row's. Edit on another row is refused, with a visible reason, until the open form is saved
+ * or cancelled, edited or not: its draft, and the outcome of a save still in progress, stay on their
+ * own row. The open form registers itself, so an editor that left the screen (its row is gone after
+ * a re-read) no longer blocks the others.
  */
 export function useEditorSwitchGuard() {
-  const state = useRef<EditorState>({ pending: false, dirty: false })
+  const isOpen = useRef(false)
   const [notice, setNotice] = useState("")
-  const report = useCallback((next: EditorState) => { state.current = next }, [])
-  const requestEdit = (open: () => void, current: string | null, next: string) => {
-    if (current !== null && current !== next && state.current.dirty) {
+  const report = useCallback((open: boolean) => { isOpen.current = open }, [])
+  const requestEdit = (open: () => void) => {
+    if (isOpen.current) {
       setNotice(EDITOR_SWITCH_BLOCKED)
       return
     }
     setNotice("")
     open()
   }
-  return { report, requestEdit, notice, clearNotice: () => setNotice("") }
+  return { report, requestEdit, notice }
 }
 
-/** Reports whether the form's draft differs from the one it opened with, and whether a save is pending. */
-export function useReportEditorState(report: ((state: EditorState) => void) | undefined, draft: unknown, pending: boolean) {
-  const [initial] = useState(() => JSON.stringify(draft))
-  const dirty = JSON.stringify(draft) !== initial
-  useEffect(() => { report?.({ pending, dirty }) }, [report, pending, dirty])
-  useEffect(() => () => report?.({ pending: false, dirty: false }), [report])
+/** Registers a row editor as open while it is on screen (see useEditorSwitchGuard). */
+export function useReportEditorOpen(report: ((open: boolean) => void) | undefined) {
+  useEffect(() => {
+    report?.(true)
+    return () => report?.(false)
+  }, [report])
 }
 
 const controlClass = "h-9 min-w-0 text-sm"

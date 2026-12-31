@@ -12,6 +12,8 @@ import { getBookingTravel } from "@/lib/actions/booking-travel";
 import { getArtistTravelProfile } from "@/lib/actions/artist-travel-documents";
 import { BookingTravelPanel } from "@/components/dashboard/booking-travel/booking-travel-panel";
 import { BookingStaysPanel } from "@/components/dashboard/booking-travel/booking-stays-panel";
+import { getBookingArtistContacts } from "@/lib/actions/booking-artist-contacts";
+import { BookingArtistContactsPanel } from "@/components/dashboard/booking-artist-contacts-panel";
 import { getReferenteContext } from "@/lib/actions/referente";
 import { getFormerReferenteNames } from "@/lib/actions/former-referente";
 import { showsPreviousReferente } from "@/lib/referente";
@@ -56,7 +58,7 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
 
   // Every read below depends only on the saved booking, so they run together: the page waits
   // for the slowest read, not for their sum. Each read keeps its own failure state.
-  const [artistBookings, promoters, linkedEvent, payments, receipts, draftOwnerId, travel, travelProfile, referenteContext, previousReferenti] =
+  const [artistBookings, promoters, linkedEvent, payments, receipts, draftOwnerId, travel, travelProfile, artistContacts, referenteContext, previousReferenti] =
     await Promise.all([
       readOrNull(() => getBookings({ artistId: booking.artist_id, failOnError: true })),
       // Promoter options and the linked event: a failed read is shown as such in its own
@@ -78,6 +80,8 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
       // Review R09: legs, stays and transport fail independently; null here means none could be scoped.
       readOrNull(() => getBookingTravel(booking.id)),
       readOrNull(() => getArtistTravelProfile(booking.artist_id)),
+      // Artist team contacts (Artist contacts tab): a failed read is shown as such, never as "none saved".
+      readOrNull(() => getBookingArtistContacts(booking.id)),
       readOrNull(() => getReferenteContext()),
       // "Previously: <name>" for an open booking left unassigned by a deactivation. Failed read: no label.
       readOrNull(() => getFormerReferenteNames(
@@ -132,6 +136,15 @@ export default async function EventBookingPage({ params }: EventBookingPageProps
         />
       }
       accommodationPanel={<BookingStaysPanel bookingId={booking.id} stays={travel && travel.stays !== "unavailable" ? travel.stays : null} readId={travelReadId} />}
+      artistContactsPanel={
+        <BookingArtistContactsPanel
+          bookingId={booking.id}
+          artistId={booking.artist_id}
+          artistName={artistName}
+          contacts={artistContacts}
+          readId={travelReadId}
+        />
+      }
       referentePanel={
         <ReferenteControl
           subject={{ kind: "booking", id: booking.id, status: booking.status }}
