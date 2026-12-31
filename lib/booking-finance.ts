@@ -14,6 +14,12 @@ export const COMMISSION_MODES = ["on_top", "included"] as const
 export type CommissionMode = (typeof COMMISSION_MODES)[number]
 export const PAYMENT_KINDS = ["deposit", "balance", "other"] as const
 export type PaymentKind = (typeof PAYMENT_KINDS)[number]
+/** How the promoter pays (migration 018). No card. */
+export const PAYMENT_METHODS = ["bank_transfer", "cash", "other"] as const
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
+/** Who the promoter pays (migration 018), decided per deal: never derived from the commission. */
+export const PAYMENT_PAYEES = ["artist", "agency"] as const
+export type PaymentPayee = (typeof PAYMENT_PAYEES)[number]
 
 /** Percent commissions are stored in basis points: 10000 = 100%. */
 export const MAX_COMMISSION_BASIS_POINTS = 10000
@@ -58,6 +64,25 @@ export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = {
   other: "Other",
 }
 
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  bank_transfer: "Bank transfer",
+  cash: "Cash",
+  other: "Other",
+}
+export const PAYMENT_PAYEE_LABELS: Record<PaymentPayee, string> = {
+  artist: "Artist",
+  agency: "Agency",
+}
+/** One empty method or payee to fill on a recorded payment (018). */
+export type PaymentDetail = { field: "method"; value: PaymentMethod } | { field: "payee"; value: PaymentPayee }
+export function paymentDetailLabel(detail: PaymentDetail): string {
+  return detail.field === "method" ? PAYMENT_METHOD_LABELS[detail.value] : PAYMENT_PAYEE_LABELS[detail.value]
+}
+/** Someone else filled the field first, with another value: say so and show the saved one. */
+export function paymentDetailTakenMessage(saved: PaymentDetail): string {
+  return `This payment already has another ${saved.field}, saved in the meantime: ${paymentDetailLabel(saved)}. Your choice was not saved. To change it, use Correct.`
+}
+
 export type BookingCommission = { type: CommissionType; value: number; mode: CommissionMode }
 export type BookingPayment = {
   id: string
@@ -68,6 +93,10 @@ export type BookingPayment = {
   due_on: string | null
   paid_on: string | null
   note: string | null
+  /** Migration 018. Null = not recorded. Filled once on a current payment, then changed only by a correction. */
+  method: PaymentMethod | null
+  /** Migration 018. Who the promoter pays; same rule as `method`. */
+  payee: PaymentPayee | null
   /** Migration 010. Set by the database when the payment is voided or corrected. */
   voided_at: string | null
   /** "void": no longer due. "corrected": replaced by the payment whose replaces_payment_id names it. */
@@ -156,6 +185,37 @@ export function bookingFinanceTotals({ feeMinor, currency, commission, payments,
     artistNetMinor: commission?.mode === "included" ? feeMinor - commissionMinor : feeMinor,
     ignoredPayments: current.length - sameCurrency.length,
   }
+}
+
+/** `recordedMinor`: every payment, paid or not. `paidMinor`: the part of it that counts as paid. */
+export type RecordedSum = { recordedMinor: number; paidMinor: number }
+export type PayeeTotals = Record<PaymentPayee | "unassigned", RecordedSum>
+
+/**
+ * What is recorded for each payee (ARCH-20261221-booking-sale-fields D2, QA10): the current
+ * payments (not voided, not corrected) in the fee currency with that payee, paid or not, and how
+ * much of it counts as paid by the same rule as the Paid total. `unassigned` has no payee.
+ * The three sums add up to all current payments, and their paid parts to the Paid total.
+ * It never says what a payee is due, is still owed or has received: the fee and the commission
+ * do not say who collects.
+ */
+export function bookingPayeeTotals({ currency, payments, receiptedPaymentIds }: {
+  currency: BookingFeeCurrency
+  payments: readonly (TotalsInput["payments"][number] & Pick<BookingPayment, "payee">)[]
+  receiptedPaymentIds?: ReadonlySet<string>
+}): PayeeTotals {
+  const totals: PayeeTotals = {
+    artist: { recordedMinor: 0, paidMinor: 0 },
+    agency: { recordedMinor: 0, paidMinor: 0 },
+    unassigned: { recordedMinor: 0, paidMinor: 0 },
+  }
+  for (const payment of payments) {
+    if (payment.void_kind != null || payment.currency !== currency) continue
+    const sum = totals[payment.payee ?? "unassigned"]
+    sum.recordedMinor += payment.amount_minor
+    if (paymentCountsAsPaid(payment, receiptedPaymentIds)) sum.paidMinor += payment.amount_minor
+  }
+  return totals
 }
 
 /** Decision 2: a payment is always in the booking fee currency; no fee means no payments. */
@@ -364,6 +424,8 @@ const paymentFields = {
   due_on: optionalDate("Enter a valid due date", "a due date"),
   paid_on: optionalDate("Enter a valid paid date", "a paid date"),
   note: paymentNote,
+  method: z.enum(PAYMENT_METHODS, "Choose a payment method from the list").nullable().optional(),
+  payee: z.enum(PAYMENT_PAYEES, "Choose who receives the payment from the list").nullable().optional(),
 }
 /** Create allowlist. The currency is checked against the booking fee currency by the action. */
 export const createPaymentSchema = z.object({
@@ -376,6 +438,11 @@ export const createPaymentSchema = z.object({
  */
 export const updatePaymentSchema = z.object({ paid_on: optionalDate("Enter a valid paid date", "a paid date") }).strict()
   .refine((value) => value.paid_on !== undefined, "Nothing to update")
+/** Fills one empty method or payee (018). One field per request; null never clears. */
+export const paymentDetailSchema = z.discriminatedUnion("field", [
+  z.object({ field: z.literal("method"), value: z.enum(PAYMENT_METHODS, "Choose a payment method from the list") }).strict(),
+  z.object({ field: z.literal("payee"), value: z.enum(PAYMENT_PAYEES, "Choose who receives the payment from the list") }).strict(),
+], "Nothing to update")
 /** Void reason, e.g. "Event cancelled": required, trimmed, at most 500 characters. */
 export const voidPaymentReasonSchema = z.string().trim()
   .min(1, "Enter why this payment is voided")

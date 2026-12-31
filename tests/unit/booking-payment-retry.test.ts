@@ -31,7 +31,7 @@ it("keeps one insert when its response is lost and the same creation is retried 
       const accept = new Headers(init.headers).get("accept")
       expect(accept).toBe("application/vnd.pgrst.object+json")
       const row = JSON.parse(init.body)
-      expect(row).toEqual({ ...input, note: "paid", due_on: null, id: expect.any(String), workspace_id: WORKSPACE, booking_id: BOOKING })
+      expect(row).toEqual({ ...input, note: "paid", due_on: null, method: null, payee: null, id: expect.any(String), workspace_id: WORKSPACE, booking_id: BOOKING })
       const id = row.id as string
       attempts.push(id)
       if (rows.has(id)) return Response.json({ code: "23505", message: "fixture collision" }, { status: 409 })
@@ -41,10 +41,10 @@ it("keeps one insert when its response is lost and the same creation is retried 
     }
     if (url.origin === ORIGIN && url.pathname === "/rest/v1/booking_payments" && method === "GET") {
       lookups++
-      expect(Object.fromEntries(url.searchParams)).toEqual({ select: "kind,amount_minor,currency,due_on,paid_on,note",
+      expect(Object.fromEntries(url.searchParams)).toEqual({ select: "kind,amount_minor,currency,due_on,paid_on,note,method,payee",
         id: `eq.${FIRST}`, workspace_id: `eq.${WORKSPACE}`, booking_id: `eq.${BOOKING}` })
-      const { kind, amount_minor, currency, due_on, paid_on, note } = rows.get(FIRST)!
-      return Response.json([{ kind, amount_minor, currency, due_on, paid_on, note }])
+      const { kind, amount_minor, currency, due_on, paid_on, note, method, payee } = rows.get(FIRST)!
+      return Response.json([{ kind, amount_minor, currency, due_on, paid_on, note, method, payee }])
     }
     rejected.push(`${method} ${url}`)
     throw new Error("Unexpected synthetic request")
