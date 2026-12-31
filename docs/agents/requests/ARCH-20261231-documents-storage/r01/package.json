@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "request_id": "ARCH-20261231-documents-storage",
+  "revision": "r01",
+  "status": "REQUESTED_NOT_APPROVED",
+  "decision_owner": "Alberto",
+  "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
+  "task_reference": "Simone's task brief of 2026-12-31 with product answers P1-P4 and Simone's follow-up brief of the same day with P5-P12; docs/BACKLOG.md F7",
+  "source": {
+    "head": "ee6f8f907067a49594c041453e8d8d4d18a0931e",
+    "branch": "docs/arch-documents-storage from origin/staging",
+    "worktree_state": "clean at start; documentation changes only (this folder, docs/BACKLOG.md, docs/HANDOVER.md)"
+  },
+  "architecture_approved": false,
+  "implementation_authorized": false,
+  "external_actions_authorized": false,
+  "files": [
+    {
+      "path": "REQUEST.md",
+      "bytes": 28403,
+      "sha256": "3f685e2b03175bae20e376da20b0b355f73779b30168fee948c2aed3e345b71f"
+    },
+    {
+      "path": "EVIDENCE.md",
+      "bytes": 13998,
+      "sha256": "a4bc9e826ea7706c9ed58b8781b1e1ee8fab3afa5ecab96cbbb5e299d4316fe2"
+    }
+  ],
+  "manifest_self_excluded": true,
+  "notes": "No code, migration, SQL, dependency, prototype or external account. Provider facts read from official public pages on 2026-12-31; unverified ones are marked. No migration number or error code reserved. Record Alberto's decision separately; never set the three flags here. This r01 was completed with P5-P12 before its first delivery."
+}
