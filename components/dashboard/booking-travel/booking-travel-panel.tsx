@@ -19,7 +19,7 @@ import {
 import { ScanDownloadButton } from "@/components/dashboard/travel-document-scan-controls"
 import {
   DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailableNotice, UnavailablePart, selectClass, shortTime,
-  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useRetriedPart, useReportEditorState, type EditorState, type PartReadSource,
+  useEditorSwitchGuard, useLastLoaded, useGuardedAction, useRetriedPart, useReportEditorOpen, type PartReadSource,
 } from "./form-kit"
 
 const LEG_FIELDS = [
@@ -121,10 +121,10 @@ export function BookingTravelPanel({ bookingId, bookingDate, artistId, artistNam
               {legs.map(leg => (
                 <li key={leg.id}>
                   {editingId === leg.id ? (
-                    <LegForm bookingId={bookingId} leg={leg} onState={guard.report}
+                    <LegForm bookingId={bookingId} leg={leg} onOpenChange={guard.report}
                       onDone={() => setEditingId(current => current === leg.id ? null : current)} />
                   ) : (
-                    <LegCard bookingId={bookingId} leg={leg} onEdit={() => guard.requestEdit(() => setEditingId(leg.id), editingId, leg.id)} />
+                    <LegCard bookingId={bookingId} leg={leg} onEdit={() => guard.requestEdit(() => setEditingId(leg.id))} />
                   )}
                 </li>
               ))}
@@ -190,12 +190,12 @@ function LegCard({ bookingId, leg, onEdit }: { bookingId: string; leg: TravelLeg
   )
 }
 
-function LegForm({ bookingId, leg, onDone, onState }: { bookingId: string; leg?: TravelLeg; onDone: () => void; onState?: (state: EditorState) => void }) {
+function LegForm({ bookingId, leg, onDone, onOpenChange }: { bookingId: string; leg?: TravelLeg; onDone: () => void; onOpenChange?: (open: boolean) => void }) {
   const router = useRouter()
   const id = useId()
   const [draft, setDraft] = useState<LegDraft>(() => draftFrom(leg))
   const save = useGuardedAction()
-  useReportEditorState(onState, draft, save.pending)
+  useReportEditorOpen(onOpenChange)
   const set = (field: keyof LegDraft) => (value: string) => setDraft(current => ({ ...current, [field]: value }))
   const fieldId = (name: string) => `${id}-${name}`
 

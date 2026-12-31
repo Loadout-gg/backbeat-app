@@ -49,6 +49,20 @@ it("UI-AUTOFILL: login and sign-up fields carry autocomplete hints", () => {
   expect(screen.getByLabelText("Email").getAttribute("autocomplete")).toBe("email")
 })
 
+it.each([
+  ["no pending sign-up", null, "Already have a code?"],
+  ["a sign-up awaiting confirmation", "ada@example.test", "Your registration is awaiting email confirmation."],
+])("F42: sign-up offers Continue confirmation and Login before its fields, with %s", (_name, email, copy) => {
+  if (email) sessionStorage.setItem("backbeat.pending-signup", JSON.stringify({ email, firstName: "Ada", lastName: "Lovelace" }))
+  const { container } = render(<SignupPage />)
+  expect(container.textContent).toContain(copy)
+  // Document order is also reading and tab order; the visible position was measured in Chrome (HANDOVER).
+  const order = Array.from(container.querySelectorAll<HTMLElement>("input, button, a[href]"))
+    .map((element) => element.getAttribute("id") ?? element.textContent?.trim())
+  expect(order.slice(1)).toEqual(["Login", "first-name", "last-name", "email", "password", "repeat-password", "Create account"])
+  expect(container.querySelectorAll("a[href], button")[0].textContent).toBe("Continue confirmation")
+})
+
 it("UX-FOCUS: Escape from the confirmation returns focus to the Continue confirmation opener and keeps it visible", async () => {
   sessionStorage.setItem("backbeat.pending-signup", JSON.stringify({ email: "ada@example.test", firstName: "Ada", lastName: "Lovelace" }))
   const scrollIntoView = vi.fn()

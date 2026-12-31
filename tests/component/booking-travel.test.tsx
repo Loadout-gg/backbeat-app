@@ -197,21 +197,6 @@ it("keeps stored seconds when another field of the leg is edited (Codex review, 
   await waitFor(() => expect(m.updateTravelLeg).toHaveBeenCalledWith("booking-a", "leg-1", expect.objectContaining({ depart_time: "08:30:45", arrive_time: "10:15" })))
 })
 
-it("an earlier save does not close an editor opened on another leg meanwhile (Codex review, PR #36)", async () => {
-  const first = deferred<{ success: boolean }>()
-  m.updateTravelLeg.mockReturnValueOnce(first.promise)
-  const other = { ...leg, id: "leg-2", carrier: "Sun Air" }
-  render(travelPanel({ legs: [leg, other] }))
-  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Moon Air" }))
-  fireEvent.click(within(screen.getByRole("form", { name: "Edit travel leg" })).getByRole("button", { name: "Save travel leg" }))
-  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
-  const otherForm = screen.getByRole("form", { name: "Edit travel leg" })
-  fireEvent.change(within(otherForm).getByLabelText("Notes"), { target: { value: "Unsaved B" } })
-  await act(async () => first.resolve({ success: true }))
-  const still = screen.getByRole("form", { name: "Edit travel leg" })
-  expect((within(still).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved B")
-})
-
 it("BOOK-01 / DATA-01 the booking shows the active cards read-only, with explicit expiry states, and nothing archived", () => {
   render(travelPanel())
   const documents = screen.getByRole("region", { name: "Travel documents: DJ Moon" })
@@ -377,13 +362,72 @@ it("R08: opening another leg while the first has an unsaved or saving draft is r
   expect((within(screen.getByRole("form", { name: "Edit travel leg" })).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Unsaved A")
 })
 
-it("R08: an untouched editor can be replaced by another row's", () => {
-  const other = { ...leg, id: "leg-2", carrier: "Sun Air" }
-  render(travelPanel({ legs: [leg, other] }))
-  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Moon Air" }))
-  fireEvent.click(screen.getByRole("button", { name: "Edit travel leg: Inbound · flight · Sun Air" }))
+const SWITCH_REFUSED = "Save or cancel the open form before editing another row."
+const stayRow = (id: string, name: string): BookingStay => ({ id, booking_id: "booking-a", name } as BookingStay)
+const legRows = [leg, { ...leg, id: "leg-2", carrier: "Sun Air" }]
+const stayRows = [stayRow("s1", "Hotel One"), stayRow("s2", "Hotel Two")]
+const rowEditors = [
+  { kind: "travel leg", form: "Edit travel leg", save: "Save travel leg", update: m.updateTravelLeg, field: "Carrier", first: "Moon Air", second: "Sun Air",
+    editFirst: "Edit travel leg: Inbound · flight · Moon Air", editSecond: "Edit travel leg: Inbound · flight · Sun Air", firstId: "leg-1",
+    panel: (rows = 2) => travelPanel({ legs: rows === 2 ? legRows : legRows.slice(1) }) },
+  { kind: "accommodation", form: "Edit accommodation", save: "Save accommodation", update: m.updateBookingStay, field: "Accommodation name", first: "Hotel One", second: "Hotel Two",
+    editFirst: "Edit accommodation: Hotel One", editSecond: "Edit accommodation: Hotel Two", firstId: "s1",
+    panel: (rows = 2) => <BookingStaysPanel bookingId="booking-a" stays={rows === 2 ? stayRows : stayRows.slice(1)} /> },
+]
+
+it.each(rowEditors)("F39: an untouched $kind editor is not replaced by another row's; Cancel frees the switch", (row) => {
+  render(row.panel())
+  const openValue = () => (within(screen.getByRole("form", { name: row.form })).getByLabelText(row.field) as HTMLInputElement).value
+  fireEvent.click(screen.getByRole("button", { name: row.editFirst }))
+  fireEvent.click(screen.getByRole("button", { name: row.editSecond }))
+  expect(screen.getByRole("alert").textContent).toBe(SWITCH_REFUSED)
+  expect(openValue()).toBe(row.first)
+  fireEvent.click(within(screen.getByRole("form", { name: row.form })).getByRole("button", { name: "Cancel" }))
   expect(screen.queryByRole("alert")).toBeNull()
-  expect(screen.getAllByRole("form", { name: "Edit travel leg" })).toHaveLength(1)
+  fireEvent.click(screen.getByRole("button", { name: row.editSecond }))
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(openValue()).toBe(row.second)
+})
+
+it.each(rowEditors)("F39: an unchanged $kind save in progress keeps its row and shows its late error there", async (row) => {
+  const pending = deferred<{ success: boolean; error?: string }>()
+  row.update.mockReset()
+  row.update.mockReturnValueOnce(pending.promise)
+  render(row.panel())
+  fireEvent.click(screen.getByRole("button", { name: row.editFirst }))
+  fireEvent.click(screen.getByRole("button", { name: row.save }))
+  fireEvent.click(screen.getByRole("button", { name: row.editSecond }))
+  await act(async () => pending.resolve({ success: false, error: "Late failure" }))
+  const form = within(screen.getByRole("form", { name: row.form }))
+  expect(form.getByText("Late failure")).toBeTruthy()
+  expect((form.getByLabelText(row.field) as HTMLInputElement).value).toBe(row.first)
+  expect(row.update).toHaveBeenCalledExactlyOnceWith("booking-a", row.firstId, expect.anything())
+})
+
+it.each(rowEditors)("F39: a successful $kind save closes only its own editor, then another row opens", async (row) => {
+  const pending = deferred<{ success: boolean }>()
+  row.update.mockReset()
+  row.update.mockReturnValueOnce(pending.promise)
+  render(row.panel())
+  fireEvent.click(screen.getByRole("button", { name: row.editFirst }))
+  fireEvent.click(screen.getByRole("button", { name: row.save }))
+  fireEvent.click(screen.getByRole("button", { name: row.editSecond }))
+  expect((within(screen.getByRole("form", { name: row.form })).getByLabelText(row.field) as HTMLInputElement).value).toBe(row.first)
+  await act(async () => pending.resolve({ success: true }))
+  expect(screen.queryByRole("form", { name: row.form })).toBeNull()
+  expect(screen.queryByRole("alert")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: row.editSecond }))
+  expect((within(screen.getByRole("form", { name: row.form })).getByLabelText(row.field) as HTMLInputElement).value).toBe(row.second)
+})
+
+it.each(rowEditors)("F39: a $kind editor whose row is gone after a re-read does not block the other rows", (row) => {
+  const view = render(row.panel())
+  fireEvent.click(screen.getByRole("button", { name: row.editFirst }))
+  view.rerender(row.panel(1))
+  expect(screen.queryByRole("form", { name: row.form })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: row.editSecond }))
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect((within(screen.getByRole("form", { name: row.form })).getByLabelText(row.field) as HTMLInputElement).value).toBe(row.second)
 })
 
 it("R08: the same guard protects accommodation rows", () => {

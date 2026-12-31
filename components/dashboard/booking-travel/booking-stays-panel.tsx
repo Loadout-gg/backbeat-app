@@ -11,7 +11,7 @@ import {
 import { STAY_MEAL_LABELS, STAY_MEAL_VALUES, bookingStaySchema, firstIssue, type BookingStayInput } from "@/lib/booking-travel-validation"
 import {
   DeleteControl, FormActions, FormFields, TextAreaField, TextField, UnavailablePart, selectClass, shortTime, useLastLoaded, useRetriedPart,
-  useEditorSwitchGuard, useGuardedAction, useReportEditorState, type EditorState,
+  useEditorSwitchGuard, useGuardedAction, useReportEditorOpen,
 } from "./form-kit"
 
 type StayDraft = {
@@ -106,10 +106,10 @@ export function BookingStaysPanel({ bookingId, stays: staysRead, readId }: Booki
             {stays.map(stay => (
               <li key={stay.id}>
                 {editingId === stay.id ? (
-                  <StayForm bookingId={bookingId} stay={stay} onState={guard.report}
+                  <StayForm bookingId={bookingId} stay={stay} onOpenChange={guard.report}
                     onDone={() => setEditingId(current => current === stay.id ? null : current)} />
                 ) : (
-                  <StayCard bookingId={bookingId} stay={stay} onEdit={() => guard.requestEdit(() => setEditingId(stay.id), editingId, stay.id)} />
+                  <StayCard bookingId={bookingId} stay={stay} onEdit={() => guard.requestEdit(() => setEditingId(stay.id))} />
                 )}
               </li>
             ))}
@@ -164,12 +164,12 @@ function StayCard({ bookingId, stay, onEdit }: { bookingId: string; stay: Bookin
   )
 }
 
-function StayForm({ bookingId, stay, onDone, onState }: { bookingId: string; stay?: BookingStay; onDone: () => void; onState?: (state: EditorState) => void }) {
+function StayForm({ bookingId, stay, onDone, onOpenChange }: { bookingId: string; stay?: BookingStay; onDone: () => void; onOpenChange?: (open: boolean) => void }) {
   const router = useRouter()
   const id = useId()
   const [draft, setDraft] = useState<StayDraft>(() => draftFrom(stay))
   const save = useGuardedAction()
-  useReportEditorState(onState, draft, save.pending)
+  useReportEditorOpen(onOpenChange)
   const set = (field: keyof StayDraft) => (value: string) => setDraft(current => ({ ...current, [field]: value }))
   const fieldId = (name: string) => `${id}-${name}`
 

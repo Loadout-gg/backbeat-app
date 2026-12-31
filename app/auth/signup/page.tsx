@@ -126,6 +126,21 @@ function SignupForm() {
               <CardDescription>Enter your details to get started with Backbeat</CardDescription>
             </CardHeader>
             <CardContent>
+              {/* F42: above the fields, so they are visible without scrolling on short viewports. */}
+              <div className="mb-6 grid gap-2 text-center text-sm">
+                {pendingEmail ? <>
+                  <p className="break-words text-muted-foreground">Your registration is awaiting email confirmation.</p>
+                  <Button id={confirmationOpenerId} type="button" variant="outline" onClick={() => router.push(inviteReturnLink("/auth/signup-success").href)}>Continue confirmation</Button>
+                </> : <p className="text-muted-foreground">
+                  Already have a code? <Link id={confirmationOpenerId} {...inviteReturnLink("/auth/signup-success")} className="text-foreground underline underline-offset-4">Continue confirmation</Link>
+                </p>}
+                <p>
+                  Already have an account?{" "}
+                  <Link {...inviteReturnLink("/auth/login")} className="underline underline-offset-4">
+                    Login
+                  </Link>
+                </p>
+              </div>
               <form noValidate onSubmit={handleSignUp}>
                 <div className="flex flex-col gap-6">
                   <div className="grid gap-2">
@@ -177,22 +192,9 @@ function SignupForm() {
                     {fieldErrors["repeat-password"] && <p id="repeat-password-error" className="text-sm text-destructive-foreground">{fieldErrors["repeat-password"]}</p>}
                   </div>
                   {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
-                  {pendingEmail && <div className="grid gap-2 text-sm">
-                    <p className="break-words text-muted-foreground">Your registration is awaiting email confirmation.</p>
-                    <Button id={confirmationOpenerId} type="button" variant="outline" onClick={() => router.push(inviteReturnLink("/auth/signup-success").href)}>Continue confirmation</Button>
-                  </div>}
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? "Creating account..." : "Create account"}
                   </Button>
-                </div>
-                {!pendingEmail && <p className="mt-4 text-center text-sm text-muted-foreground">
-                  Already have a code? <Link id={confirmationOpenerId} {...inviteReturnLink("/auth/signup-success")} className="text-foreground underline underline-offset-4">Continue confirmation</Link>
-                </p>}
-                <div className="mt-4 text-center text-sm">
-                  Already have an account?{" "}
-                  <Link {...inviteReturnLink("/auth/login")} className="underline underline-offset-4">
-                    Login
-                  </Link>
                 </div>
               </form>
             </CardContent>

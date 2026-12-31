@@ -375,6 +375,36 @@ it("R08: opening another document while one has an unsaved draft is refused and 
   expect((within(screen.getByRole("form", { name: /Edit travel document/ })).getByLabelText(/Name on document/) as HTMLInputElement).value).toBe("Unsaved Holder")
 })
 
+it("F39: an untouched document editor is not replaced by another document's", () => {
+  renderSection()
+  const edits = screen.getAllByRole("button", { name: /^Edit travel document/ })
+  fireEvent.click(edits[0])
+  const number = () => (within(screen.getByRole("form", { name: "Edit travel document" })).getByLabelText("Document number") as HTMLInputElement).value
+  const first = number()
+  fireEvent.click(edits[1])
+  expect(screen.getByRole("alert").textContent).toBe("Save or cancel the open form before editing another row.")
+  expect(number()).toBe(first)
+  fireEvent.click(within(screen.getByRole("form", { name: "Edit travel document" })).getByRole("button", { name: "Cancel" }))
+  fireEvent.click(screen.getAllByRole("button", { name: /^Edit travel document/ })[1])
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(number()).not.toBe(first)
+})
+
+it("F39: an unchanged document save in progress keeps its row and shows its late error there", async () => {
+  let resolve!: (value: { success: boolean; error?: string }) => void
+  m.update.mockReturnValueOnce(new Promise((done) => { resolve = done }))
+  renderSection()
+  const edits = screen.getAllByRole("button", { name: /^Edit travel document/ })
+  fireEvent.click(edits[0])
+  const number = () => (within(screen.getByRole("form", { name: "Edit travel document" })).getByLabelText("Document number") as HTMLInputElement).value
+  const first = number()
+  fireEvent.click(screen.getByRole("button", { name: "Save travel document" }))
+  fireEvent.click(edits[1])
+  await act(async () => resolve({ success: false, error: "Late failure" }))
+  expect(within(screen.getByRole("form", { name: "Edit travel document" })).getByText("Late failure")).toBeTruthy()
+  expect(number()).toBe(first)
+})
+
 it("TRAVEL-DOC-01: restore copy states each document's own deadline and that Restore waits for the relationship to resume", () => {
   const earlier = { ...archived[0], id: "early", doc_type: "id_card" as const, archived_at: "2026-03-01T10:00:00+00:00", restore_until: "2027-03-01T10:00:00+00:00", cause: "deleted" as const }
   const atEnd = { ...archived[0], id: "at-end", archived_at: "2026-11-20T09:00:00+00:00", restore_until: "2027-11-20T09:00:00+00:00", cause: "relationship_ended" as const }
