@@ -63,6 +63,19 @@ it.each([
   expect(container.querySelectorAll("a[href], button")[0].textContent).toBe("Continue confirmation")
 })
 
+it("sign-up shows a form error at the top, next to Continue confirmation", async () => {
+  render(<SignupPage />)
+  for (const [label, value] of [["Name", "Ada"], ["Surname", "Lovelace"], ["Email", "ada@example.test"], ["Password", "synthetic-1"], ["Confirm password", "synthetic-1"]]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  }
+  // The provider mock has no signUp, so the call throws: the generic connection copy.
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }))
+  const alert = await screen.findByRole("alert")
+  expect(alert.textContent).toBe("Could not create your account. Check your connection and try again. If you already received a code, continue confirmation.")
+  expect(alert.nextElementSibling?.contains(screen.getByRole("link", { name: "Continue confirmation" }))).toBe(true)
+  expect(alert.compareDocumentPosition(screen.getByLabelText("Name")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 it("UX-FOCUS: Escape from the confirmation returns focus to the Continue confirmation opener and keeps it visible", async () => {
   sessionStorage.setItem("backbeat.pending-signup", JSON.stringify({ email: "ada@example.test", firstName: "Ada", lastName: "Lovelace" }))
   const scrollIntoView = vi.fn()

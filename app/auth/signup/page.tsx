@@ -128,6 +128,7 @@ function SignupForm() {
             <CardContent>
               {/* F42: above the fields, so they are visible without scrolling on short viewports. */}
               <div className="mb-6 grid gap-2 text-center text-sm">
+                {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
                 {pendingEmail ? <>
                   <p className="break-words text-muted-foreground">Your registration is awaiting email confirmation.</p>
                   <Button id={confirmationOpenerId} type="button" variant="outline" onClick={() => router.push(inviteReturnLink("/auth/signup-success").href)}>Continue confirmation</Button>
@@ -191,7 +192,6 @@ function SignupForm() {
                     />
                     {fieldErrors["repeat-password"] && <p id="repeat-password-error" className="text-sm text-destructive-foreground">{fieldErrors["repeat-password"]}</p>}
                   </div>
-                  {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? "Creating account..." : "Create account"}
                   </Button>

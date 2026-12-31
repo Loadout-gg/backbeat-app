@@ -62,6 +62,8 @@ interface EventBookingClientProps {
   /** Travel and Accommodation tab bodies (server-loaded, self-saving); see docs/booking-travel.md. */
   travelPanel?: ReactNode;
   accommodationPanel?: ReactNode;
+  /** Artist contacts tab body (server-loaded, read-only); see docs/booking-show-details.md. */
+  artistContactsPanel?: ReactNode;
   /** Referente control (self-saving). Rendered outside the draft area: it never marks the booking draft unsaved. */
   referentePanel?: ReactNode;
 }
@@ -142,7 +144,7 @@ function openLogisticsDrafts(root: HTMLElement | null, paymentDraftOpen = false)
   return parts.length === 0 ? null : `Not saved yet: ${parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ")}.`;
 }
 
-export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel, referentePanel }: EventBookingClientProps) {
+export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts, holdPosition, today, payments = [], receipts, promoters, linkedEvent, travelPanel, accommodationPanel, artistContactsPanel, referentePanel }: EventBookingClientProps) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlight = useRef(false);
@@ -1616,8 +1618,14 @@ export function EventBookingClient({ booking, draftOwnerId, sameDayBookingCounts
               {accommodationPanel}
             </TabsContent>
           )}
+          {/* Mounted while hidden so refreshed contacts stay across a tab switch. */}
+          {artistContactsPanel && (
+            <TabsContent value="Artist-contacts" forceMount className="min-w-0 px-4 py-6 sm:px-6 data-[state=inactive]:hidden">
+              {artistContactsPanel}
+            </TabsContent>
+          )}
           {TABS.filter((tab) => tab !== "Performance" && tab !== "Financial"
-            && !(tab === "Travel" && travelPanel) && !(tab === "Accommodation" && accommodationPanel)).map((tab) => (
+            && !(tab === "Travel" && travelPanel) && !(tab === "Accommodation" && accommodationPanel) && !(tab === "Artist contacts" && artistContactsPanel)).map((tab) => (
             <TabsContent key={tab} value={tab.replaceAll(" ", "-")} className="min-w-0 px-4 py-16 text-center sm:px-6">
               <h2 className="text-lg font-medium text-foreground mb-2">{tab}</h2>
               <p className="text-muted-foreground">This section is coming soon.</p>

@@ -177,9 +177,10 @@ it("passes only the selected booking, its payments and exact date counts, rank a
   expect(mocks.getBooking).toHaveBeenCalledWith(editorBooking.id)
   expect(mocks.getBookings).toHaveBeenCalledExactlyOnceWith({ artistId, failOnError: true })
   expect(mocks.getBookingPayments).toHaveBeenCalledExactlyOnceWith(editorBooking.id)
-  const { booking, draftOwnerId, travelPanel, accommodationPanel, referentePanel, ...notice } = page.props
+  const { booking, draftOwnerId, travelPanel, accommodationPanel, artistContactsPanel, referentePanel, ...notice } = page.props
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
+  expect(artistContactsPanel).toBeTruthy()
   expect(referentePanel).toBeTruthy()
   expect(booking).toBe(editorBooking)
   expect(draftOwnerId).toBe("server-member")
@@ -229,9 +230,10 @@ it("says the same-day check could not run when the artist read failed, without b
   mocks.getBooking.mockResolvedValueOnce(editorBooking)
   mocks.getBookings.mockRejectedValueOnce(new Error("private detail"))
   const page = await EventBookingPage(editorParams)
-  const { draftOwnerId, travelPanel, accommodationPanel, referentePanel, ...previousProps } = page.props
+  const { draftOwnerId, travelPanel, accommodationPanel, artistContactsPanel, referentePanel, ...previousProps } = page.props
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
+  expect(artistContactsPanel).toBeTruthy()
   expect(draftOwnerId).toBe("server-member")
   expect(previousProps).toStrictEqual({ booking: editorBooking, sameDayBookingCounts: null, holdPosition: null, today: "2026-11-14", payments: [], receipts: { enabled: false }, promoters: [], linkedEvent: null })
   render(page)
@@ -260,9 +262,10 @@ it("keeps date counts after a payment read failure and passes unavailable, not e
   mocks.getBookings.mockResolvedValueOnce(artistBookings)
   mocks.getBookingPayments.mockRejectedValueOnce(new Error("private payment read detail"))
   const page = await EventBookingPage(editorParams)
-  const { draftOwnerId, travelPanel, accommodationPanel, referentePanel, ...previousProps } = page.props
+  const { draftOwnerId, travelPanel, accommodationPanel, artistContactsPanel, referentePanel, ...previousProps } = page.props
   expect(travelPanel).toBeTruthy()
   expect(accommodationPanel).toBeTruthy()
+  expect(artistContactsPanel).toBeTruthy()
   expect(draftOwnerId).toBe("server-member")
   expect(previousProps).toStrictEqual({
     booking: editorBooking, sameDayBookingCounts: { "2026-11-20": 1, "2026-11-21": 2 },

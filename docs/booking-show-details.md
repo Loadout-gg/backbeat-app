@@ -70,3 +70,7 @@ Merge only after 012 is applied on staging: the artist read, the stay reads and 
 - Artist edit: "Team contacts" (tour manager and manager name, phone, email), update only and sent only when edited. Write contract: `updateArtistSchema` in `lib/artist-validation.ts`.
 - Travel sheet: field map in [travel sheet](travel-sheet.md). Same audience as before (active members of the workspace); the pinned bookings read in `tests/unit/bookings-read-projection.test.ts` grew by the printed columns. Emails, event type and expected audience are not printed.
 - Tests: `tests/unit/bookings.test.ts`, `tests/component/booking-save.test.tsx`, `tests/unit/booking-travel-validation.test.ts`, `tests/unit/artist-validation.test.ts`, `tests/unit/travel-sheet.test.ts`, `tests/unit/travel-sheet-actions.test.ts`. Not verified: any hosted environment, integration and e2e suites.
+
+## Artist contacts tab (`fix/ux-batch-1`, Simone 2026-12-31)
+
+The booking detail page shows the artist's six team-contact columns read-only (BACKLOG F6). `getBookingArtistContacts` takes the booking id, finds the booking in the selected workspace, then reads those columns of its artist in the same workspace. Audience unchanged: active members of the workspace, who already read them on the artist profile. Not read by lists, selectors, dashboard or CSV; only the SQLSTATE is logged. A failed read is shown as unavailable, never as "none saved". Changes are made on Edit artist. Contacts stored per booking with a role are not included: they need a schema decision from Alberto.
