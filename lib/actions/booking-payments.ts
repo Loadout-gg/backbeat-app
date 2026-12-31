@@ -10,15 +10,15 @@ import { configuredCalendarDay } from "@/lib/calendar-day";
 import { RECEIPT_REQUIRED_MESSAGE } from "@/lib/payment-receipt-file";
 import {
   PAYMENT_ALREADY_CLOSED_MESSAGE, PAYMENT_CHANGED_ELSEWHERE_MESSAGE, PAYMENT_CORRECT_INSTEAD_MESSAGE, PAYMENT_CURRENCY_MESSAGE, PAYMENT_HISTORY_RESERVED_MESSAGE,
-  PAYMENT_NEEDS_FEE_MESSAGE, PAYMENT_VERSION_PATTERN, createPaymentSchema, updatePaymentSchema, voidPaymentReasonSchema,
-  type BookingPayment, type CreatePaymentInput, type UpdatePaymentInput,
+  PAYMENT_NEEDS_FEE_MESSAGE, PAYMENT_VERSION_PATTERN, createPaymentSchema, paymentDetailSchema, paymentDetailTakenMessage, updatePaymentSchema, voidPaymentReasonSchema,
+  type BookingPayment, type CreatePaymentInput, type PaymentDetail, type UpdatePaymentInput,
 } from "@/lib/booking-finance";
 
-// Booking payments (P2, migrations 007, 010 and 015). Workspace-scoped, validated, affected-row
+// Booking payments (P2, migrations 007, 010, 015 and 018). Workspace-scoped, validated, affected-row
 // witness, fixed error copy: provider and database messages are logged, never returned.
 // No hard delete: a payment is voided or corrected, and the original stays as history.
 
-const PAYMENT_COLUMNS = "id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, voided_at, void_kind, void_reason, replaces_payment_id, updated_at";
+const PAYMENT_COLUMNS = "id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, method, payee, voided_at, void_kind, void_reason, replaces_payment_id, updated_at";
 const BOOKING_NOT_FOUND = "Booking not found";
 const PAYMENT_NOT_FOUND = "Payment not found";
 const INVALID_PAYMENT_ID = "Invalid payment ID";
@@ -26,7 +26,10 @@ const SAVE_FAILED = "Unable to save the payment. Please try again.";
 const RECEIPT_BEFORE_CORRECTION_MESSAGE = "Attach a receipt to the payment before correcting it, or clear the paid date of the correction.";
 const RETRY_UNCONFIRMED = "Unable to confirm this payment. Check the booking before starting another payment.";
 
-/** `conflict`: the payment being corrected changed after the correction was opened; nothing was written. */
+/**
+ * `conflict`: nothing was written because someone else changed the payment first: the one being
+ * corrected changed after the correction was opened, or the empty method or payee has another value.
+ */
 type Result = { success: boolean; error?: string; conflict?: true };
 const CORRECTION_CONFLICT: Result = { success: false, error: PAYMENT_CHANGED_ELSEWHERE_MESSAGE, conflict: true };
 
@@ -131,6 +134,8 @@ export async function createBookingPayment(bookingId: string, input: CreatePayme
     due_on: validation.data.due_on ?? null,
     paid_on: validation.data.paid_on ?? null,
     note: validation.data.note ?? null,
+    method: validation.data.method ?? null,
+    payee: validation.data.payee ?? null,
     ...(replacesPaymentId !== undefined ? { replaces_payment_id: replacesPaymentId.toLowerCase() } : {}),
   };
   const { data: created, error } = await supabase
@@ -146,7 +151,7 @@ export async function createBookingPayment(bookingId: string, input: CreatePayme
   // the identical row created under this key: never a duplicate, never "nothing was saved".
   if (error?.code === "23505" || (replacesPaymentId !== undefined && error?.code === "BB007")) {
     // A timed-out insert may have committed. Never upsert or dedupe by amount/date.
-    const replayColumns: string = `kind, amount_minor, currency, due_on, paid_on, note${replacesPaymentId !== undefined ? ", replaces_payment_id" : ""}`;
+    const replayColumns: string = `kind, amount_minor, currency, due_on, paid_on, note, method, payee${replacesPaymentId !== undefined ? ", replaces_payment_id" : ""}`;
     const { data: existing, error: readError } = await supabase.from("booking_payments")
       .select(replayColumns)
       .eq("id", operationId).eq("workspace_id", workspaceId).eq("booking_id", bookingId).maybeSingle();
@@ -268,6 +273,59 @@ export async function markBookingPaymentPaidToday(paymentId: string): Promise<Re
   if (!current.paid_on) return { success: false, error: SAVE_FAILED };
   revalidate(current.booking_id);
   return { success: true };
+}
+
+/**
+ * Fills an empty method or payee once (018). The write applies only while the field is empty, so
+ * a value saved by someone else is never overwritten. When no row changes, the saved value
+ * decides: success only if it equals the requested one (a retry, or the same choice made twice);
+ * otherwise a `conflict` that names the saved value.
+ */
+export async function fillBookingPaymentDetail(paymentId: string, detail: PaymentDetail): Promise<Result> {
+  if (!bookingIdSchema.safeParse(paymentId).success) return { success: false, error: INVALID_PAYMENT_ID };
+  const validation = paymentDetailSchema.safeParse(detail);
+  if (!validation.success) return { success: false, error: validation.error.issues[0].message };
+  const { field, value } = validation.data;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Not authenticated" };
+  const { workspaceId, failure } = await getWriteWorkspace();
+  if (failure) return failure;
+
+  const { data: changed, error } = await supabase
+    .from("booking_payments")
+    .update({ [field]: value })
+    .eq("id", paymentId)
+    .eq("workspace_id", workspaceId)
+    .is(field, null)
+    .select("id, booking_id")
+    .maybeSingle();
+  if (error) {
+    console.error("Error filling a booking payment detail:", error);
+    // The filter leaves only empty fields, so the guard refuses here only a voided or corrected row.
+    return { success: false, error: error.code === "BB006" ? PAYMENT_ALREADY_CLOSED_MESSAGE : SAVE_FAILED };
+  }
+  if (changed) {
+    revalidate(changed.booking_id);
+    return { success: true };
+  }
+  // Zero rows: already filled, or missing/out of scope.
+  const { data: current, error: readError } = await supabase
+    .from("booking_payments")
+    .select("id, booking_id, method, payee")
+    .eq("id", paymentId)
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+  if (readError) {
+    console.error("Error reading booking payment after filling a detail matched no row:", readError);
+    return { success: false, error: SAVE_FAILED };
+  }
+  if (!current) return { success: false, error: PAYMENT_NOT_FOUND };
+  const saved = paymentDetailSchema.safeParse({ field, value: current[field] });
+  if (!saved.success) return { success: false, error: SAVE_FAILED };
+  revalidate(current.booking_id);
+  if (saved.data.value === value) return { success: true };
+  return { success: false, error: paymentDetailTakenMessage(saved.data), conflict: true };
 }
 
 /**

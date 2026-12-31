@@ -22,8 +22,8 @@ const INTERNAL = ["backbeat_member_audit_guard()", "backbeat_is_active_master(uu
 
 it("STATIC: 017 keeps its fixed number and its rollback needs an explicit development or staging target, never production", () => {
   // Numbers fixed by Alberto (2026-12-23): 016 for EVENT-01/PROMOTER-01, 017 for F4, whatever the
-  // apply order. 017 was applied on staging first and is immutable.
-  expect(readdirSync("migrations").filter((name) => /^01[5-9]|^0[2-9]/.test(name))).toEqual(["015_booking_payment_correction_version.sql", "016_event_promoter_version.sql", "017_workspace_invitations.sql"])
+  // apply order. 017 was applied on staging first and is immutable. 018 is the next free number.
+  expect(readdirSync("migrations").filter((name) => /^01[5-9]|^0[2-9]/.test(name))).toEqual(["015_booking_payment_correction_version.sql", "016_event_promoter_version.sql", "017_workspace_invitations.sql", "018_booking_payment_method_payee.sql"])
   for (const sql of [migration, rollback]) {
     expect(sql).toContain("current_setting('backbeat.workspace_invitations_target', true)")
     expect(sql).toContain("IF target = 'development' THEN\n    expected_id := 'backbeat-dev'; expected_environment := 'development';")

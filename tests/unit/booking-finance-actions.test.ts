@@ -25,7 +25,7 @@ const PAYMENT = "22222222-2222-4222-8222-222222222222"
 const ARTIST = "33333333-3333-4333-8333-333333333333"
 const WORKSPACE = "selected-workspace"
 const payment = { kind: "deposit", amount_minor: 30000, currency: "EUR" } as const
-const row = { id: PAYMENT, booking_id: BOOKING, kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: null, paid_on: null, note: null }
+const row = { id: PAYMENT, booking_id: BOOKING, kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: null, paid_on: null, note: null, method: null, payee: null }
 const ORIGINAL = "44444444-4444-4444-8444-444444444444"
 // The original's updated_at as the API returns it; sent back untouched (BF01, migration 015).
 const VERSION = "2026-12-11T12:39:41.123456+00:00"
@@ -62,7 +62,7 @@ it("reads the payments of one booking in the selected workspace with explicit fi
   queue("booking_payments", { data: [{ ...row, workspace_id: "leak", created_at: "x" }], error: null, count: 1 })
   expect(await getBookingPayments(BOOKING)).toEqual([{ ...row, workspace_id: "leak", created_at: "x" }])
   const query = table("booking_payments")
-  expect(query.select).toHaveBeenCalledWith("id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, voided_at, void_kind, void_reason, replaces_payment_id, updated_at", { count: "exact" })
+  expect(query.select).toHaveBeenCalledWith("id, booking_id, kind, amount_minor, currency, due_on, paid_on, note, method, payee, voided_at, void_kind, void_reason, replaces_payment_id, updated_at", { count: "exact" })
   expect(query.eq.mock.calls).toEqual([["workspace_id", WORKSPACE], ["booking_id", BOOKING]])
   expect(query.order.mock.calls.map(call => call[0])).toEqual(["due_on", "created_at", "id"])
 })
@@ -97,7 +97,7 @@ it("records a payment in the fee currency, inside the selected workspace", async
   expect(await createBookingPayment(BOOKING, { ...payment, due_on: "2026-12-01", note: " first half " }, PAYMENT)).toEqual({ success: true })
   expect(table("bookings").eq.mock.calls).toEqual([["id", BOOKING], ["workspace_id", WORKSPACE], ["fee_currency", "EUR"]])
   expect(table("booking_payments").insert).toHaveBeenCalledExactlyOnceWith({
-    kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: "2026-12-01", note: "first half", paid_on: null, id: PAYMENT,
+    kind: "deposit", amount_minor: 30000, currency: "EUR", due_on: "2026-12-01", note: "first half", paid_on: null, method: null, payee: null, id: PAYMENT,
     workspace_id: WORKSPACE, booking_id: BOOKING,
   })
   expect(mocks.revalidatePath).toHaveBeenCalledWith(`/dashboard/bookings/${BOOKING}`)
@@ -416,7 +416,7 @@ it("records a correction as a new payment that names the original, in one insert
   queue("booking_payments", { data: { id: PAYMENT }, error: null })
   expect(await createBookingPayment(BOOKING, { ...payment, amount_minor: 35000 }, PAYMENT, ORIGINAL.toUpperCase(), VERSION)).toEqual({ success: true })
   expect(table("booking_payments").insert).toHaveBeenCalledExactlyOnceWith({
-    kind: "deposit", amount_minor: 35000, currency: "EUR", due_on: null, paid_on: null, note: null,
+    kind: "deposit", amount_minor: 35000, currency: "EUR", due_on: null, paid_on: null, note: null, method: null, payee: null,
     replaces_payment_id: ORIGINAL, replaces_version: VERSION, id: PAYMENT, workspace_id: WORKSPACE, booking_id: BOOKING,
   })
   expect(table("booking_payments").update).not.toHaveBeenCalled()
@@ -426,7 +426,7 @@ it("adopts a replayed correction (BB007 once the original is corrected) only whe
   // Insert refused, the row under the key read back, then its version compared by the database.
   queue("booking_payments", { error: { code: "BB007" } }, { data: { ...row, replaces_payment_id: ORIGINAL } }, { data: { id: PAYMENT } })
   expect(await createBookingPayment(BOOKING, payment, PAYMENT, ORIGINAL, VERSION)).toEqual({ success: true })
-  expect(table("booking_payments").select.mock.calls.map(call => call[0])).toEqual(["id", "kind, amount_minor, currency, due_on, paid_on, note, replaces_payment_id", "id"])
+  expect(table("booking_payments").select.mock.calls.map(call => call[0])).toEqual(["id", "kind, amount_minor, currency, due_on, paid_on, note, method, payee, replaces_payment_id", "id"])
   expect(table("booking_payments").eq).toHaveBeenLastCalledWith("replaces_version", VERSION)
   queue("bookings", { data: { id: BOOKING } })
   queue("booking_payments", { error: { code: "BB007" } }, { data: null })
