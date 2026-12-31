@@ -6,7 +6,8 @@
 - Repository: `Loadout-gg/backbeat-app`, branch `docs/arch-documents-storage` created from `origin/staging` `ee6f8f907067a49594c041453e8d8d4d18a0931e`.
 - Worktree state: clean at the start; this branch changes documentation only.
 - Applicable Alberto decision on artist or booking document storage: NONE_FOUND. Related decisions, not extended here: ARCH-20261127-TRAVEL-DOCUMENTS (scans), GOV-20261205-ALBERTO-TELEGRAM-DECISIONS points 2 (contracts), 4 (receipts) and 5 (trash).
-- Product answers P1–P4: Simone's task brief of 2026-12-31.
+- Product answers P1–P4: Simone's task brief of 2026-12-31. P5–P12: Simone's follow-up brief of the same day.
+- This r01 was completed with P5–P12 before its first delivery; no earlier version was delivered.
 
 ## Evidence ledger: repository
 
@@ -51,6 +52,9 @@ Retrieved on 2026-12-31. Read as documentation; nothing was tested and no accoun
 | S13 | https://docs.dropboxapi.com/dropbox-api/docs/team-files | none shown | With app folder access, calls are rooted in an app folder within the team member's own folder |
 | S14 | https://help.dropbox.com/delete-restore/recover-deleted-files-folders | 2026-12-11 | Recovery 30, 180 or 365 days depending on the plan; permanently deleted files cannot be recovered |
 | S15 | https://vercel.com/docs/functions/limitations | 2026-12-11 | Request bodies up to 4.5 MB by default; up to 20 MiB in public beta |
+| S17 | https://support.microsoft.com/en-us/office/vba/open-xml-formats-and-file-name-extensions | not recorded | Files saved with the default "x" suffix, such as `.docx`, cannot contain VBA or XLM macros; only extensions ending in "m" can |
+| S18 | https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html (OWASP guidance, not a provider) | not recorded | ZIP files are not recommended; use antivirus or content cleaning where available; set limits for unpacked size; PDFs can carry scripts and embedded files |
+| S19 | https://support.google.com/drive/answer/7166529 and https://help.dropbox.com/share/create-and-share-link | not recorded | A Drive link can be "Restricted" or open to anyone who has it. Anyone with a Dropbox view link can preview the content; passwords and expiry depend on the plan |
 
 **Not verified:** malware scanning by Google Drive or Dropbox for files handled through their API, and by Supabase Storage (no statement found in the pages read); Dropbox API charges; provider data location and processing terms; prices of Google and Dropbox plans; Supabase object versioning settings of the project; time needed for provider reviews.
 
@@ -58,15 +62,15 @@ Retrieved on 2026-12-31. Read as documentation; nothing was tested and no accoun
 
 ## Existing versus proposed behavior
 
-| Contract | Today | Proposed with option A |
+| Contract | Today | Proposed with option E |
 |---|---|---|
-| Artist documents | Stored name and link pairs, read-only on screen | One table of files; older links still shown |
+| Artist documents | Stored name and link pairs, read-only on screen | One table of files, plus links for riders and press kits; older links still shown |
 | Booking documents | None | The same table; the artist's files shown read-only |
 | Who can delete | Nobody on screen; any active member could rewrite the jsonb field through the API | Uploader, Master, admin, enforced in the database |
 | Contract record (013, not applied) | Only source of number, status and terms | Unchanged; optional link from a signed copy |
 | Scans and receipts | Own tables, buckets, flags | Unchanged |
 
-Flow for option A: member's browser → server (session and workspace verified) → database reserves a row → browser sends the file straight to the private bucket → server reads and checks the stored bytes → database publishes the row. Download: database re-checks the person → server issues a 60-second link.
+Flow for a file: member's browser → server (session and workspace verified) → database reserves a row → browser sends the file straight to the private bucket → server reads and checks the stored bytes → database publishes the row. Download: database re-checks the person → server issues a 60-second link.
 
 ## Verification records
 
@@ -77,7 +81,8 @@ Flow for option A: member's browser → server (session and workspace verified) 
 
 - U1 (plan, region, limits) changes cost and the maximum size, not the recommendation.
 - U2 (existing link entries) changes slice 2 copy only, as long as entries stay readable.
-- U3 (agencies already in Drive or Dropbox) is the unknown most able to change the recommendation: if most agencies insist on working in Drive, an import or a Drive connection gains weight.
+- P5 (agencies use both Drive and Dropbox) moved the recommendation from own storage alone to own storage plus links for riders and press kits. If one provider turned out to be used by nearly all agencies, connecting it would deserve a new look.
+- The archive check for Word and ZIP (request 5.9) was not prototyped. "No package expected" is an estimate.
 - U4 (hosted Storage behaviour) is a gate at the start of slice 2. Failure stops the slice and reopens this request.
 
 ## Pinned source hashes (SHA-256 at the source baseline)
@@ -112,4 +117,4 @@ Flow for option A: member's browser → server (session and workspace verified) 
 - [x] Every attached file is necessary and within scope.
 - [x] Relative package links resolve; repository sources are identified at the recorded revision.
 - [x] Manifest hashes and ZIP members checked after the last edit; the manifest does not hash itself. Results are reported outside the package.
-- [ ] Delivery to Alberto: not done. `DELIVERY_INCOMPLETE` until Simone sends the ZIP or authorizes a push.
+- [x] Published in the pull request that adds this folder. The ZIP has not been sent to Alberto.

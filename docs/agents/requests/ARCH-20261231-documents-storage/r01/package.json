@@ -5,7 +5,7 @@
   "status": "REQUESTED_NOT_APPROVED",
   "decision_owner": "Alberto",
   "requester": "Claude Code agent on Simone's task (product owner of the requirement)",
-  "task_reference": "Simone's task brief of 2026-12-31 with product answers P1-P4; docs/BACKLOG.md F7",
+  "task_reference": "Simone's task brief of 2026-12-31 with product answers P1-P4 and Simone's follow-up brief of the same day with P5-P12; docs/BACKLOG.md F7",
   "source": {
     "head": "ee6f8f907067a49594c041453e8d8d4d18a0931e",
     "branch": "docs/arch-documents-storage from origin/staging",
@@ -17,15 +17,15 @@
   "files": [
     {
       "path": "REQUEST.md",
-      "bytes": 24454,
-      "sha256": "849b69fbfe114b1042efbaf69bee0871f44768564c378959ccdd1a1fc3ba90d0"
+      "bytes": 28403,
+      "sha256": "3f685e2b03175bae20e376da20b0b355f73779b30168fee948c2aed3e345b71f"
     },
     {
       "path": "EVIDENCE.md",
-      "bytes": 12832,
-      "sha256": "4c6a53abb1357349f83b547df93715d07bb663de8c64050ea46b34c60125897a"
+      "bytes": 13998,
+      "sha256": "a4bc9e826ea7706c9ed58b8781b1e1ee8fab3afa5ecab96cbbb5e299d4316fe2"
     }
   ],
   "manifest_self_excluded": true,
-  "notes": "No code, migration, SQL, dependency, prototype or external account. Provider facts read from official public pages on 2026-12-31; unverified ones are marked. No migration number or error code reserved. Record Alberto's decision separately; never set the three flags here."
+  "notes": "No code, migration, SQL, dependency, prototype or external account. Provider facts read from official public pages on 2026-12-31; unverified ones are marked. No migration number or error code reserved. Record Alberto's decision separately; never set the three flags here. This r01 was completed with P5-P12 before its first delivery."
 }
