@@ -97,21 +97,6 @@ export async function getCurrentUser() {
 }
 
 /**
- * Review SHELL-01: only a confirmed sign-out reports success; the caller then clears browser
- * drafts and navigates to login, so the cleanup always precedes the navigation. A provider error
- * returns fixed copy (the session is still open, so the page stays where it is); a thrown
- * failure rejects.
- */
-export async function signOut(): Promise<{ success: true } | { success: false; error: string }> {
-  const supabase = await createClient()
-  const { error } = await supabase.auth.signOut()
-  if (error) {
-    return { success: false, error: "Unable to sign out. Please try again." }
-  }
-  return { success: true }
-}
-
-/**
  * The selected workspace of the signed-in user, after an active-membership check.
  * Review WORKSPACE-01 (Alberto, 2026-12-11): a failed status read is not "no workspace". It
  * rejects with fixed copy, so a page shows its own unavailable state with Retry on the same URL

@@ -4,7 +4,7 @@ import { useState } from "react"
 import { BackbeatLogoFull } from "@/components/backbeat-logo"
 import { Button } from "@/components/ui/button"
 import { SupportLink } from "@/components/support-link"
-import { signOut } from "@/lib/actions/workspace"
+import { signOut } from "@/lib/sign-out"
 import { invalidatePaymentDraftsOnLogout } from "@/lib/payment-draft-storage"
 import { TEAM_COPY } from "@/lib/team"
 

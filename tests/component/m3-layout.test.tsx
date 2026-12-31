@@ -2,7 +2,7 @@
 import React from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
-const auth = vi.hoisted(() => ({ getCurrentUser: vi.fn(), signOut: vi.fn() }))
+const auth = vi.hoisted(() => ({ getCurrentUser: vi.fn() }))
 vi.mock("@/lib/actions/workspace", () => auth)
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard", redirect: (url: string) => { throw new Error(`redirect:${url}`) } }))
 import DashboardLayout from "@/app/dashboard/layout"
