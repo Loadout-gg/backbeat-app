@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useAuthClientReady } from "@/lib/auth/use-client-ready"
 import { pendingSignupKey, readPendingSignup } from "@/lib/auth/pending-signup"
 import { useInviteReturnLink, useRememberInviteReturn } from "@/lib/auth/use-invite-return"
@@ -35,6 +35,14 @@ function SignupForm() {
   const [pendingEmail, setPendingEmail] = useState(() => readPendingSignup()?.email || "")
   // Back from the confirmation dialog: return focus to the control that opened it.
   useEffect(() => { restoreConfirmationOpenerFocus() }, [])
+  // A failed sign-up is submitted from the bottom of the form: bring its error at the top into view.
+  // Scroll only: the alert is announced when it appears, and moving focus to it would read it twice.
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (!error) return
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    errorRef.current?.scrollIntoView?.({ behavior: reduceMotion ? "instant" : "smooth", block: "center" })
+  }, [error])
   // F4: kept in this tab only; the confirmation step returns to the invite. The invite path is
   // never placed in emailRedirectTo, so the token is not sent through the confirmation email.
   // F52: a visit without an invite forgets an earlier one; every step of the flow carries it. This
@@ -128,7 +136,7 @@ function SignupForm() {
             <CardContent>
               {/* F42: above the fields, so they are visible without scrolling on short viewports. */}
               <div className="mb-6 grid gap-2 text-center text-sm">
-                {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
+                {error && <p ref={errorRef} role="alert" className="text-sm text-destructive-foreground">{error}</p>}
                 {pendingEmail ? <>
                   <p className="break-words text-muted-foreground">Your registration is awaiting email confirmation.</p>
                   <Button id={confirmationOpenerId} type="button" variant="outline" onClick={() => router.push(inviteReturnLink("/auth/signup-success").href)}>Continue confirmation</Button>
