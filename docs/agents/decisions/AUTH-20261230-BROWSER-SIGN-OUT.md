@@ -22,6 +22,8 @@ Option 1: the browser Supabase client ends the session, in the same PR as the `a
 
 Extra effect, wanted: signing out in one tab also clears a payment draft started in another tab. Before, that draft stayed. It is written in the PR and has a test.
 
+Known limit, accepted by Alberto on 2026-12-31 (relayed by Simone): a tab that has already left the booking page keeps its draft, as it did before this change. In the app only the same person can see it again, in the same workspace and on the same booking.
+
 Alberto's own check, as relayed: a small app with these session files and a simulated Supabase, on Firefox and Chrome. Same cookies cleared, sign-out still global, no error screen; on a Supabase error or a dropped connection the session and the draft stay and the retry works.
 
 ## Not authorized by this decision
